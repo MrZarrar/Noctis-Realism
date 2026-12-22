@@ -37,8 +37,8 @@ local function scene(name, y, night, clear, clouds, wet)
     assert(math.abs(0.2126 * u[k].x + 0.7152 * u[k].y + 0.0722 * u[k].z - 1) < 1e-6, k .. ' keeps exposure')
   end
   assert(u.gNrTone.z >= 0)
-  print(string.format('%-9s exposure %.3f  lift %.2f  contrast %.2f  twilight %.2f  glare %.5f  shade rgb %.2f %.2f %.2f  light rgb %.2f %.2f %.2f',
-    name, u.gNrWhite.w, u.gNrTone.z, u.gNrTone.x, NoctisMood.twilight, NoctisGlareAmount(), u.gNrShadowTint.x, u.gNrShadowTint.y, u.gNrShadowTint.z,
+  print(string.format('%-9s exposure %.3f  lift %.2f  contrast %.2f  twilight %.2f  shade rgb %.2f %.2f %.2f  light rgb %.2f %.2f %.2f',
+    name, u.gNrWhite.w, u.gNrTone.z, u.gNrTone.x, NoctisMood.twilight, u.gNrShadowTint.x, u.gNrShadowTint.y, u.gNrShadowTint.z,
     u.gNrHighlightTint.x, u.gNrHighlightTint.y, u.gNrHighlightTint.z))
 end
 scene('day', 0.7, 0, 1, 0.2, 0) scene('overcast', 0.7, 0, 0, 1, 0) scene('sunset', 0.03, 0.08, 1, 0.5, 0)

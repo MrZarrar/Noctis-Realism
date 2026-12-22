@@ -1,4 +1,4 @@
-# Noctis Realism 0.1.1 alpha
+# Noctis Realism 0.2.0 alpha
 
 A graphics mod for Assetto Corsa on Custom Shaders Patch 0.3.1. It is a complete WeatherFX style with its own film renderer, a matching PP filter, an in-game control app and performance profiles for an RTX 5070 at 2560x1440.
 
@@ -43,6 +43,17 @@ The style is a fork of the public domain base WeatherFX (Unlicense). The first c
 - In overcast weather, part of the ambient light is moved to come from above, which gives cars and barriers shape.
 - The night sky is slate, with less of the stock blue.
 
+### Scene effects
+
+These are rendering passes built on depth and HDR colour, in `src/noctis_effects.lua`:
+
+- Road sheen: rays traced from the asphalt, so lamps, tail lights, signs and walls reflect in it as tall streaks. Works on dry roads too, stronger when wet. Only what is on screen can be reflected.
+- Air: distance fades into light of the city around it, so signs and lamps tint the haze.
+- Halos: only around things bright enough to be light sources. Dark areas get no veil.
+- Local contrast, limited to avoid outlines along the cabin.
+
+Before/after in the app switches all of them together with the grade.
+
 ### Film grade
 
 AC materials carry brightness factors made for gamma-space lighting. In linear mode a No Hesi road reflects about 0.5% of light and a cabin sits 13 stops below the sky, while car paint is normal. The first step of the grade therefore compresses scene contrast (material response, 0.56), and the look is built on top.
@@ -59,8 +70,8 @@ The weather controller is not touched. Time, weather, rain and wetness come from
 
 - Cloud shapes come from the free cloud system: sprites with a noise volume plus flat upper layers. Raymarched volumetric clouds like those in paid packages are not included.
 - Reflections of objects outside the screen come from the cubemap. Screen-space reflections cannot show them. CSP has no ray tracing.
-- Wet road look depends on RainFX support in the track. The Wet road slider scales extra asphalt reflection and does not make a dry road wet.
-- `Reflections` scales all reflections. There is no separate roughness control in the API.
+- Puddles and rain on the road depend on RainFX support in the track.
+- `Reflections` scales reflections made by the game. Road sheen is separate. There is no separate roughness control in the API.
 - The look needs the Noctis film renderer option on (default) and the Noctis_Realism filter. Other filters work, but were made for other exposure values.
 - Built for CSP 0.3.1. A future CSP may change the WeatherFX API.
 - The Dream Realism Patreon gallery could not be opened without a browser session. The look was matched to your two images, the 7.3 showcase video and the Shutoko rain clip.
@@ -72,6 +83,12 @@ The weather controller is not touched. Time, weather, rain and wetness come from
 See `docs\SETTINGS.md` for profiles, `docs\TESTING.md` for the test drive and `docs\CONTRACT.md` for the app and renderer channel.
 
 ## Changelog
+
+### 0.2.0 alpha, 23 December 2026
+
+- New scene effects: traced road reflections, light in the air, halos around light sources, local contrast.
+- Nights: cooler shadows, more contrast, contact shadows under cars.
+- New Air slider. Wet road is now Road sheen and works on dry roads.
 
 ### 0.1.1 alpha, 22 December 2026
 

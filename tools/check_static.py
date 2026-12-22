@@ -20,7 +20,7 @@ struct PS_IN { float4 PosH : SV_POSITION; float2 Tex : TEXCOORD0; float3 PosC : 
   float4 ApplyFog(float4 c) { return c; } float3 GetDithering() { return 0; } };
 Texture2D<float4> txNoise;
 cbuffer cb : register(b0) {
-  float4 gNrWhite, gNrCurve, gNrTone, gNrLook, gNrShadowTint, gNrHighlightTint;
+  float4 gNrWhite, gNrCurve, gNrTone, gNrLook, gNrShadowTint, gNrHighlightTint, gNrAir, gNrSheen, gNrView, gNrUp, gView, gUp, gParams, gTexel; float gThreshold; float2 gTexSizeInv;
   float4x4 gMatHDR, gMatLDR, gTexToCamera; float4 gMappingData;
   float gColorGrading, gVignette, gExposure, gGamma, gMappingFactor, gGlareLuminance, gLensDistortion, gLensDistortionRoundness,
     gLensDistortionSmoothness, gTime, gGammaFixBrightnessOffset, gDirty, gFilmGrain, gWindMix;
@@ -30,14 +30,18 @@ cbuffer cb : register(b0) {
 }
 '''
 TEX = {
-    'pp_final.fx': 'Texture2D txInput, txBlur2, txDirty, txGrain; Texture2D<float> txMask, txSunRaysMask; Texture3D txColorGrading;',
+    'pp_final.fx': 'Texture2D txInput, txBlur2, txDirty, txGrain; Texture2D txSheen, txAir; Texture2D<float> txMask, txSunRaysMask, txDepth, txLocalBase; Texture3D txColorGrading;',
     'pp_virtual_mirror.fx': 'Texture2D txInput;',
     'clouds.fx': 'Texture2D txNoiseLr;',
+    'noctis_sheen.fx': 'Texture2D txInput; Texture2D<float> txDepth;',
+    'noctis_sheen_blur.fx': 'Texture2D txInput;',
+    'noctis_wide.fx': 'Texture2D txInput; Texture2D<float> txDepth;',
+    'pp_bloom_downsample.fx': 'Texture2D txInput; Texture2D<float> txLimit;',
 }
 FEATURES = ['SUN_RAYS', 'GLARE', 'COLOR_GRADING', 'VIGNETTE', 'LENS_DISTORTION', 'CHROMATIC_ABERRATION', 'FILM_GRAIN',
-            'GLARE_CHROMATIC_ABERRATION', 'LDR', 'NOCTIS', 'NOCTIS_GRADE']
+            'GLARE_CHROMATIC_ABERRATION', 'LDR', 'NOCTIS', 'NOCTIS_GRADE', 'NOCTIS_EFFECTS']
 
-def compile_shader(fxc, name, on, main_pass=1):
+def compile_shader(fxc, name, on, main_pass=1, extra=()):
     src = open(os.path.join(WFX, 'shaders', name), encoding='utf-8-sig').read()
     entry = 'main'
     if name == 'pp_virtual_mirror.fx':
@@ -49,20 +53,24 @@ def compile_shader(fxc, name, on, main_pass=1):
         f.write(STUB + TEX[name] + '\n' + src)
     args = [fxc, '/nologo', '/T', 'ps_5_0', '/E', entry, '/I', os.path.join(WFX, 'shaders'), '/D', 'TONEMAP_FN=2',
             '/D', 'USE_LINEAR_COLOR_SPACE=1', '/D', 'MAIN_PASS=%d' % main_pass]
+    for e in extra: args += ['/D', e]
     for f_ in FEATURES: args += ['/D', 'FEATURE_USE_%s=%d' % (f_, 1 if f_ in on else 0)]
     p = subprocess.run(args + [f.name], capture_output=True, text=True)
     os.unlink(f.name)
     slots = re.search(r'Approximately (\d+) instruction', p.stdout)
-    report('shader %s [%s]%s' % (name, '+'.join(on) or 'none', ' ~%s instructions' % slots.group(1) if slots else ''),
+    report('shader %s [%s]%s' % (name, '+'.join([*on, *extra]) or 'none', ' ~%s instructions' % slots.group(1) if slots else ''),
            p.returncode == 0, p.stderr)
 
 fxcs = sorted(glob.glob(r'C:\Program Files (x86)\Windows Kits\10\bin\*\x64\fxc.exe'))
 if fxcs:
     live = ['SUN_RAYS', 'GLARE', 'LDR', 'NOCTIS']
     for shader in ('pp_final.fx', 'pp_virtual_mirror.fx'):
-        for on in (live + ['NOCTIS_GRADE'], live, ['LDR'], FEATURES):
+        for on in (live + ['NOCTIS_GRADE', 'NOCTIS_EFFECTS'], live + ['NOCTIS_GRADE'], live, ['LDR'], FEATURES):
             compile_shader(fxcs[-1], shader, on)
     for mp in (0, 1): compile_shader(fxcs[-1], 'clouds.fx', [], mp)
+    for shader in ('noctis_sheen.fx', 'noctis_sheen_blur.fx'): compile_shader(fxcs[-1], shader, [])
+    for mode in (0, 1): compile_shader(fxcs[-1], 'noctis_wide.fx', [], extra=['MODE=%d' % mode])
+    for extra in (['PASS_INDEX=1', 'NOCTIS=1'], ['PASS_INDEX=1'], []): compile_shader(fxcs[-1], 'pp_bloom_downsample.fx', [], extra=extra)
 else:
     report('fxc present', False, 'Windows SDK not found, shaders were not compiled')
 

@@ -1,5 +1,6 @@
 #include "pp_tonemapping.hlsl"
 #include "noctis_grade.hlsl"
+// Shader cache does not notice changes in included files, so change this line with any change of noctis_grade.hlsl: r3
 
 float __wfxfn_noise(float t) {
   return txNoise.SampleLevel(samLinear, float2(t, 0) / 32, 0).x;
@@ -109,13 +110,29 @@ float4 main(PS_IN pin){
 
   float3 lensDirtMult = 1 + (smoothstep(0, 1, txDirty.SampleLevel(samLinearSimple, pin.Tex, 0).rgb) - 0.5) * gDirty;
 
+  float haloMult = 1;
+  if (FEATURE_USE_NOCTIS_EFFECTS) {
+    float depth = txDepth.SampleLevel(samPointClamp, pin.Tex, 0);
+    float z = depth >= 1 ? 1e6 : gNrView.z / (gNrUp.w - depth * gNrView.w);
+    bool outside = z > 3.5;
+    haloMult = outside ? 1 : gNrSheen.y;
+
+    col.rgb += txSheen.SampleLevel(samLinearClamp, pin.Tex, 0).rgb * gNrSheen.x;
+
+    // Air catches light of everything around it: distance fades into glow of the city instead of black
+    float4 air = txAir.SampleLevel(samLinearClamp, pin.Tex, 0);
+    air.rgb /= max(air.w, 0.15);
+    air.rgb = lerp(dot(air.rgb, float3(0.2126, 0.7152, 0.0722)), air.rgb, 0.6) * gNrAir.z;
+    col.rgb = lerp(col.rgb, air.rgb, outside ? (1 - exp(-min(z, 900) * gNrAir.y)) * gNrAir.x : 0);
+  }
+
   if (FEATURE_USE_GLARE) {
     float4 blur2 = txBlur2.SampleLevel(samLinearSimple, pin.Tex, 0);
     if (FEATURE_USE_GLARE_CHROMATIC_ABERRATION) {
       blur2.r = txBlur2.SampleLevel(samLinearClamp, pin.Tex + uvPos * 0.004, 0).r;
       blur2.b = txBlur2.SampleLevel(samLinearClamp, pin.Tex - uvPos * 0.004, 0).b;
     }
-    col.rgb += blur2.rgb * gGlareLuminance * lensDirtMult;
+    col.rgb += blur2.rgb * gGlareLuminance * lensDirtMult * haloMult;
   }
 
   // For testing tonemapping functions:
@@ -166,6 +183,13 @@ float4 main(PS_IN pin){
   // #endif
 
   // return col * gGammaFixBrightnessOffset;
+
+  if (FEATURE_USE_NOCTIS_EFFECTS) {
+    // Local contrast in stops, limited to avoid halos along the cabin
+    float detail = log2(dot(col.rgb, float3(0.2126, 0.7152, 0.0722)) * gGammaFixBrightnessOffset + 0.001)
+      - txLocalBase.SampleLevel(samLinearClamp, pin.Tex, 0);
+    col.rgb *= exp2(clamp(detail, -1.5, 1.5) * gNrAir.w);
+  }
 
   if (FEATURE_USE_NOCTIS) {
     col.rgb = __nr_process(col.rgb * gGammaFixBrightnessOffset, gMatHDR, FEATURE_USE_NOCTIS_GRADE);

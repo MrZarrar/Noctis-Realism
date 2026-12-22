@@ -24,6 +24,9 @@ end)
 local function bloomHelper(resolution)
   local inSize = resolution:clone()
   local steps = math.floor(math.log(math.min(inSize.x, inSize.y), 2) - 1)
+  if UseGammaFix then
+    steps = math.min(steps, 7) -- wider levels only add a veil over the whole screen
+  end
   if steps < 2 then
     return function() return 'color::#000000' end
   end
@@ -58,9 +61,9 @@ local function bloomHelper(resolution)
         tex = ui.ExtraCanvas(resolution, 1, render.AntialiasingMode.None, render.TextureFormat.R11G11B10.Float),
         pass1 = {
           textures = i == 1 and { txInput = '', ['txLimit.1'] = tostring(thresholdB) } or { txInput = list[i - 1].texKey },
-          values = { gTexSizeInv = i == 1 and 1 / inSize or 1 / list[i - 1].tex:size() },
-          defines = i == 1 and { PASS_INDEX = i } or {},
-          cacheKey = i,
+          values = { gTexSizeInv = i == 1 and 1 / inSize or 1 / list[i - 1].tex:size(), gThreshold = 0 },
+          defines = i == 1 and { PASS_INDEX = i, NOCTIS = UseGammaFix and 1 or nil } or {},
+          cacheKey = i == 1 and UseGammaFix and 101 or i,
           directValuesExchange = true,
           async = true,
           shader = 'shaders/pp_bloom_downsample.fx'
@@ -113,7 +116,9 @@ local function bloomHelper(resolution)
         if list[i].pass2 then list[i].pass2.defines.QUALITY = quality end
       end
     end
-    if quality > 2 then
+    if UseGammaFix then
+      list[1].pass1.values.gThreshold = NoctisHaloThreshold()
+    elseif quality > 2 then
       thresholdPass1.textures.txInput = input
       thresholdPass1.values.gBrightnessMult = UseGammaFix and 0.01 / GammaFixBrightnessOffset or 1
       thresholdPass2.values.gBrightnessMult = UseGammaFix and GammaFixBrightnessOffset or 1
@@ -131,7 +136,7 @@ local function bloomHelper(resolution)
     return list[1].texKey
   end
   return function (input, quality)
-    if quality == 1 then
+    if quality == 1 and not UseGammaFix then
       return implQualityLow(input)
     else
       return implQualityNormal(input, quality)
@@ -233,7 +238,11 @@ local function createPPData(resolution)
         ['txSunRaysMask.1'] = tostring(sunRays1),
         txColorGrading = 'dynamic::pp::colorGrading3D',
         txDirty = 'color::#000000',
-        txGrain = 'color::#000000'
+        txGrain = 'color::#000000',
+        ['txDepth.1'] = 'dynamic::pp::depth',
+        txSheen = 'color::#000000',
+        txAir = 'color::#000000',
+        ['txLocalBase.1'] = 'color::#000000',
       },
       values = {
         FEATURE_USE_SUN_RAYS = false,
@@ -247,6 +256,11 @@ local function createPPData(resolution)
         FEATURE_USE_LDR = not Sim.isHDR,
         FEATURE_USE_NOCTIS = false,
         FEATURE_USE_NOCTIS_GRADE = false,
+        FEATURE_USE_NOCTIS_EFFECTS = false,
+        gNrAir = vec4(),
+        gNrSheen = vec4(),
+        gNrView = vec4(),
+        gNrUp = vec4(),
         gMatHDR = mat4x4(),
         gMatLDR = mat4x4(),
         gColorGrading = 0,
@@ -594,7 +608,23 @@ ac.onPostProcessing(function (params, exposure, mainPass, updateExposure, rtSize
   end
   applyNoctis(data.pass2Params)
 
-  local useGlare = params.glareEnabled and params.glareLuminance > 0 and params.glareQuality > 0
+  local effects = mainPass and UseGammaFix and NoctisUniforms ~= nil and not NoctisBypassed()
+  if effects then
+    if not data.effects then
+      local e = NoctisCreateEffects(rtSize)
+      data.effects = e
+      data.pass2Params.textures.txSheen = e.sheenKey
+      data.pass2Params.textures.txAir = e.airKey
+      data.pass2Params.textures['txLocalBase.1'] = e.baseKey
+    end
+    effects = NoctisUpdateEffects(data.effects, params, rtSize)
+    for k, v in pairs(NoctisEffectUniforms) do
+      data.pass2Params.values[k]:set(v)
+    end
+  end
+  data.pass2Params.values.FEATURE_USE_NOCTIS_EFFECTS = effects
+
+  local useGlare = not (UseGammaFix and NoctisUniforms and NoctisBypassed()) and params.glareEnabled and params.glareLuminance > 0 and params.glareQuality > 0
   data.pass2Params.values.FEATURE_USE_GLARE = useGlare
   if useGlare then
     data.pass2Params.values.gGlareLuminance = params.glareLuminance * (UseGammaFix and NoctisGlareAmount

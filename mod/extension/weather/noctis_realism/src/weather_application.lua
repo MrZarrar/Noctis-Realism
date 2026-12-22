@@ -524,7 +524,7 @@ function ApplyAmbient()
   
     -- Adjusting fake shadows under cars
     ac.setWeatherFakeShadowOpacity(1 - SpaceLook)
-    ac.setWeatherFakeShadowConcentration(0)
+    ac.setWeatherFakeShadowConcentration(0.6 * NightK) -- without sun, cars would seem to float
   
     -- Adjusting vertex AO
     ac.adjustTrackVAO(1, 0, 1)

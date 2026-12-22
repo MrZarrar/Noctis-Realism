@@ -6,6 +6,7 @@ import numpy as np
 from PIL import Image
 
 CHROMA, BLEACH, HUE = .25, .3, .35
+NEW = True
 LUMA = np.array([.2126, .7152, .0722])
 def srgb(x): x = np.maximum(x, 0); return np.where(x < .0031308, 12.92 * x, 1.055 * x ** (1 / 2.4) - .055)
 def smooth(a, b, x): t = np.clip((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t)
@@ -32,7 +33,7 @@ def grade(scene, d, exposure, response, curve):
     ev = 0.15 * m['twilight'] - 0.1 * m['night'] + 0.1 * m['overcast']
     c = np.maximum(scene, 0); sl = np.maximum((c @ LUMA)[..., None], 1e-9)
     c = lerp(c ** response, c / sl * sl ** response, CHROMA) * exposure ** 2.2 * 2 ** ev
-    c = c * tint(m, (1.012, 1, .98), (1, 1, 1.01), (1.01, 1, 1), (1, 1, .99))
+    c = c * tint(m, (1.012, 1, .98), (1, 1, 1.01), (1.01, 1, 1), (.955, 1, 1.09) if NEW else (1, 1, .99))
     lum = (c @ LUMA)[..., None]
     c = lerp(c, lum * np.array([.96, 1, 1.08]), .45 * m['night'] * sat(1 - lum / .035))
     green = sat((c[..., 1:2] - np.maximum(c[..., :1], c[..., 2:])) / np.maximum(c[..., 1:2], 1e-5) * 3.2 - .08) * .6 * (1 - m['night']) * sat(1.6 - lum)
@@ -40,12 +41,13 @@ def grade(scene, d, exposure, response, curve):
     blue = sat((c[..., 2:] - np.maximum(c[..., :1], c[..., 1:2])) / np.maximum(c[..., 2:], 1e-5) * 2) * .5 * (1 - m['night']) * (1 - m['twilight'])
     c = lerp(c, (c @ LUMA)[..., None], .22 * blue); c = c * np.concatenate([np.ones_like(blue), 1 + .035 * blue, np.ones_like(blue)], -1)
     lum = np.maximum((c @ LUMA)[..., None], 1e-6)
-    lo = tint(m, (.975, 1, 1.05), (.985, 1, 1.03), (.94, .995, 1.11), (.98, 1, 1.035)); hi = tint(m, (1.03, 1, .955), (1.015, 1, .985), (1.07, .995, .91), (1.035, 1, .95))
+    lo = tint(m, (.975, 1, 1.05), (.985, 1, 1.03), (.94, .995, 1.11), (.90, 1.0, 1.10) if NEW else (.98, 1, 1.035)); hi = tint(m, (1.03, 1, .955), (1.015, 1, .985), (1.07, .995, .91), (1.035, 1, .95))
     c = c * lerp(lo, hi, smooth(-4.2, 3, np.log2(lum / .18)))
     day, dusk, dark = (5, 6.5, 1.3) if d['interior'] else (1.4, 2.2, .7)
     lift = lerp(lerp(day, dark, m['night']), dusk, m['twilight'])
     c = c * (1 + lift * .012 / (.012 + lum))
-    c = lerp((c @ LUMA)[..., None], c, 1.1)
+    if NEW: lum = np.maximum((c @ LUMA)[..., None], 1e-6); c = c * (lum / .18) ** (.16 * m['night'] + .08)
+    c = lerp((c @ LUMA)[..., None], c, 1.16 if NEW else 1.1)
     c = np.maximum(c, 1e-6); A, AD, B, C = curve_params(*curve)
     T = lambda x: x ** A / (x ** AD * B + C)
     peak = c.max(-1, keepdims=True); po = sat(T(peak)); ratio = lerp(c / peak, 1, BLEACH * po ** 6)

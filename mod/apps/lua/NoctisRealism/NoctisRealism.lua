@@ -1,5 +1,5 @@
 local shared = ac.connect({
-  ac.StructItem.key('noctisRealism.v1'),
+  ac.StructItem.key('noctisRealism.v2'),
   ready = ac.StructItem.int32(),
   revision = ac.StructItem.int32(),
   reset = ac.StructItem.int32(),
@@ -13,6 +13,7 @@ local shared = ac.connect({
   foliage = ac.StructItem.float(),
   twilight = ac.StructItem.float(),
   glare = ac.StructItem.float(),
+  haze = ac.StructItem.float(),
   reflections = ac.StructItem.float(),
   wetRoad = ac.StructItem.float(),
   nightLights = ac.StructItem.float(),
@@ -37,9 +38,10 @@ local lookControls = {
 
 local lightControls = {
   control('twilight', 1, 0, 1.5, 100, 'Twilight: %.0f%%', 'Sunset colour in the sky and clouds.'),
-  control('glare', 1, 0, 2, 100, 'Glare: %.0f%%', 'Glow around bright lights.'),
+  control('glare', 1, 0, 2, 100, 'Glare: %.0f%%', 'Halos around lamps, headlights and tail lights.'),
+  control('haze', 1, 0, 2, 100, 'Air: %.0f%%', 'City light caught in the air over distance.'),
   control('reflections', 1, 0.5, 1.5, 100, 'Reflections: %.0f%%', 'Strength of all reflections.'),
-  control('wetRoad', 1, 0, 2, 100, 'Wet road: %.0f%%', 'Extra reflection on wet asphalt.'),
+  control('wetRoad', 1, 0, 2, 100, 'Road sheen: %.0f%%', 'Lights mirrored in asphalt. Set to 0 for a matte road.'),
   control('nightLights', 1, 0.5, 1.6, 100, 'Night lights: %.0f%%', 'Brightness of headlights and street lights.'),
   control('foliage', 0.6, 0, 1, 100, 'Foliage: %.0f%%', 'Moves greens towards a natural olive.'),
 }
@@ -158,7 +160,7 @@ local function topBar()
     shared.bypass = shared.bypass == 1 and 0 or 1
     edited()
   end
-  if ui.itemHovered() then ui.setTooltip('Show a neutral tonemap for comparison.') end
+  if ui.itemHovered() then ui.setTooltip('Turn all Noctis effects and colour off for comparison.') end
   ui.sameLine(0, 16)
   if ui.button(confirmLeft > 0 and 'Confirm reset###reset' or 'Reset###reset') then
     if confirmLeft > 0 then

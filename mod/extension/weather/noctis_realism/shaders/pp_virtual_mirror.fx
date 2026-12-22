@@ -1,5 +1,6 @@
 #include "pp_tonemapping.hlsl"
 #include "noctis_grade.hlsl"
+// Shader cache does not notice changes in included files: r3
 
 #ifndef BICUBIC_SAMPLER
   #define BICUBIC_SAMPLER samLinearBorder0

@@ -15,6 +15,7 @@ local fields = {
   foliage = {0.6, 0, 1},
   twilight = {1, 0, 1.5},
   glare = {1, 0, 2},
+  haze = {1, 0, 2},
   reflections = {1, 0.5, 1.5},
   wetRoad = {1, 0, 2},
   nightLights = {1, 0.5, 1.6},
@@ -47,7 +48,7 @@ NoctisUniforms = {
 local stored = ac.storage(table.clone(defaults), 'look.')
 
 local shared = ac.connect({
-  ac.StructItem.key('noctisRealism.v1'),
+  ac.StructItem.key('noctisRealism.v2'),
   ready = ac.StructItem.int32(),
   revision = ac.StructItem.int32(),
   reset = ac.StructItem.int32(),
@@ -61,6 +62,7 @@ local shared = ac.connect({
   foliage = ac.StructItem.float(),
   twilight = ac.StructItem.float(),
   glare = ac.StructItem.float(),
+  haze = ac.StructItem.float(),
   reflections = ac.StructItem.float(),
   wetRoad = ac.StructItem.float(),
   nightLights = ac.StructItem.float(),
@@ -147,8 +149,8 @@ end
 -- See `__nr_process()` in the shader. With 1, scene contrast is used as is.
 local materialResponse = 0.56
 
-local whiteDay, whiteOvercast, whiteTwilight, whiteNight = {1.012, 1, 0.98}, {1, 1, 1.01}, {1.01, 1, 1}, {1, 1, 0.99}
-local lowDay, lowOvercast, lowTwilight, lowNight = {0.975, 1, 1.05}, {0.985, 1, 1.03}, {0.94, 0.995, 1.11}, {0.98, 1, 1.035}
+local whiteDay, whiteOvercast, whiteTwilight, whiteNight = {1.012, 1, 0.98}, {1, 1, 1.01}, {1.01, 1, 1}, {0.955, 1, 1.09}
+local lowDay, lowOvercast, lowTwilight, lowNight = {0.975, 1, 1.05}, {0.985, 1, 1.03}, {0.94, 0.995, 1.11}, {0.90, 1, 1.10}
 local highDay, highOvercast, highTwilight, highNight = {1.03, 1, 0.955}, {1.015, 1, 0.985}, {1.07, 0.995, 0.91}, {1.035, 1, 0.95}
 
 ---Prepares shader values for the frame.
@@ -170,8 +172,8 @@ function NoctisUpdateGrade(filterExposure)
   local inside = Sim.isFocusedOnInterior
   local lift = math.lerp(math.lerp(inside and 5 or 1.4, inside and 1.3 or 0.7, mood.night), inside and 6.5 or 2.2, mood.twilight)
   u.gNrTone:set(
-    look.contrast * (1 + (0.03 * mood.overcast + 0.02 * mood.wet) * grade),
-    1.1 * look.saturation * (1 + (0.05 * mood.twilight + 0.04 * mood.overcast) * grade),
+    look.contrast * (1 + (0.08 + 0.16 * mood.night + 0.03 * mood.overcast + 0.02 * mood.wet) * grade),
+    1.16 * look.saturation * (1 + (0.05 * mood.twilight + 0.04 * mood.overcast) * grade),
     lift * (1 + look.shadows),
     0.35)
 
@@ -183,11 +185,4 @@ function NoctisUpdateGrade(filterExposure)
 
   mixTint(u.gNrShadowTint, grade, lowDay, lowOvercast, lowTwilight, lowNight)
   mixTint(u.gNrHighlightTint, grade, highDay, highOvercast, highTwilight, highNight)
-end
-
----Amount of light scattered in lens and eye. Follows darkness and moisture in the air.
-function NoctisGlareAmount()
-  local m = NoctisMood
-  -- Small numbers: material response lifts faint light a lot, and a veil of sky light over the cabin has to be avoided
-  return 0.0022 * NoctisLook.glare * (0.04 + 0.05 * m.twilight + 0.07 * m.night + 0.04 * m.wet + 0.15 * FinalFog)
 end

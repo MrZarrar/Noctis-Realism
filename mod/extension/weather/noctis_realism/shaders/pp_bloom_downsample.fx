@@ -17,7 +17,11 @@ float4 main(PS_IN pin){
 
   float3 ret = 0;
   #if PASS_INDEX == 1 
-    float limit = txLimit.SampleLevel(samLinear, pin.Tex, 0);
+    #ifdef NOCTIS
+      float limit = 4.4;
+    #else
+      float limit = txLimit.SampleLevel(samLinear, pin.Tex, 0);
+    #endif
   #endif
 
   for (int i = 0; i < 13; i++) {
@@ -28,6 +32,10 @@ float4 main(PS_IN pin){
         s *= limit / x;
       }
       if (s.r + s.g + s.b >= 0 ? false : true) s = 0; // nan protection
+      #ifdef NOCTIS
+        // Halos belong to light sources: lit surfaces below the threshold add nothing, so shadows are not veiled
+        s *= saturate(1 - gThreshold / max(dot(s, float3(0.2126, 0.7152, 0.0722)), 1e-6));
+      #endif
     #endif
     ret += s * cWeights[i];
   }
