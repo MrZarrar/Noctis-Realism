@@ -112,16 +112,16 @@ if os.path.exists(app_main):
 def curve_params(a, d, hdr, mi, mo):
     ad = a * d; den = (hdr ** ad - mi ** ad) * mo
     return a, ad, (hdr ** a * mo - mi ** a) / den, (hdr ** ad * mi ** a - hdr ** a * mi ** ad * mo) / den
-A, AD, B, C = curve_params(1.22, 0.95, 12, 0.18, 0.18)
+A, AD, B, C = curve_params(1.2, 0.96, 9, 0.18, 0.18)
 T = lambda x: min(1, x ** A / (x ** AD * B + C))
 def smooth(a, b, x): t = min(max((x - a) / (b - a), 0), 1); return t * t * (3 - 2 * t)
 def grey(x, lift, contrast):
-    x *= 1 + lift * (1 - smooth(0, 0.12, x))
+    x *= 1 + lift * 0.012 / (0.012 + x)
     return T(x * (x / 0.18) ** (contrast - 1))
 report('curve keeps middle grey', abs(T(0.18) - 0.18) < 1e-6)
-report('curve reaches white at 12', abs(T(12) - 1) < 1e-6)
+report('curve reaches white at 9', abs(T(9) - 1) < 1e-6)
 xs = [2 ** (i / 16) for i in range(-16 * 14, 16 * 4)]
-for lift in (-0.6, 0, 0.45, 1):
+for lift in (0, 1.4, 6.5, 13):
     for con in (0.8, 1, 1.31):
         v = [grey(x, lift, con) for x in xs]
         report('grade is monotonic, lift %.2f contrast %.2f' % (lift, con), all(q >= p - 1e-9 for p, q in zip(v, v[1:])))

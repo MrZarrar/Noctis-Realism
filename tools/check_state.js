@@ -18,6 +18,7 @@ ac = {StructItem = item, SharedNamespace = {Shared = 'shared', Global = ''},
   connect = function (t) SHARED = t return t end, onRelease = function (f) release = f end}
 NightK, FinalFog, SpaceLook, BrightnessMultApplied, SunDir = 0, 0, 0, 5, {y = 0.7}
 CurrentConditions = {clear = 1, clouds = 0.2, wetness = 0, water = 0, rain = 0}
+Sim = {isFocusedOnInterior = true}
 `
 const test = `
 assert(SHARED.ready == 1 and SHARED.contrast == 1.25, 'stored values are clamped and published')
@@ -29,13 +30,13 @@ assert(NoctisSync() and NoctisLook.exposure == 0 and SHARED.contrast == 1 and no
 local function scene(name, y, night, clear, clouds, wet)
   SunDir.y, NightK = y, night
   CurrentConditions = {clear = clear, clouds = clouds, wetness = wet, water = 0, rain = 0}
-  NoctisUpdateMood() NoctisUpdateGrade(0.39)
+  NoctisUpdateMood() NoctisUpdateGrade(0.62)
   local u = NoctisUniforms
   for k, v in pairs(u) do for _, c in ipairs{'x', 'y', 'z', 'w'} do assert(math.isfinite(v[c]), name .. k) end end
   for _, k in ipairs{'gNrWhite', 'gNrShadowTint', 'gNrHighlightTint'} do
     assert(math.abs(0.2126 * u[k].x + 0.7152 * u[k].y + 0.0722 * u[k].z - 1) < 1e-6, k .. ' keeps exposure')
   end
-  assert(u.gNrTone.z <= 1 and u.gNrTone.z >= -0.6)
+  assert(u.gNrTone.z >= 0)
   print(string.format('%-9s exposure %.3f  lift %.2f  contrast %.2f  twilight %.2f  glare %.5f  shade rgb %.2f %.2f %.2f  light rgb %.2f %.2f %.2f',
     name, u.gNrWhite.w, u.gNrTone.z, u.gNrTone.x, NoctisMood.twilight, NoctisGlareAmount(), u.gNrShadowTint.x, u.gNrShadowTint.y, u.gNrShadowTint.z,
     u.gNrHighlightTint.x, u.gNrHighlightTint.y, u.gNrHighlightTint.z))

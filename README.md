@@ -1,8 +1,8 @@
-# Noctis Realism 0.1.0 alpha
+# Noctis Realism 0.1.1 alpha
 
 A graphics mod for Assetto Corsa on Custom Shaders Patch 0.3.1. It is a complete WeatherFX style with its own film renderer, a matching PP filter, an in-game control app and performance profiles for an RTX 5070 at 2560x1440.
 
-The code has been compiled and checked statically. It has not been run in the game yet, so nothing here about looks or frame rate is measured. That is what `docs/TESTING.md` is for.
+Exposure and contrast are calibrated on true HDR values sampled in the game (No Hesi 110, noon to night, cockpit and chase). Frame rate has not been measured yet, see `docs/TESTING.md`.
 
 ## Install
 
@@ -45,7 +45,9 @@ The style is a fork of the public domain base WeatherFX (Unlicense). The first c
 
 ### Film grade
 
-Everything is computed in linear light before the display curve: white balance, night vision, foliage, sky, cool shade with warm light, shadow lift, contrast around middle grey. The curve is half per channel and half ratio preserving, so orange skies do not turn yellow and brake lights do not turn neon. Tints are normalised, so changing colour never changes exposure. There is no vignette, chromatic aberration, motion blur, depth of field or sharpening.
+AC materials carry brightness factors made for gamma-space lighting. In linear mode a No Hesi road reflects about 0.5% of light and a cabin sits 13 stops below the sky, while car paint is normal. The first step of the grade therefore compresses scene contrast (material response, 0.56), and the look is built on top.
+
+Everything is computed in linear light before the display curve: white balance, night vision, foliage, sky, cool shade with warm light, shadow lift, contrast around middle grey. The curve is mostly per channel with some ratio preservation, so orange skies do not turn yellow and brake lights do not turn neon. Tints are normalised, so changing colour never changes exposure. There is no vignette, chromatic aberration, motion blur, depth of field or sharpening.
 
 Greens move towards olive in daylight only. Green paint on cars is affected a little too. The Foliage slider controls it.
 
@@ -70,6 +72,13 @@ The weather controller is not touched. Time, weather, rain and wetness come from
 See `docs\SETTINGS.md` for profiles, `docs\TESTING.md` for the test drive and `docs\CONTRACT.md` for the app and renderer channel.
 
 ## Changelog
+
+### 0.1.1 alpha, 22 December 2026
+
+- Fixed the crushed picture: black road and cabin, neon paint. Exposure, contrast and shadow gain now come from measured scene light, with separate cabin levels for day, dusk and night.
+- Glare no longer adds a veil over dark areas.
+- Fixed an infinite brightness reference for name tags and in-world UI, inherited from the base style.
+- Added `tools/probe_hdr.py` and `tools/preview_grade.py` to calibrate from real samples without launching the game repeatedly.
 
 ### 0.1.0 alpha, 22 December 2026
 

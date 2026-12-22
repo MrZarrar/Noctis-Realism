@@ -21,13 +21,13 @@ float3 __nr_curve(float3 x) {
   return pow(x, gNrCurve.x) / (pow(x, gNrCurve.y) * gNrCurve.z + gNrCurve.w);
 }
 
-// Half per-channel, half ratio-preserving. Per-channel alone bends deep orange skies into yellow, ratio alone gives neon
+// Two thirds per-channel, one third ratio-preserving. Per-channel alone bends deep orange skies into yellow, ratio alone gives neon
 // brake lights. Bright colours still bleach towards white, like film does.
 float3 __nr_film(float3 c) {
   c = max(c, 1e-6);
   float peak = max(c.r, max(c.g, c.b));
   float peakOut = saturate(__nr_curve(peak.xxx).x);
-  float3 ratio = lerp(c / peak, 1, 0.7 * pow(peakOut, 6));
+  float3 ratio = lerp(c / peak, 1, 0.3 * pow(peakOut, 6));
   return lerp(saturate(__nr_curve(c)), peakOut * ratio, gNrTone.w);
 }
 
@@ -53,8 +53,8 @@ float3 __nr_grade(float3 c) {
   float tone = smoothstep(-4.2, 3, log2(luma / 0.18));
   c *= lerp(gNrShadowTint.rgb, gNrHighlightTint.rgb, tone);
 
-  // Shadow lift is a gain fading out below middle grey: black remains black. Monotonic for values up to 1
-  c *= 1 + gNrTone.z * (1 - smoothstep(0, 0.12, luma));
+  // Shadow gain: strongest in deep shade, gone by middle grey. Black remains black, and order of tones is always kept
+  c *= 1 + gNrTone.z * 0.012 / (0.012 + luma);
 
   // Contrast around middle grey, applied to luminance so it would not push saturation
   luma = max(dot(c, __nr_luma), 1e-6);
@@ -68,7 +68,13 @@ float3 __nr_grade(float3 c) {
 // corrections added by tracks or servers, and expects gamma-encoded input.
 float3 __nr_process(float3 scene, float4x4 hdrMatrix, bool useGrade) {
   float4 adj = mul(float4(__nr_toDisplay(scene), 1), hdrMatrix);
-  float3 c = __nr_toLinear(adj.rgb / adj.w) * gNrWhite.w;
+  // Material response. AC tracks carry brightness factors made for gamma-space lighting: in linear light a road ends up
+  // reflecting around 0.5%, sixty times less than car paint next to it. Compressing scene contrast here brings road, cabin,
+  // paint and sky back to believable ratios, the grade below then builds its contrast on top of that. Measured in game.
+  float3 c = max(__nr_toLinear(adj.rgb / adj.w), 1e-9);
+  float luma = dot(c, __nr_luma);
+  // Mostly per channel, which also calms down paint colours, with some of the original hue kept
+  c = lerp(pow(c, gNrLook.w), c / luma * pow(luma, gNrLook.w), 0.25) * gNrWhite.w;
   if (useGrade) c = __nr_grade(c * gNrWhite.rgb);
   return __nr_toDisplay(__nr_film(c));
 }

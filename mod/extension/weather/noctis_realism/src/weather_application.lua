@@ -820,9 +820,8 @@ local brightnessMult = 1
 function ApplyFakeExposure_postponed()
   if not UseGammaFix then return false end
 
-  -- New implementation taking auto-exposure from post-processing into account
-  local currentExposure = ac.getAutoExposure()
-  ac.setWhiteReferencePoint(0.4 / brightnessMult / math.pow(currentExposure, 2.2))
+  -- Name tags and in-world UI. Upstream derives it from auto-exposure, which reads 0 (so white becomes infinite) without it
+  ac.setWhiteReferencePoint(11 / brightnessMult)
 
   local delta = math.abs(brightnessMult - BrightnessMultApplied)
   if delta < 1e-5 then
@@ -852,7 +851,8 @@ function ApplyFakeExposure_postponed()
   local v1LightsMult = 0.001 + 0.999 * math.lerpInvSat(brightnessMult, 2, 5)
   ac.setWeatherLightsMultiplier(math.pow(v1LightsMult, 1 / 2.2))
   ac.setWeatherLightsMultiplier2((lightsMult / v1LightsMult * GammaFixBrightnessOffset) * brightnessMult)
-  ac.setBaseAmbientColor(rgb.tmp():set(SpaceLook * SunIntensity * 0.003 + 0.00002))
+  -- Light bounced around inside of cabins, where occlusion otherwise leaves pure black
+  ac.setBaseAmbientColor(rgb.tmp():set(ambientBaseColor):scale(0.04):add(SpaceLook * SunIntensity * 0.003 + 0.00002))
   ac.setEmissiveMultiplier(ScriptSettings.LINEAR_COLOR_SPACE.DIM_EMISSIVES and 0.07 or 2.5 / brightnessMult) -- how bright are emissives
   ac.setTrueEmissiveMultiplier(3) -- how bright are extrafx emissives
   ac.setGlowBrightness(1) -- how bright are those distant emissive glows

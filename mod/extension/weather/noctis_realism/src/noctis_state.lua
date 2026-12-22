@@ -39,7 +39,7 @@ NoctisUniforms = {
   gNrWhite = vec4(1, 1, 1, 1),          -- rgb: white balance gain, w: linear exposure
   gNrCurve = vec4(1, 1, 1, 1),          -- film curve: a, a * d, b, c
   gNrTone = vec4(1, 1, 0, 0),           -- contrast, saturation, shadow lift, hue preservation
-  gNrLook = vec4(0, 0, 0, 0),           -- foliage, sky, night vision, unused
+  gNrLook = vec4(0, 0, 0, 0),           -- foliage, sky, night vision, material response
   gNrShadowTint = vec4(1, 1, 1, 0),
   gNrHighlightTint = vec4(1, 1, 1, 0),
 }
@@ -93,7 +93,7 @@ local function solveCurve(a, d, hdrMax, midIn, midOut)
     (hdrMax ^ a * midOut - midIn ^ a) / den,
     (hdrMax ^ ad * midIn ^ a - hdrMax ^ a * midIn ^ ad * midOut) / den)
 end
-solveCurve(1.22, 0.95, 12, 0.18, 0.18)
+solveCurve(1.2, 0.96, 9, 0.18, 0.18)
 
 function NoctisBypassed()
   return shared.bypass ~= 0
@@ -144,9 +144,12 @@ local function mixTint(out, amount, day, overcast, twilight, night)
   out.x, out.y, out.z = r * n, g * n, b * n
 end
 
-local whiteDay, whiteOvercast, whiteTwilight, whiteNight = {1.035, 1, 0.945}, {1, 1, 1.01}, {1.01, 1, 1}, {1, 1, 0.99}
+-- See `__nr_process()` in the shader. With 1, scene contrast is used as is.
+local materialResponse = 0.56
+
+local whiteDay, whiteOvercast, whiteTwilight, whiteNight = {1.012, 1, 0.98}, {1, 1, 1.01}, {1.01, 1, 1}, {1, 1, 0.99}
 local lowDay, lowOvercast, lowTwilight, lowNight = {0.975, 1, 1.05}, {0.985, 1, 1.03}, {0.94, 0.995, 1.11}, {0.98, 1, 1.035}
-local highDay, highOvercast, highTwilight, highNight = {1.04, 1, 0.93}, {1.015, 1, 0.985}, {1.07, 0.995, 0.91}, {1.035, 1, 0.95}
+local highDay, highOvercast, highTwilight, highNight = {1.03, 1, 0.955}, {1.015, 1, 0.985}, {1.07, 0.995, 0.91}, {1.035, 1, 0.95}
 
 ---Prepares shader values for the frame.
 ---@param filterExposure number @Exposure of PP filter or auto-exposure, in the usual gamma-space units.
@@ -159,22 +162,24 @@ function NoctisUpdateGrade(filterExposure)
   local r, g, b = u.gNrWhite.x * (1 + 0.10 * warmth), u.gNrWhite.y, u.gNrWhite.z * (1 - 0.14 * warmth)
   local n = 1 / (0.2126 * r + 0.7152 * g + 0.0722 * b)
 
-  -- Twilight is exposed for the sky, the way a camera would do it, nights are kept slightly under
-  local moodEV = -0.35 * mood.twilight - 0.12 * mood.night + 0.1 * mood.overcast
+  local moodEV = 0.15 * mood.twilight - 0.1 * mood.night + 0.1 * mood.overcast
   u.gNrWhite:set(r * n, g * n, b * n, math.max(filterExposure, 1e-3) ^ 2.2 * 2 ^ (look.exposure + moodEV * math.min(grade, 1)))
 
-  -- Lower exposure at dusk and night is balanced with some lift, so the road and dark cabins stay readable
+  -- Shadow gain. Cabins are 10 to 13 stops below the sky by day and get nearly no light at dusk, while at night street
+  -- lights already fill them. Calibrated on HDR samples from No Hesi 110, see tools/probe_hdr.py and tools/preview_grade.py
+  local inside = Sim.isFocusedOnInterior
+  local lift = math.lerp(math.lerp(inside and 5 or 1.4, inside and 1.3 or 0.7, mood.night), inside and 6.5 or 2.2, mood.twilight)
   u.gNrTone:set(
     look.contrast * (1 + (0.03 * mood.overcast + 0.02 * mood.wet) * grade),
-    look.saturation * (1 + (0.05 * mood.twilight + 0.04 * mood.overcast) * grade),
-    math.clampN(0.18 + 0.27 * mood.twilight + 0.17 * mood.night + 0.55 * look.shadows, -0.6, 1),
-    0.45)
+    1.1 * look.saturation * (1 + (0.05 * mood.twilight + 0.04 * mood.overcast) * grade),
+    lift * (1 + look.shadows),
+    0.35)
 
   u.gNrLook:set(
     look.foliage * grade * (1 - mood.night),
     0.5 * grade * (1 - mood.night) * (1 - mood.twilight),
     0.45 * grade * mood.night,
-    0)
+    materialResponse)
 
   mixTint(u.gNrShadowTint, grade, lowDay, lowOvercast, lowTwilight, lowNight)
   mixTint(u.gNrHighlightTint, grade, highDay, highOvercast, highTwilight, highNight)
@@ -183,5 +188,6 @@ end
 ---Amount of light scattered in lens and eye. Follows darkness and moisture in the air.
 function NoctisGlareAmount()
   local m = NoctisMood
-  return 0.0022 * NoctisLook.glare * (0.16 + 0.12 * m.twilight + 0.22 * m.night + 0.12 * m.wet + 0.6 * FinalFog)
+  -- Small numbers: material response lifts faint light a lot, and a veil of sky light over the cabin has to be avoided
+  return 0.0022 * NoctisLook.glare * (0.04 + 0.05 * m.twilight + 0.07 * m.night + 0.04 * m.wet + 0.15 * FinalFog)
 end
