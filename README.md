@@ -84,7 +84,7 @@ See `docs\SETTINGS.md` for profiles, `docs\TESTING.md` for the test drive and `d
 
 ## Changelog
 
-### 0.2.0 alpha, 23 December 2026
+### 0.2.0 alpha, 22 December 2026
 
 - New scene effects: traced road reflections, light in the air, halos around light sources, local contrast.
 - Nights: cooler shadows, more contrast, contact shadows under cars.
