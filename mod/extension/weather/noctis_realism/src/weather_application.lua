@@ -174,6 +174,8 @@ function ApplySky(dt)
     NightK = math.lerp(NightK, 1, EclipseFullK)
   end
 
+  NoctisUpdateMood()
+
   if SpaceLook > 0 then
     sunsetK = math.lerp(sunsetK, 0, SpaceLook)
     horizonK = math.lerp(horizonK, 0, SpaceLook)
@@ -210,7 +212,7 @@ function ApplySky(dt)
     ac.setSkyV2SunShapeMult(ac.SkyRegion.All, 3e4 * ((CurrentConditions.clear * (1 - FinalFog)) ^ 5) * (1 - EclipseFullK) ^ 8)
     ac.setSkyV2SunSaturation(ac.SkyRegion.All, 1)
     -- ac.setSkyV2Saturation(ac.SkyRegion.All, 1.2 - Sim.weatherConditions.humidity * 0.4)
-    ac.setSkyV2Saturation(ac.SkyRegion.All, 1)
+    ac.setSkyV2Saturation(ac.SkyRegion.All, 1 + 0.22 * NoctisMood.twilight * NoctisLook.twilight)
 
     local mieC = math.lerp(0.0065, 0.0045, sunsetK) * (1 - EclipseFullK) * CurrentConditions.clear
     refractiveIndex = refractiveIndex * math.lerp(0.99997, 1.00003, Sim.weatherConditions.humidity)
@@ -265,7 +267,7 @@ function ApplySky(dt)
   -- Boosting deep blue at nights
   local deepBlue = NightK ^ 2
   skyGeneralMult.color
-    :set(math.lerp(1, 0.2, deepBlue), math.lerp(1, 0.8, math.max(horizonK * 0.5, deepBlue)), math.lerp(1, 1.6, deepBlue))
+    :set(math.lerp(1, 0.42, deepBlue), math.lerp(1, 0.8, math.max(horizonK * 0.5 * (1 - NoctisMood.twilight), deepBlue)), math.lerp(1, 1.3, deepBlue))
     :mul(CurrentConditions.tint)
     :scale(skyVisibility 
       * (1 - math.smoothstep(realNightK) * (UseGammaFix and 0.999 or 0.99)))
@@ -273,7 +275,7 @@ function ApplySky(dt)
   -- Covering layer
   ac.calculateSkyColorNoGradientsTo(skyTopColor, vec3Up, false, false, false)
   skyCoverAddition.color
-    :set(math.lerp(1, 0.2, deepBlue), math.lerp(1, 0.8, deepBlue) * 1.1, math.lerp(1, 2, deepBlue) * 1.2)
+    :set(math.lerp(1, 0.45, deepBlue), math.lerp(1, 0.8, deepBlue) * 1.05, math.lerp(1, 1.4, deepBlue) * 1.1)
     :scale((1 - NightK * 0.99) * (1 - CurrentConditions.cloudsDensity * 0.5))
     :mul(CurrentConditions.tint)
   if UseGammaFix then
@@ -396,7 +398,8 @@ function ApplyLight()
 
   -- Adjust light color
   lightColor:scale(UseGammaFix and CurrentConditions.clear ^ 2 or CurrentConditions.clear)
-    :adjustSaturation(CurrentConditions.saturation * (UseGammaFix and 1 or 0.8) * (1.1 - Sim.weatherConditions.humidity * 0.2))
+    :adjustSaturation(CurrentConditions.saturation * (UseGammaFix and 1 + 0.15 * NoctisMood.twilight * NoctisLook.twilight or 0.8)
+      * (1.1 - Sim.weatherConditions.humidity * 0.2))
     :mul(CurrentConditions.tint)
 
   -- Clouds have their own lighting, so sun would work even if it’s below the horizon
@@ -453,9 +456,15 @@ function ApplyLight()
   ac.setSpecularColor(lightColor)
   ac.setSunSpecularMultiplier(CurrentConditions.clear ^ 2)
 
-  ac.setCloudsLight(lightDir, lightColor, 6371e3)
-  CloudsLightDirection:set(lightDir)
+  local afterglow = UseGammaFix and moonLight == 0 and math.min(1, NoctisMood.twilight * NoctisLook.twilight) or 0
   CloudsLightColor:set(lightColor)
+  if afterglow > 0 then
+    CloudsLightColor.r = math.max(CloudsLightColor.r, cloudLightColor.r * afterglow * 0.6)
+    CloudsLightColor.g = math.max(CloudsLightColor.g, cloudLightColor.g * afterglow * 0.6)
+    CloudsLightColor.b = math.max(CloudsLightColor.b, cloudLightColor.b * afterglow * 0.6)
+  end
+  ac.setCloudsLight(lightDir, CloudsLightColor, math.lerp(6371e3, 6371e3 / 20, afterglow))
+  CloudsLightDirection:set(lightDir)
 end
 
 -- Updates ambient lighting based on sky color without taking sun or moon into account
@@ -497,6 +506,12 @@ function ApplyAmbient()
     ac.setDistantAmbientColor(ambientDistantColor:set(0.95, 1, 1.05):mul(ambientBaseColor), 20e3)
     ambientExtraColor:set(skyTopColor):adjustSaturation(ambientSaturate):mul(CurrentConditions.tint)
     ambientExtraColor:setLerp(ambientExtraColor, sunColorSynced, (0.1 + ambientDesaturate * 0.4) * (CurrentConditions.clear ^ 2)):sub(ambientBaseColor)
+    local directional = 0.3 * NoctisMood.overcast
+    if directional > 0 then
+      ambientExtraColor:addScaled(ambientBaseColor, directional * 1.4)
+      ambientBaseColor:scale(1 - directional)
+      ac.setAmbientColor(ambientBaseColor)
+    end
     ambientExtraColor:add(LightPollutionColor)
 
     if SpaceLook > 0 then
@@ -582,6 +597,8 @@ end
 function ApplySceneTweaks(dt)
   if UseGammaFix then
     local grassThrive = math.saturateN(Sim.ambientTemperature / 20) * Sim.weatherConditions.humidity
+    ac.setReflectionsBrightness(NoctisLook.reflections)
+    ac.setExtraAsphaltReflectionsMultiplier(NoctisLook.wetRoad)
     ac.configureGrassShading(0.07 * (1 + sunsetK), 0.03 * (1 + sunsetK), 0.75 + 0.5 * grassThrive, 0.5 + 0.5 + grassThrive)
   else
     ac.configureGrassShading(0, 0, 0, 0)
@@ -828,7 +845,7 @@ function ApplyFakeExposure_postponed()
   end
 
   -- Lights can be pretty dark now
-  local lightsMult = 0.004
+  local lightsMult = 0.004 * NoctisLook.nightLights
 
   -- A funny trick: split multiplier into v1 and v2 since v1 is the one that can turn the lights
   -- off, so there could be a bit of extra optimization in a sunny day
@@ -843,7 +860,7 @@ function ApplyFakeExposure_postponed()
 
   -- No need to boost reflections here (and fresnel gamma wouldn’t even work anyway)
   ac.setFresnelGamma(1)
-  ac.setReflectionEmissiveBoost(1)
+  ac.setReflectionEmissiveBoost(1 + 0.6 * NightK) -- lamps and tail lights carry night reflections
 
   return delta > 0.01
 end
@@ -860,7 +877,8 @@ function ApplyFakeExposure(dt)
     local envBrightness = ambientLuminance * 3 + lightColor:luminance() * math.saturate(lightDir.y * 20)
     local envMix = getSceneBrightness(dt)
 
-    local localBrightness = math.lerp(0, envBrightness, envMix)
+    -- Adaptation in tunnels is partial: with 14% floor, they open up by up to 2.8 EV and remain darker than the outside
+    local localBrightness = envBrightness * math.max(envMix, 0.14)
     localBrightness = (localBrightness ^ 2 + 1) ^ 0.5 -- soft max instead of basic math.max(localBrightness, 1)
 
     if SpaceLook > 0 then
@@ -872,7 +890,10 @@ function ApplyFakeExposure(dt)
       brightnessMult = brightnessMultTarget
       initialSet = initialSet - 1
     else
-      brightnessMult = math.applyLag(brightnessMult, brightnessMultTarget, 0.98, dt)
+      -- Smoothed in stops rather than in linear values: leaving a tunnel otherwise stays blown out for a couple of seconds.
+      -- Eyes and cameras handle sudden light faster than sudden darkness.
+      local tau = brightnessMultTarget < brightnessMult and 0.4 or 1.1
+      brightnessMult = brightnessMult * (brightnessMultTarget / brightnessMult) ^ (1 - math.exp(-dt / tau))
     end
 
     local aiHeadlights = math.lerp(math.lerpInvSat(ambientLuminance, 0.05, 0.03), 1,
@@ -1017,6 +1038,8 @@ local cloudMateralsList = {CloudMaterials.Main, CloudMaterials.Bottom, CloudMate
 local prevSunsetK = -1
 local prevCloudDensityK = -1
 local prevCloudClearK = -1
+local cloudUnderlight = rgb()
+CloudsUnderlight = cloudUnderlight
 
 -- Update cloud materials for chanding lighting conditions
 function UpdateCloudMaterials()
@@ -1033,6 +1056,12 @@ function UpdateCloudMaterials()
       :addScaled(LightPollutionColor, 0.5 * densityMult)
     main.extraDownlit.r, main.extraDownlit.b = main.extraDownlit.r * 0.9, main.extraDownlit.b * 0.8
 
+    -- Low sun reaches cloud bases from below: red and orange undersides with grey tops
+    local twilight = NoctisMood.twilight * NoctisLook.twilight
+    cloudUnderlight:set(skySunColor):adjustSaturation(1.3):mul(rgb.tmp():set(1.1, 0.85, 0.75))
+    cloudUnderlight:scale(1.6 * twilight * densityMult * skyTopColor:luminance() / math.max(1e-9, cloudUnderlight:luminance()))
+    main.extraDownlit:add(cloudUnderlight)
+
     if math.abs(prevCloudDensityK - ccCloudsDensity) > 0.001
       or math.abs(prevCloudClearK - ccClear) > 0.001
       or math.abs(prevSunsetK - SunDir.y) > 0.001 then
@@ -1041,7 +1070,7 @@ function UpdateCloudMaterials()
       prevCloudClearK = ccClear
       for _, v in ipairs(cloudMateralsList) do
         v.baseColor:set(0.3 * densityMult)
-        v.ambientConcentration = math.lerp(0.25, 0.45, ccCloudsDensity) * (0.5 + 0.5 * ccClear)
+        v.ambientConcentration = math.lerp(0.32, 0.5, ccCloudsDensity) * (0.7 + 0.3 * ccClear)
         v.frontlitMultiplier = math.lerp(2.5, 1, horizonK) * densityMult
         v.frontlitDiffuseConcentration = math.lerp(0.5, 0.75, sunsetK)
         v.receiveShadowsOpacity = 0.9
@@ -1051,7 +1080,7 @@ function UpdateCloudMaterials()
         v.backlitExponent = 10
         v.backlitOpacityMultiplier = 0.5
         v.backlitOpacityExponent = 1
-        v.contourIntensity = 0.2 * densityMult
+        v.contourIntensity = math.lerp(0.2, 0.35, sunsetK) * densityMult
         v.contourExponent = 1
         v.fogMultiplier = 1
         v.alphaSmoothTransition = 1

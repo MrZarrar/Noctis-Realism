@@ -1,4 +1,5 @@
 #include "pp_tonemapping.hlsl"
+#include "noctis_grade.hlsl"
 
 #ifndef BICUBIC_SAMPLER
   #define BICUBIC_SAMPLER samLinearBorder0
@@ -61,6 +62,9 @@ float4 main(float4 col, float2 uv) {
     }
   }
 
+  if (FEATURE_USE_NOCTIS) {
+    col.rgb = __nr_process(col.rgb * gGammaFixBrightnessOffset, gMatHDR, FEATURE_USE_NOCTIS_GRADE);
+  } else {
   if (USE_LINEAR_COLOR_SPACE) {
     col.rgb = __wfxfn_toSrgb(col.rgb * gGammaFixBrightnessOffset);
   }
@@ -69,6 +73,7 @@ float4 main(float4 col, float2 uv) {
   col.rgb = max(0, adj.rgb / adj.w);
   col.rgb *= gExposure; 
   col.rgb = __wfxfn_applyTonemapping(col.rgb, 0);
+  }
   col.rgb = pow(max(col.rgb, 0), gGamma);
   col.rgb = mul(float4(col.rgb, 1), gMatLDR).rgb;
   // col.rgb = 1 - col.rgb;

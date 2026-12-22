@@ -37,6 +37,7 @@ local renderFogParams = {
     gWindOffset = vec2(),
     gCloudsAmbientColor = rgb(),
     gCloudsSunColor = rgb(),
+    gUnderlight = rgb(),
     gCloudsSunDirection = vec3(),
     gMaskOffset = vec2(math.random() * 10, math.random() * 10),
     gWindShift00 = vec2(1, 0),
@@ -83,6 +84,7 @@ local function renderCloudLayers(passID)
     renderFogParams.values.gWindOffset:set(windOffset)
     renderFogParams.values.gCloudsAmbientColor:set(CloudMaterials.Main.ambientColor)
     renderFogParams.values.gCloudsSunColor:set(CloudsLightColor):scale((1 - ccClouds * 0.8) * (1 - ccDensity))
+    renderFogParams.values.gUnderlight:set(CloudsUnderlight)
     renderFogParams.values.gCloudsSunDirection:set(CloudsLightDirection)
     ac.fixHeadingSelf(renderFogParams.values.gCloudsSunDirection)
   

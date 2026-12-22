@@ -114,12 +114,19 @@ float4 main(PS_IN pin) {
 
   float3 baseColor = (gCloudsAmbientColor + gCloudsSunColor) * 0.1;
 
-  float4 mixed = float4(baseColor, layerH * gThickness.x);
-  mixLayer(mixed, float4(baseColor, layerM * gThickness.y));
+  // Thin edges let light through, thick cores stay grey and catch low sun from below
+  float coreM = saturate(layerM * gThickness.y);
+  float coreL = saturate(layerL * gThickness.z);
+  float3 colorM = gCloudsAmbientColor * lerp(1.08, 0.72, coreM) + gCloudsSunColor * lerp(1.15, 0.6, coreM)
+    + gUnderlight * lerp(0.7, 1.1, coreM);
+  float3 colorL = gCloudsAmbientColor * lerp(1.05, 0.62, coreL) + gUnderlight * lerp(0.5, 1, coreL);
+
+  float4 mixed = float4(baseColor + gUnderlight * 0.06, layerH * gThickness.x);
+  mixLayer(mixed, float4(colorM * 0.1, layerM * gThickness.y));
 
   // mixed = float4(1, 0, 0, layerH);
   // mixLayer(mixed, float4(0, 1, 0, layerM));
-  mixLayer(mixed, float4((gCloudsAmbientColor + gCloudsSunColor 
+  mixLayer(mixed, float4((colorL + gCloudsSunColor * lerp(1.2, 0.6, coreL)
     * (0.5 + 0.5 * (MAIN_PASS ? dot(nm, gCloudsSunDirection) : 0.5))) * 0.1, layerL * gThickness.z));
 
   mixed.w = saturate(mixed.w - 1 + saturate((dir.y - 0.01) * 50));

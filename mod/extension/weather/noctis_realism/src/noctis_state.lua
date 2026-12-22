@@ -1,0 +1,187 @@
+--------
+-- Noctis Realism: live look settings, the channel to the in-game app, and the per-scene grading mood.
+-- The renderer owns the values and saves them; the app only edits the shared structure.
+-- See docs/CONTRACT.md in the project for the layout. Both sides have to match exactly.
+--------
+
+-- Adjustable values: default, minimum, maximum. Anything outside of the range (or not a number) is not accepted.
+local fields = {
+  exposure = {0, -1.5, 1.5},
+  contrast = {1, 0.8, 1.25},
+  saturation = {1, 0.5, 1.4},
+  warmth = {0, -1, 1},
+  shadows = {0, -1, 1},
+  grade = {1, 0, 1.25},
+  foliage = {0.6, 0, 1},
+  twilight = {1, 0, 1.5},
+  glare = {1, 0, 2},
+  reflections = {1, 0.5, 1.5},
+  wetRoad = {1, 0, 2},
+  nightLights = {1, 0.5, 1.6},
+}
+
+local defaults = {}
+for k, v in pairs(fields) do defaults[k] = v[1] end
+
+-- Current validated values, safe to read from anywhere
+NoctisLook = table.clone(defaults)
+
+-- Scene mood, refreshed with lighting
+NoctisMood = {
+  twilight = 0,   -- 1 with sun around the horizon, fades with overcast and fog
+  night = 0,
+  overcast = 0,
+  wet = 0,
+}
+
+-- Values for the grading shader. All are vec4 to keep constant buffer packing trivial.
+NoctisUniforms = {
+  gNrWhite = vec4(1, 1, 1, 1),          -- rgb: white balance gain, w: linear exposure
+  gNrCurve = vec4(1, 1, 1, 1),          -- film curve: a, a * d, b, c
+  gNrTone = vec4(1, 1, 0, 0),           -- contrast, saturation, shadow lift, hue preservation
+  gNrLook = vec4(0, 0, 0, 0),           -- foliage, sky, night vision, unused
+  gNrShadowTint = vec4(1, 1, 1, 0),
+  gNrHighlightTint = vec4(1, 1, 1, 0),
+}
+
+local stored = ac.storage(table.clone(defaults), 'look.')
+
+local shared = ac.connect({
+  ac.StructItem.key('noctisRealism.v1'),
+  ready = ac.StructItem.int32(),
+  revision = ac.StructItem.int32(),
+  reset = ac.StructItem.int32(),
+  bypass = ac.StructItem.int32(),
+  exposure = ac.StructItem.float(),
+  contrast = ac.StructItem.float(),
+  saturation = ac.StructItem.float(),
+  warmth = ac.StructItem.float(),
+  shadows = ac.StructItem.float(),
+  grade = ac.StructItem.float(),
+  foliage = ac.StructItem.float(),
+  twilight = ac.StructItem.float(),
+  glare = ac.StructItem.float(),
+  reflections = ac.StructItem.float(),
+  wetRoad = ac.StructItem.float(),
+  nightLights = ac.StructItem.float(),
+  sceneEV = ac.StructItem.float(),
+  nightK = ac.StructItem.float(),
+}, true, ac.SharedNamespace.Shared)
+
+local function accept(key, value)
+  local f = fields[key]
+  if type(value) ~= 'number' or not math.isfinite(value) then return f[1] end
+  return math.clampN(value, f[2], f[3])
+end
+
+local function publish()
+  for k in pairs(fields) do shared[k] = NoctisLook[k] end
+end
+
+for k in pairs(fields) do NoctisLook[k] = accept(k, stored[k]) end
+publish()
+shared.bypass = 0
+shared.ready = 1
+local lastRevision, lastReset = shared.revision, shared.reset
+ac.onRelease(function () shared.ready = 0 end)
+
+-- Film curve: x^a / (x^(a * d) * b + c). Solved so that middle grey stays in place and `hdrMax` turns into display white.
+local function solveCurve(a, d, hdrMax, midIn, midOut)
+  local ad = a * d
+  local den = (hdrMax ^ ad - midIn ^ ad) * midOut
+  NoctisUniforms.gNrCurve:set(a, ad,
+    (hdrMax ^ a * midOut - midIn ^ a) / den,
+    (hdrMax ^ ad * midIn ^ a - hdrMax ^ a * midIn ^ ad * midOut) / den)
+end
+solveCurve(1.22, 0.95, 12, 0.18, 0.18)
+
+function NoctisBypassed()
+  return shared.bypass ~= 0
+end
+
+---Called once per frame. Cheap: reads two integers unless something has changed.
+---@return boolean @True if lighting has to be refreshed.
+function NoctisSync()
+  shared.nightK = NightK
+  shared.sceneEV = BrightnessMultApplied > 0 and math.log(BrightnessMultApplied / 5) / math.log(2) or 0
+  if shared.reset ~= lastReset then
+    lastReset, lastRevision = shared.reset, shared.revision
+    for k, v in pairs(defaults) do NoctisLook[k], stored[k] = v, v end
+    publish()
+    return true
+  end
+  if shared.revision ~= lastRevision then
+    lastRevision = shared.revision
+    for k in pairs(fields) do
+      local v = accept(k, shared[k])
+      if v ~= NoctisLook[k] then NoctisLook[k], stored[k] = v, v end
+    end
+    return true
+  end
+  return false
+end
+
+---Scene mood out of sun height and weather. Uses only conditions the game or the server gives, changes none of them.
+function NoctisUpdateMood()
+  local cc, y = CurrentConditions, SunDir.y
+  local visibility = cc.clear * (1 - FinalFog)
+  NoctisMood.twilight = math.lerpInvSat(y, 0.24, 0.05) * math.lerpInvSat(y, -0.17, -0.05)
+    * (0.15 + 0.85 * visibility) * (1 - SpaceLook)
+  NoctisMood.night = NightK
+  NoctisMood.overcast = math.saturateN((1 - cc.clear) * cc.clouds) * (1 - NightK)
+  NoctisMood.wet = math.saturateN(math.max(cc.wetness, cc.water * 2, cc.rain * 4))
+end
+
+-- Mixes a tint for day, overcast, twilight and night, then keeps its luminance neutral so tinting never changes exposure
+local function mixTint(out, amount, day, overcast, twilight, night)
+  local m = NoctisMood
+  local r, g, b = day[1], day[2], day[3]
+  r, g, b = math.lerp(r, overcast[1], m.overcast), math.lerp(g, overcast[2], m.overcast), math.lerp(b, overcast[3], m.overcast)
+  r, g, b = math.lerp(r, night[1], m.night), math.lerp(g, night[2], m.night), math.lerp(b, night[3], m.night)
+  r, g, b = math.lerp(r, twilight[1], m.twilight), math.lerp(g, twilight[2], m.twilight), math.lerp(b, twilight[3], m.twilight)
+  r, g, b = 1 + (r - 1) * amount, 1 + (g - 1) * amount, 1 + (b - 1) * amount
+  local n = 1 / (0.2126 * r + 0.7152 * g + 0.0722 * b)
+  out.x, out.y, out.z = r * n, g * n, b * n
+end
+
+local whiteDay, whiteOvercast, whiteTwilight, whiteNight = {1.035, 1, 0.945}, {1, 1, 1.01}, {1.01, 1, 1}, {1, 1, 0.99}
+local lowDay, lowOvercast, lowTwilight, lowNight = {0.975, 1, 1.05}, {0.985, 1, 1.03}, {0.94, 0.995, 1.11}, {0.98, 1, 1.035}
+local highDay, highOvercast, highTwilight, highNight = {1.04, 1, 0.93}, {1.015, 1, 0.985}, {1.07, 0.995, 0.91}, {1.035, 1, 0.95}
+
+---Prepares shader values for the frame.
+---@param filterExposure number @Exposure of PP filter or auto-exposure, in the usual gamma-space units.
+function NoctisUpdateGrade(filterExposure)
+  local look, mood, u = NoctisLook, NoctisMood, NoctisUniforms
+  local grade = look.grade
+
+  mixTint(u.gNrWhite, grade, whiteDay, whiteOvercast, whiteTwilight, whiteNight)
+  local warmth = look.warmth
+  local r, g, b = u.gNrWhite.x * (1 + 0.10 * warmth), u.gNrWhite.y, u.gNrWhite.z * (1 - 0.14 * warmth)
+  local n = 1 / (0.2126 * r + 0.7152 * g + 0.0722 * b)
+
+  -- Twilight is exposed for the sky, the way a camera would do it, nights are kept slightly under
+  local moodEV = -0.35 * mood.twilight - 0.12 * mood.night + 0.1 * mood.overcast
+  u.gNrWhite:set(r * n, g * n, b * n, math.max(filterExposure, 1e-3) ^ 2.2 * 2 ^ (look.exposure + moodEV * math.min(grade, 1)))
+
+  -- Lower exposure at dusk and night is balanced with some lift, so the road and dark cabins stay readable
+  u.gNrTone:set(
+    look.contrast * (1 + (0.03 * mood.overcast + 0.02 * mood.wet) * grade),
+    look.saturation * (1 + (0.05 * mood.twilight + 0.04 * mood.overcast) * grade),
+    math.clampN(0.18 + 0.27 * mood.twilight + 0.17 * mood.night + 0.55 * look.shadows, -0.6, 1),
+    0.45)
+
+  u.gNrLook:set(
+    look.foliage * grade * (1 - mood.night),
+    0.5 * grade * (1 - mood.night) * (1 - mood.twilight),
+    0.45 * grade * mood.night,
+    0)
+
+  mixTint(u.gNrShadowTint, grade, lowDay, lowOvercast, lowTwilight, lowNight)
+  mixTint(u.gNrHighlightTint, grade, highDay, highOvercast, highTwilight, highNight)
+end
+
+---Amount of light scattered in lens and eye. Follows darkness and moisture in the air.
+function NoctisGlareAmount()
+  local m = NoctisMood
+  return 0.0022 * NoctisLook.glare * (0.16 + 0.12 * m.twilight + 0.22 * m.night + 0.12 * m.wet + 0.6 * FinalFog)
+end

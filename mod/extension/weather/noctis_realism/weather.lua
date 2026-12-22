@@ -14,13 +14,13 @@ OnGammaFixChange = {}
 
 ScriptSettings = ac.INIConfig.scriptSettings():mapConfig({
   LINEAR_COLOR_SPACE = {
-    ENABLED = false,
+    ENABLED = true,
     DIM_EMISSIVES = true,
     BLUE_NIGHTS = 0,
     DEV_MODE = false
   },
   POSTPROCESSING = {
-    LIGHTWEIGHT_REPLACEMENT = false,
+    LIGHTWEIGHT_REPLACEMENT = true,
     FILM_GRAIN = 0,
     LENS_DIRT = 0,
     GLARE_CHROMATIC_ABERRATION = false,
@@ -165,6 +165,7 @@ end
 
 require 'src/consts'                -- some general constant values
 require 'src/utils'                 -- helpful functions
+require 'src/noctis_state'          -- look settings, app connection and grading values
 require 'src/conditions_converter'  -- thing to turn conditions (esp. weather type) info something usable: a few easy to use numbers
 require 'src/weather_application'   -- most of weather stuff happens here
 require 'src/light_pollution'       -- adds a sky gradient for light pollution and a few global variables like light pollution intensity
@@ -398,6 +399,11 @@ function script.update(dt)
   end
   ruClouds:update(CloudsDT, forceUpdate or Sim.cameraPositionDelta:lengthSquared() > 15)
   if MEASURE_PERFORMANCE then task:done() end
+
+  if NoctisSync() then
+    BrightnessMultApplied = -1 -- lights and emissives are only updated with exposure otherwise
+    forceUpdateShadingNext = true
+  end
 
   -- Fake exposure aka eye adaptation needs to update each frame, with speed independant
   -- from pause, slow motion and what not

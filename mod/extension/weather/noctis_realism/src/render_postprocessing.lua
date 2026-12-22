@@ -245,6 +245,8 @@ local function createPPData(resolution)
         FEATURE_USE_FILM_GRAIN = false,
         FEATURE_USE_GLARE_CHROMATIC_ABERRATION = ScriptSettings.POSTPROCESSING.GLARE_CHROMATIC_ABERRATION,
         FEATURE_USE_LDR = not Sim.isHDR,
+        FEATURE_USE_NOCTIS = false,
+        FEATURE_USE_NOCTIS_GRADE = false,
         gMatHDR = mat4x4(),
         gMatLDR = mat4x4(),
         gColorGrading = 0,
@@ -266,6 +268,12 @@ local function createPPData(resolution)
         gGammaFixBrightnessOffset = 0,
         gDirty = math.clampN(ScriptSettings.POSTPROCESSING.LENS_DIRT * 2, 0, 1),
         gFilmGrain = ScriptSettings.POSTPROCESSING.FILM_GRAIN * 0.5,
+        gNrWhite = vec4(),
+        gNrCurve = vec4(),
+        gNrTone = vec4(),
+        gNrLook = vec4(),
+        gNrShadowTint = vec4(),
+        gNrHighlightTint = vec4(),
       },
       defines = {
         TONEMAP_FN = -1,
@@ -285,7 +293,7 @@ local aeMeasure1 = ui.ExtraCanvas(256, 8, render.TextureFormat.R16.Float)
 local aeMeasure2 = ui.ExtraCanvas(vec2(4, 256), 8, render.TextureFormat.R16.Float)
 local aeMeasure3 = ui.ExtraCanvas(4, 4, render.TextureFormat.R16.Float)
 local aeMeasured = 0
-local aeCurrent = tonumber(ac.load('wfx.base.ae')) or 1
+local aeCurrent = tonumber(ac.load('wfx.noctis.ae')) or 1
 if not math.isfinite(aeCurrent) then aeCurrent = 1 end
 
 table.insert(OnGammaFixChange, function ()
@@ -416,6 +424,14 @@ local virtualMirrorParams = {
     FEATURE_USE_GLARE = ScriptSettings.POSTPROCESSING.VIRTUAL_MIRROR_GLARE and 1 or 0
   },
   values = {
+    FEATURE_USE_NOCTIS = false,
+    FEATURE_USE_NOCTIS_GRADE = false,
+    gNrWhite = vec4(),
+    gNrCurve = vec4(),
+    gNrTone = vec4(),
+    gNrLook = vec4(),
+    gNrShadowTint = vec4(),
+    gNrHighlightTint = vec4(),
     gGammaFixBrightnessOffset = 0,
     gExposure = 1,
     gGamma = 1,
@@ -430,6 +446,18 @@ local virtualMirrorParams = {
   directValuesExchange = true,
 }
 
+-- Noctis film pipeline needs linear scene light. Showroom and gamma-space rendering keep using original functions.
+local function applyNoctis(passParams)
+  local active = UseGammaFix and NoctisUniforms ~= nil
+  passParams.values.FEATURE_USE_NOCTIS = active
+  passParams.values.FEATURE_USE_NOCTIS_GRADE = active and not NoctisBypassed()
+  if active then
+    for k, v in pairs(NoctisUniforms) do
+      passParams.values[k]:set(v)
+    end
+  end
+end
+
 local finalExposure = 1
 local lastBrightnessMult = -1
 
@@ -441,6 +469,7 @@ ac.onPostProcessing(function (params, exposure, mainPass, updateExposure, rtSize
     virtualMirrorParams.values.gMatLDR:set(ac.getPostProcessingLDRColorMatrix())
     virtualMirrorParams.values.gMatLDR:transposeSelf()
     configureAutoExposure(virtualMirrorParams, params, finalExposure)
+    applyNoctis(virtualMirrorParams)
     ac.overrideVirtualMirrorShader(virtualMirrorParams)
   end
 
@@ -498,7 +527,7 @@ ac.onPostProcessing(function (params, exposure, mainPass, updateExposure, rtSize
         end
         lastBrightnessMult = BrightnessMultApplied
         aeCurrent = math.applyLag(aeCurrent, aeTarget, RecentlyJumped > 0 and 0 or 0.97, ac.getDeltaT())
-        ac.store('wfx.base.ae', aeCurrent)
+        ac.store('wfx.noctis.ae', aeCurrent)
         finalExposure = aeCurrent
         ac.setAutoExposure(finalExposure)
       end
@@ -560,11 +589,16 @@ ac.onPostProcessing(function (params, exposure, mainPass, updateExposure, rtSize
   data.pass2Params.values.gVignetteRatio:set(ratioHalf, 1 / ratioHalf)
 
   configureAutoExposure(data.pass2Params, params, finalExposure)
+  if UseGammaFix and NoctisUniforms and mainPass then
+    NoctisUpdateGrade(finalExposure)
+  end
+  applyNoctis(data.pass2Params)
 
   local useGlare = params.glareEnabled and params.glareLuminance > 0 and params.glareQuality > 0
   data.pass2Params.values.FEATURE_USE_GLARE = useGlare
   if useGlare then
-    data.pass2Params.values.gGlareLuminance = params.glareLuminance * (UseGammaFix and 0.002 or 0.005) * (CurrentConditions and 0.35 - CurrentConditions.clear / 5 + CurrentConditions.fog or 1)
+    data.pass2Params.values.gGlareLuminance = params.glareLuminance * (UseGammaFix and NoctisGlareAmount
+      and NoctisGlareAmount() or 0.005 * (CurrentConditions and 0.35 - CurrentConditions.clear / 5 + CurrentConditions.fog or 1))
     data.pass2Params.textures.txBlur2 = data.bloom(data.pass2Params.textures.txInput, params.glareQuality)
     data.pass2Params.textures.txDirty = ScriptSettings.POSTPROCESSING.LENS_DIRT > 0 and Sim.cameraMode ~= ac.CameraMode.Cockpit and 'res/dirt.jpg' or 'color::#000000'
   end
@@ -615,7 +649,7 @@ ac.onPostProcessing(function (params, exposure, mainPass, updateExposure, rtSize
     data.pass2Params.values.gChromaticAberrationUniform:set(params.chromaticAberrationUniformDisplacement):div(rtSize):scale(100)
   end
 
-  local useFilmGrain = ScriptSettings.POSTPROCESSING.FILM_GRAIN and Sim.cameraMode ~= ac.CameraMode.Cockpit and not Sim.isPreviewsGenerationMode
+  local useFilmGrain = ScriptSettings.POSTPROCESSING.FILM_GRAIN > 0 and Sim.cameraMode ~= ac.CameraMode.Cockpit and not Sim.isPreviewsGenerationMode
   if data.pass2Params.values.FEATURE_USE_FILM_GRAIN ~= useFilmGrain then
     data.pass2Params.values.FEATURE_USE_FILM_GRAIN = useFilmGrain
 

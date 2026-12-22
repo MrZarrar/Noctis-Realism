@@ -40,7 +40,7 @@ function InitializeConsts(useGammaFix)
     
     AdaptationSpeed = 10
     SunColor = rgb(1, 1, 1)
-    MoonColor = rgb(1, 1.5, 2)
+    MoonColor = rgb(1, 1.3, 1.65)
     LightPollutionBrightness = 0.003
   else    
     SunIntensity = 12 -- how bright sun is in general
