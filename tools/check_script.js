@@ -76,7 +76,7 @@ end
 check('day', {y = 0.7}) assert(NoctisScene.sheen < 0.05 and not CALLS.mirror)
 check('overcast', {overcast = 1, shadow = 1}) assert(CALLS.sun[1] == 0, 'no shafts under clouds')
 check('sunset', {y = 0.05, overcast = 0, shadow = 0, exposure = 0.08})
-check('night', {y = -0.5, exposure = 0.3}) assert(NoctisScene.sheen > 0.7 and CALLS.sun[1] == 0)
+check('night', {y = -0.5, exposure = 0.3}) assert(NoctisScene.sheen > 0.5 and CALLS.sun[1] == 0)
 check('wet night', {rain = 0.6, wet = 1}) assert(NoctisScene.sheen < 0.4 and CALLS.fogBlur[1] < 0.01)
 UI['Noctis look'] = 0 check('off', {}) assert(not NoctisScene.active and CONFIG['cloudsRM.contrast'] == 1, 'off means plain Pure')
 UI['Noctis look'] = 1 world.native = false check('no native', {}) assert(CONFIG['pp.godrays'] == 1)
@@ -109,7 +109,9 @@ for (const contrast of [0.8, 1, 1.25, 1.6, 1.9]) for (const cabin of [0, 0.7, 2.
     let v = 0.18 * 2 ** (ev * 0.61 + stops)
     v *= (Math.min(Math.max(v, 0.002), 1.5) / pivot) ** (contrast - 1)
     v *= 1 + cabin * 0.012 / (0.012 + v)
-    if (v > 3) v *= (v / 3) ** -0.6
+    const peak = v
+    if (peak > 0.7) v *= (Math.min(peak, 3) / 0.7) ** -0.67
+    if (peak > 3) v *= (peak / 3) ** -0.6
     if (!(v > last)) { console.error(`tones out of order: contrast ${contrast} cabin ${cabin} ev ${ev}`); process.exit(1) }
     last = v
   }

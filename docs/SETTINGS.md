@@ -11,6 +11,7 @@ Open the Pure PP app, page Noctis. The line "Running" shows which CSP parts are 
 | Contrast | 1 | 0.8 to 1.2 | Contrast around middle grey |
 | Local contrast | 0.6 | 0 to 1.5 | Depth of asphalt, concrete and clouds |
 | Colour | 1 | 0.6 to 1.4 | Saturation. Vivid colours are changed less |
+| Paint colour | 1 | 0 to 1.4 | Keeps car paint, signs and lamps true to their colour. 0 is pastel, as Pure draws it |
 | Warmth | 0 | -1 to 1 | White balance, cool to warm |
 | Natural foliage | 0.5 | 0 to 1 | Moves emerald greens towards olive, less at night |
 | Cabin light | 0.6 | 0 to 2 | Lifts dark parts of the cabin only |
@@ -35,7 +36,7 @@ Balanced is the default. All profiles set 2560x1440 and screen space reflections
 |---|---|---|---|---|
 | Antialiasing | 4x MSAA, CMAA extra sharp | Same as balanced | Same as balanced | DLAA, no MSAA, CMAA extra sharp |
 | Ambient occlusion | HBAO | LSAO, 16 directions | HBAO | CORTAO |
-| Screen space reflections | 64 steps, 75% resolution | 100 steps, full resolution | 48 steps, 50% resolution | 64 steps, 75% resolution |
+| Screen space reflections | 40 steps, 75% resolution | 64 steps, full resolution | 28 steps, 50% resolution | 40 steps, 75% resolution |
 | Cubemap size and faces per frame | 512, 1 | 1024, 2 | 512, 1 | 512, 1 |
 | Main cubemap resolution in Reflections FX | 512 | 1024 | 512 | 512 |
 | Shadow maps and distance | 4096, 200 m | 4096, 250 m | 2048, 150 m, no distant shadows | 4096, 200 m |
@@ -60,7 +61,7 @@ Pure rewrites that file and saves your changes in it. Running the installer agai
 
 The dlaa profile is an optional comparison and is not the default. It replaces MSAA with DLAA and is softer in motion. CSP downloads the DLSS library (about 29 MB) on first use. It is the only profile with CORTAO, because CORTAO needs temporal antialiasing to hide its noise.
 
-DLSS neural rendering is off in every profile. It works without upscaling in this CSP, but only with a library NVIDIA has not officially released. It costs a lot of performance and changes the picture.
+DLSS 5 neural rendering is off in every profile. NVIDIA released it for RTX 50 cards inside supported games, and Assetto Corsa is not one of them. CSP can run it as a filter over the final picture if you supply the library yourself. Community guides report about half the frame rate, and advise against injected versions online.
 
 ## Frame generation
 

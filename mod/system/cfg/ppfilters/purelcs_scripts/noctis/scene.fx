@@ -43,7 +43,11 @@ float4 main(PS_IN pin) {
 
   // Pure's gamma and film curve compress the scene by about this power on the way to the screen. Everything below works on values with
   // that already applied, so a colour or a stop here means the same on the screen, and goes back at the end
-  c = 0.18 * pow(c * (gScale / 0.18) + 1e-7, RESPONSE) * gWhite.rgb;
+  c = c * (gScale / 0.18) + 1e-7;
+  float peak = max(c.r, max(c.g, c.b));
+  // Compressing each channel on its own turns yellow paint beige and red paint pink. Most of the real ratio between channels is kept,
+  // with the brightest channel as the anchor, so nothing gets brighter than it was
+  c = 0.18 * lerp(pow(c, RESPONSE), c / peak * pow(peak, RESPONSE), lerp(gLand.w, 0.15, sky)) * gWhite.rgb;
   float luma = dot(c, LUMA);
 
   // Local contrast: gives asphalt, concrete and clouds their depth back. Limited on both sides, so there are no outlines
@@ -72,23 +76,28 @@ float4 main(PS_IN pin) {
   // Shade is lit by blue sky, but eyes adapt to that. Without this roads turn lavender under an orange sky
   luma = dot(c, LUMA);
   float blue = saturate((c.b - min(c.r, c.g)) / c.b * 4) * (1 - smoothstep(0.15, 0.6, luma)) * (1 - sky);
-  c = lerp(c, luma * gLand.yzw, gLook.y * blue);
+  c = lerp(c, luma * float3(1.02, 1, 0.985), gLook.y * blue);
 
   // Night vision: colours fade in what is barely lit, lamps and lit surfaces keep theirs
   c = lerp(c, luma * float3(0.965, 1.0, 1.07), gLook.z * saturate(1 - luma / 0.02));
 
   // Colour. What is already vivid gets less of it, so brake lights and paint do not turn neon
   luma = dot(c, LUMA);
-  float peak = max(c.r, max(c.g, c.b));
+  peak = max(c.r, max(c.g, c.b));
   float vivid = 1 - min(c.r, min(c.g, c.b)) / peak;
-  c = max(lerp(luma, c, 1 + (lerp(gTone.z, gSky.z, sky) - 1) * (1 - 0.6 * vivid)), 1e-6);
+  // Metallic paint of game cars adds a lot of white shine under lamps, which leaves yellow beige and red pink. Colours in the middle
+  // get their strength back. Grey roads are below that range, neon above it, and greens are left to foliage
+  float paint = smoothstep(0.36, 0.6, vivid) * (1 - smoothstep(0.85, 1, vivid)) * saturate((peak - c.g) / peak * 8) * outside * (1 - sky);
+  c = max(lerp(luma, c, 1 + (lerp(gTone.z, gSky.z, sky) - 1) * (1 - 0.6 * vivid) + gLand.y * paint), 1e-6);
 
   // Some light for the cabin
   c *= 1 + gTone.w * (1 - outside) * 0.012 / (0.012 + luma);
 
-  // Highlights: film shoulder for lamps and the sun, before glare. Keeps their colour and keeps white comfortable in a dark room
+  // Highlights: a film shoulder in two parts, both keep colour. The first keeps paint and concrete in headlights from burning out to
+  // white, the second calms lamps and the sun before glare, which is comfortable in a dark room
   peak = max(c.r, max(c.g, c.b));
-  c *= peak > gHigh.w ? pow(peak / gHigh.w, -gLow.w) : 1;
+  c *= peak > 0.7 ? pow(min(peak, 3) / 0.7, -gHigh.w) : 1;
+  c *= peak > 3 ? pow(peak / 3, -gLow.w) : 1;
 
   c = 0.18 * pow(c / 0.18, 1 / RESPONSE);
   return float4(c / gScale, 1);

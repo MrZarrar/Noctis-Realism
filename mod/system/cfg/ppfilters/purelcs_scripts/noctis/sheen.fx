@@ -43,10 +43,11 @@ float4 main(PS_IN pin) {
     float2 uv = float2(pin.Tex.x, (y + 0.5) * px.y);
     float3 dir = __nr_viewDir(uv, gView);
 
-    // Slope for something infinitely far. Once it is steep, rows above would need facets the asphalt does not have
+    // Slope for something infinitely far. Once it is steep, rows above would need facets the asphalt does not have. Only for light that
+    // comes from too high: from too low it has to go on, or streaks end with a hard edge in front of the camera
     float3 h = normalize(dir) - view;
     float slope = dot(h, forward) / max(dot(h, n), 1e-4);
-    if (dot(dir, n) > 0 && abs(slope) > 5 * rough) break;
+    if (dot(dir, n) > 0 && slope < -5 * rough) break;
 
     float4 source = txInput.Load(int3(pixel.x, y, 0));
     float3 light = dir * source.w - pos;

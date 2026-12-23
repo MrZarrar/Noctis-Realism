@@ -1,6 +1,6 @@
 # Test drive
 
-The mood and the lighter balanced profile of 0.5.1 have not been seen in the game yet. Drive offline with the balanced profile, so you control time and weather.
+0.5.1 held 60 FPS in night traffic with the balanced profile. The paint, night and reflection changes of 0.5.2 have not been seen in the game yet. Drive offline with the balanced profile, so you control time and weather.
 
 ## First start
 

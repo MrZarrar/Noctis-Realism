@@ -20,20 +20,19 @@ NoctisScene = {
   active = false,
   scale = 1,                      -- from raw scene values to values with middle grey around 0.18
   sheen = 0,                      -- strength of reflections on a road
-  roughness = 0.042,
+  roughness = 0.07,
   white = vec4(1, 1, 1, 0),
-  low = vec4(1, 1, 1, 0),         -- tint of shade, w: strength of highlight shoulder
-  high = vec4(1, 1, 1, 3),        -- tint of light, w: where the shoulder starts
+  low = vec4(1, 1, 1, 0),         -- tint of shade, w: strength of the shoulder for lamps
+  high = vec4(1, 1, 1, 0),        -- tint of light, w: strength of the shoulder for lit surfaces
   tone = vec4(1, 0, 1, 0),        -- contrast, local contrast, saturation, cabin light
   look = vec4(0, 0, 0, 0),        -- foliage, calming of blue shade, night vision
-  land = vec4(0, 1, 1, 1),        -- brightness of the world in stops, colour shade is calmed towards
+  land = vec4(0, 0, 0, 0),        -- brightness of the world in stops, extra colour for paint, unused, kept share of real colour
   sky = vec4(0, 1, 1, 0),         -- brightness in stops, contrast, saturation
 }
 
 local mood = { night = 0, twilight = 0, overcast = 0, wet = 0, rain = 0, haze = 0 }
 local cspEngine = ac.INIConfig.cspModule(ac.CSPModuleID.WeatherFX):get('PP_ENGINE', 'ENGINE', 2) == 2
 local mediumOffset = vec3()
-local lastStatus
 
 local lerp, saturate, invSat = math.lerp, math.saturateN, math.lerpInvSat
 
@@ -55,9 +54,9 @@ local function updateMood()
 end
 
 -- Tints for day, overcast, twilight and night
-local whites = { { 1.01, 1, 0.985 }, { 1, 1, 1.01 }, { 1.01, 1, 1 }, { 0.97, 1, 1.06 } }
-local lows = { { 0.99, 1, 1.02 }, { 0.99, 1, 1.02 }, { 0.99, 1, 1.02 }, { 0.92, 1, 1.09 } }
-local highs = { { 1.03, 1, 0.95 }, { 1.015, 1, 0.98 }, { 1.10, 0.985, 0.85 }, { 1.05, 1, 0.92 } }
+local whites = { { 1.01, 1, 0.985 }, { 1, 1, 1.01 }, { 1.01, 1, 1 }, { 0.99, 0.985, 1.06 } }
+local lows = { { 0.99, 1, 1.02 }, { 0.99, 1, 1.02 }, { 0.99, 1, 1.02 }, { 0.95, 0.985, 1.12 } }
+local highs = { { 1.03, 1, 0.95 }, { 1.015, 1, 0.98 }, { 1.10, 0.985, 0.85 }, { 1.06, 0.98, 0.97 } }
 
 -- Mixes a tint and keeps its luminance at 1, so tinting never changes exposure
 local function setTint(out, tints, amount, warmth)
@@ -83,25 +82,26 @@ local function updateScene()
   s.scale = 0.45 / 0.01 * math.clampN(pure.exposure.getValue(), 0.005, 2) ^ 2.4
 
   -- By day a lamp's streak would be lost under the sky anyway. On a wet road SSLR of CSP takes over
-  s.sheen = get('Road reflections') * byTime(0, 0.25, 0.9) * (1 - 0.7 * mood.wet)
+  s.sheen = get('Road reflections') * byTime(0, 0.2, 0.55) * (1 - 0.5 * mood.wet)
   if s.sheen < 0.02 then s.sheen = 0 end -- not worth the time
-  s.roughness = lerp(0.042, 0.022, mood.wet)
+  s.roughness = lerp(0.07, 0.03, mood.wet)
 
   setTint(s.white, whites, amount, get('Warmth'))
   setTint(s.low, lows, amount, 0)
   setTint(s.high, highs, amount, 0)
   s.low.w = 0.4 * get('Soft highlights')
-  s.high.w = 3
+  s.high.w = 0.45 * amount
   s.tone:set(
-    get('Contrast') + amount * (byTime(0.16, 0.20, 0.12) + 0.05 * mood.overcast),
+    get('Contrast') + amount * (byTime(0.16, 0.20, 0.04) + 0.05 * mood.overcast),
     0.35 * get('Local contrast'),
-    get('Colour') * (1 + amount * byTime(0.28, 0.32, 0.2)),
+    get('Colour') * (1 + amount * byTime(0.14, 0.16, 0.06)),
     get('Cabin light') * byTime(1.2, 1.4, 0.5))
   s.look:set(get('Natural foliage') * (1 - 0.7 * mood.night), math.min(1, amount) * byTime(0.55, 0.85, 0.3), 0.45 * amount * mood.night, 0)
 
   -- Dark world under a dramatic sky, like the hour after sunset in photographs. Rain and overcast get part of it, clear noon hardly any
   local depth = get('Mood') * amount
-  s.land:set(-depth * (byTime(0.15, 0.85, 0.35) + 0.45 * mood.overcast + 0.2 * mood.wet * (1 - mood.night)), 1.02, 1, 0.985)
+  s.land:set(-depth * (byTime(0.15, 0.85, 0.1) + 0.45 * mood.overcast + 0.2 * mood.wet * (1 - mood.night)), 0.3 * get('Paint colour'), 0,
+    math.min(1, 0.7 * get('Paint colour')))
   s.sky:set(-depth * (byTime(0.05, 0.15, 0.3) + 0.2 * mood.overcast), 1 + depth * (byTime(0.2, 0.45, 0.15) + 0.2 * mood.overcast),
     get('Colour') * (1 + amount * byTime(0.25, 0.55, 0.1)))
 end
@@ -122,7 +122,11 @@ local function updatePure()
   set('cloudsRM.saturation', byTime(1, 1.12, 0.85))
   set('reflections.level', lerp(byTime(1, 1.05, 1.12), 1.15, mood.wet))
   set('reflections.saturation', byTime(1, 1.06, 1.08))
-  set('nlp.density', byTime(1, 0.9, 0.9))
+  -- A city never lets the night go black: more light from its sky, on roads and on the dark side of cars
+  set('nlp.level', byTime(1, 1.1, 1.6))
+  set('nlp.density', byTime(1, 1, 1.3))
+  set('nlp.lowest_ambient', byTime(1, 1.2, 2.5))
+  set('light.ambient.minimum', byTime(1, 1.2, 2.5))
   set('csp_lights.emissive', byTime(1, 1, 0.92))
   set('csp_lights.displays', byTime(1, 1, 0.8))
   pure.config.set('csp_lights.range', get('Headlight reach'), true)
@@ -155,14 +159,12 @@ local function updateAir(dt)
 
   local status = (cspEngine and 'CSP engine' or 'YEBIS or minimal engine')
     .. (sun and ', sun shafts' or '') .. (lights and ', headlight beams' or '')
-  if status ~= lastStatus then
-    lastStatus = status
-    pure.script.ui.setString('Running', status)
-  end
+  -- Every frame: Pure resets it to the initial text once its settings are loaded
+  pure.script.ui.setString('Running', status)
 end
 
 function init_pure_script()
-  pure.script.setVersion(0.51)
+  pure.script.setVersion(0.52)
   pure.script.setAuthor('MrZarrar')
   pure.script.resetSettingsWithNewVersion()
   if pure.system.isHDR() then pure.pp.forceYEBISBypass() end
@@ -176,6 +178,7 @@ function init_pure_script()
   add.addSliderFloat('Contrast', 1, 0.8, 1.2, 'Contrast around middle grey')
   add.addSliderFloat('Local contrast', 0.6, 0, 1.5, 'Depth of asphalt, concrete and clouds')
   add.addSliderFloat('Colour', 1, 0.6, 1.4, 'Vivid colours are changed less')
+  add.addSliderFloat('Paint colour', 1, 0, 1.4, 'Keeps car paint, signs and lamps true to their colour. 0 is pastel, as Pure draws it')
   add.addSliderFloat('Warmth', 0, -1, 1, 'White balance')
   add.addSliderFloat('Natural foliage', 0.5, 0, 1, 'Moves emerald greens towards olive')
   add.addSliderFloat('Cabin light', 0.6, 0, 2, 'Lifts dark parts of the cabin only')
