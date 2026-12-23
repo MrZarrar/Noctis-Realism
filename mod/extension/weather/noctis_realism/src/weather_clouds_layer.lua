@@ -184,7 +184,7 @@ function CloudsCell_index:updateDynamic(ctx, dt)
       local baseOpacity = msat(1 - (horDist - tr1) * tr2) * e.opacity
       local baseCutoff = msat((i - ctx.cloudsCount - 1) * ctx.cloudsFade + 1)
 
-      c.opacity = baseOpacity * msat(fullDist / 200 - 1)
+      c.opacity = baseOpacity * msat(fullDist / 200 - 1) * mmax(0.004, NoctisSpriteOpacity())
       c.cutoff = mmax(baseCutoff, flatSwitch)
 
       if self.def.castShadow then

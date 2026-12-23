@@ -26,7 +26,14 @@ float4 main(PS_IN pin) {
   if (viewN > -1e-4) return 0;
   float3 forward = normalize(view - n * viewN);
   float fresnel = 0.03 + 0.97 * pow(1 - saturate(-viewN), 5);
-  float rough = gParams.x;
+
+  // Asphalt is never uniform: it holds moisture in patches. Those are smoother and mirror lights sharply, dry parts only glow
+  float2 world = float2(dot(pos, gToWorldX.xyz) + gToWorldX.w, dot(pos, gToWorldZ.xyz) + gToWorldZ.w);
+  float damp = smoothstep(0.46, 0.66,
+    txNoise3D.SampleLevel(samLinearSimple, float3(world.x / 46, 0.3, world.y / 46), 0).w * 0.7
+    + txNoise3D.SampleLevel(samLinearSimple, float3(world.x / 9, 0.6, world.y / 9), 0).x * 0.3);
+  float rough = gParams.x * (1 - 0.68 * damp);
+  fresnel *= 0.55 + 1.1 * damp;
   float3 rowStep = float3(0, 2 * gView.y * px.y, 0);
 
   float3 total = 0;

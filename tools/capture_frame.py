@@ -22,10 +22,13 @@ function NoctisCapture(params)
     }]]
   })
   local p, u, s, w = ac.getCameraPosition(), ac.getCameraUp(), ac.getCameraSide(), ac.getCameraForward()
-  local meta = string.format('{"near":%.6g,"far":%.6g,"fov":%.6g,"pos":[%.6g,%.6g,%.6g],"up":[%.6g,%.6g,%.6g],"side":[%.6g,%.6g,%.6g],"look":[%.6g,%.6g,%.6g],"ground":%.6g,"night":%.4g,"twilight":%.4g,"clear":%.4g,"clouds":%.4g,"bm":%.5g,"interior":%s,"exposure":%.5g,"sunY":%.4g,"humidity":%.3g,"pollution":%.4g}',
+  local meta = string.format('{"near":%.6g,"far":%.6g,"fov":%.6g,"pos":[%.6g,%.6g,%.6g],"up":[%.6g,%.6g,%.6g],"side":[%.6g,%.6g,%.6g],"look":[%.6g,%.6g,%.6g],"ground":%.6g,"night":%.4g,"twilight":%.4g,"clear":%.4g,"clouds":%.4g,"bm":%.5g,"interior":%s,"exposure":%.5g,"sunY":%.4g,"humidity":%.3g,"pollution":%.4g,"light":[%.5g,%.5g,%.5g],"lightDir":[%.5g,%.5g,%.5g],"skyTop":[%.5g,%.5g,%.5g],"fog":%.4g,"density":%.4g,"rain":%.4g,"wet":%.4g,"offset":%.5g}',
     n, f, params.cameraVerticalFOVRad, p.x, p.y, p.z, u.x, u.y, u.z, s.x, s.y, s.z, w.x, w.y, w.z, ac.getGroundYApproximation(), NightK,
     NoctisMood.twilight, CurrentConditions.clear, CurrentConditions.clouds, BrightnessMultApplied, tostring(Sim.isFocusedOnInterior),
-    params.tonemapExposure, SunDir.y, Sim.weatherConditions.humidity, LightPollutionValue)
+    params.tonemapExposure, SunDir.y, Sim.weatherConditions.humidity, LightPollutionValue,
+    CloudsLightColor.r, CloudsLightColor.g, CloudsLightColor.b, CloudsLightDirection.x, CloudsLightDirection.y, CloudsLightDirection.z,
+    CloudMaterials.Main.ambientColor.r, CloudMaterials.Main.ambientColor.g, CloudMaterials.Main.ambientColor.b,
+    FinalFog, CurrentConditions.cloudsDensity, CurrentConditions.rain, CurrentConditions.wetness, GammaFixBrightnessOffset)
   local index, data = capIndex, capCanvas:encode()
   if not data then ac.log('Noctis capture failed') return end
   io.saveAsync(@OUT@..'/cap'..index..'.dds', data, function () io.save(@OUT@..'/cap'..index..'.json', meta) end)

@@ -287,6 +287,8 @@ local function createPPData(resolution)
         gNrTone = vec4(),
         gNrLook = vec4(),
         gNrShadowTint = vec4(),
+        gNrResponse = vec4(),
+        gNrResponse2 = vec4(),
         gNrHighlightTint = vec4(),
       },
       defines = {
@@ -445,6 +447,8 @@ local virtualMirrorParams = {
     gNrTone = vec4(),
     gNrLook = vec4(),
     gNrShadowTint = vec4(),
+    gNrResponse = vec4(),
+    gNrResponse2 = vec4(),
     gNrHighlightTint = vec4(),
     gGammaFixBrightnessOffset = 0,
     gExposure = 1,
@@ -607,6 +611,10 @@ ac.onPostProcessing(function (params, exposure, mainPass, updateExposure, rtSize
     NoctisUpdateGrade(finalExposure)
   end
   applyNoctis(data.pass2Params)
+
+  if mainPass and UseGammaFix and NoctisUpdateCloudPanorama then
+    NoctisUpdateCloudPanorama(ac.getDeltaT())
+  end
 
   local effects = mainPass and UseGammaFix and NoctisUniforms ~= nil and not NoctisBypassed()
   if effects then

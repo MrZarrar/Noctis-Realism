@@ -1,5 +1,5 @@
 local shared = ac.connect({
-  ac.StructItem.key('noctisRealism.v2'),
+  ac.StructItem.key('noctisRealism.v3'),
   ready = ac.StructItem.int32(),
   revision = ac.StructItem.int32(),
   reset = ac.StructItem.int32(),
@@ -14,6 +14,7 @@ local shared = ac.connect({
   twilight = ac.StructItem.float(),
   glare = ac.StructItem.float(),
   haze = ac.StructItem.float(),
+  clouds = ac.StructItem.float(),
   reflections = ac.StructItem.float(),
   wetRoad = ac.StructItem.float(),
   nightLights = ac.StructItem.float(),
@@ -39,6 +40,7 @@ local lookControls = {
 local lightControls = {
   control('twilight', 1, 0, 1.5, 100, 'Twilight: %.0f%%', 'Sunset colour in the sky and clouds.'),
   control('glare', 1, 0, 2, 100, 'Glare: %.0f%%', 'Halos around lamps, headlights and tail lights.'),
+  control('clouds', 1, 0, 2, 100, 'Clouds: %.0f%%', 'Amount of clouds, on top of what the weather asks for.'),
   control('haze', 1, 0, 2, 100, 'Air: %.0f%%', 'City light caught in the air over distance.'),
   control('reflections', 1, 0.5, 1.5, 100, 'Reflections: %.0f%%', 'Strength of all reflections.'),
   control('wetRoad', 1, 0, 2, 100, 'Road sheen: %.0f%%', 'Lights mirrored in asphalt. Set to 0 for a matte road.'),

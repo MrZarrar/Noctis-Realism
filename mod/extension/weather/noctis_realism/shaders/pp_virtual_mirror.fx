@@ -1,6 +1,6 @@
 #include "pp_tonemapping.hlsl"
 #include "noctis_grade.hlsl"
-// Shader cache does not notice changes in included files: r4
+// Shader cache does not notice changes in included files: r6
 
 #ifndef BICUBIC_SAMPLER
   #define BICUBIC_SAMPLER samLinearBorder0
@@ -64,7 +64,7 @@ float4 main(float4 col, float2 uv) {
   }
 
   if (FEATURE_USE_NOCTIS) {
-    col.rgb = __nr_process(col.rgb * gGammaFixBrightnessOffset, gMatHDR, FEATURE_USE_NOCTIS_GRADE, 0);
+    col.rgb = __nr_process(col.rgb * gGammaFixBrightnessOffset, gMatHDR, FEATURE_USE_NOCTIS_GRADE, 0, 0);
   } else {
   if (USE_LINEAR_COLOR_SPACE) {
     col.rgb = __wfxfn_toSrgb(col.rgb * gGammaFixBrightnessOffset);

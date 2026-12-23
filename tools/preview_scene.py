@@ -6,6 +6,7 @@ import numpy as np
 from PIL import Image
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import preview_grade as pg
+import preview_clouds as pc
 from preview_grade import LUMA, lerp, sat, smooth
 
 def load(path):
@@ -54,6 +55,12 @@ def road_mask(z, d):
         m = m * np.where(ok, 1 - sat((((P - S) * n).sum(-1) - .25 - .004 * z) / .2), 1)
     return m
 
+def world(P, d): return P @ np.array([d['side'], d['up'], d['look']]) + np.array(d['pos'])
+def damp(P, d):
+    """Where asphalt still holds water: large irregular patches with finer breakup, stretched along the road a bit."""
+    w = world(P, d); a = pc.sample(np.stack([w[..., 0] / 46, w[..., 2] * 0 + .3, w[..., 2] / 46], -1), 3); b = pc.sample(np.stack([w[..., 0] / 9, w[..., 2] * 0 + .6, w[..., 2] / 9], -1), 0)
+    return smooth(.46, .66, a * .7 + b * .3)
+
 def sheen(c, z, d, wet=0):
     """Light gathered along the screen column above each road pixel, weighted with the slope an asphalt facet needs to mirror it
     to the camera. Integrates every row, so small lamps are never missed and there is no noise. 640x360, a quarter of 1440p."""
@@ -73,8 +80,8 @@ def sheen(c, z, d, wet=0):
     nn *= np.where(nn @ up < 0, -1, 1)[..., None]; nn = np.where((nn @ up > .97)[..., None], nn, up)
     vn = (view * nn).sum(-1); fres = .03 + .97 * (1 - sat(-vn)) ** 5
     fwd = view - vn[..., None] * nn; fwd /= np.linalg.norm(fwd, axis=-1, keepdims=True)
-    rough = ROUGH * (1 - .55 * wet); out = np.zeros_like(src)
-    ys, xs = np.nonzero(mask > .01); acc = np.zeros((len(ys), 3)); N = nn[ys, xs]
+    pool = damp(P, d); R = ROUGH * (1 - .55 * wet) * (1 - .68 * pool); fres = fres * (.55 + 1.1 * pool); out = np.zeros_like(src)
+    ys, xs = np.nonzero(mask > .01); acc = np.zeros((len(ys), 3)); N = nn[ys, xs]; rough = R[ys, xs]
     for k in range(1, h):
         yy = ys - k; ok = yy >= 0; yy = np.maximum(yy, 0)
         L = Q[yy, xs] - P[ys, xs]; L /= np.maximum(np.linalg.norm(L, axis=-1, keepdims=True), 1e-6)
@@ -116,7 +123,14 @@ def params(d): return dict(sheen=mood(d, .02, .1, SHEEN), threshold=2 ** mood(d,
 OLD_NIGHT = dict(sheen=.75, threshold=1.5, haze=600., air=.42, scatter=.6, glow=.0045, cabin=.12, local=.2)
 
 if __name__ == '__main__':
+    only = sys.argv[2].split(',') if len(sys.argv) > 2 else None; cover = float(os.environ.get('COVER', .5))
     for f in sorted(glob.glob(sys.argv[1] + '/cap*.dds')):
-        c, z, d = load(f); pg.NEW = False; g = lambda x: Image.fromarray((np.clip(pg.grade(x, d, .62 if x is c else .66, .56, (1.2, .96, 9, .18, .18), z), 0, 1) * 255).astype('uint8'))
-        g(c).save(f[:-4] + '_before.png'); pg.NEW = True; g(effects(c, z, d, params(d))).save(f[:-4] + '_after.png')
-        s, m = sheen(c, z, d); print(os.path.basename(f), 'road share %.3f' % (m > .5).mean(), 'sheen on road %.4f vs road %.4f' % ((s @ LUMA)[m > .5].mean(), (half(c) @ LUMA)[m > .5].mean()))
+        if only and os.path.basename(f)[3:-4] not in only: continue
+        c, z, d = load(f); G = lambda x, sky=None: Image.fromarray((np.clip(pg.grade(x, d, .66, .56, (1.2, .96, 9, .18, .18), z, sky), 0, 1) * 255).astype('uint8'))
+        pg.NEW = False; G(c).save(f[:-4] + '_before.png'); pg.NEW = True
+        V, P, up = geometry(z, d); far = (z > 1e5) * 1.; D = V[::3, ::3] @ np.array([d['side'], d['up'], d['look']]); D /= np.linalg.norm(D, axis=-1, keepdims=True)
+        yaw = np.arctan2(d['look'][0], d['look'][2]) + .7; el = max(d['sunY'], .02); sd = np.array([np.sin(yaw) * np.sqrt(1 - el * el), el, np.cos(yaw) * np.sqrt(1 - el * el)])
+        s_ = resize(pc.sky_for(D, d, sd, cover), *z.shape); c = np.where(far[..., None] > 0, s_, c)
+        if d['night'] < .5:                                                    # sunlight without its yellow cast, sunlit parts only
+            lit = smooth(.15, .7, (c @ LUMA))[..., None] * (1 - far[..., None]); c = c * lerp(1, np.array([.90, 1.0, 1.42]), lit * sat(d['sunY'] * 3))
+        G(effects(c, z, d, params(d)), far).save(f[:-4] + '_after.png'); print(os.path.basename(f))

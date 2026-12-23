@@ -27,12 +27,20 @@ def tint(mood, day, over, twi, nig):
     v = np.array(day); v = lerp(v, np.array(over), mood['overcast']); v = lerp(v, np.array(nig), mood['night']); v = lerp(v, np.array(twi), mood['twilight'])
     return v / (v @ LUMA)
 
-def grade(scene, d, exposure, response, curve, z=None):
+def moods(d, day, tw, night): return lerp(lerp(day, night, d['night'] ** 2), tw, d['twilight'])
+def grade(scene, d, exposure, response, curve, z=None, sky=None):
     """`scene` is linear light in the common range (HDR buffer * 45). Constants mirror noctis_state.lua."""
     m = dict(night=d['night'], twilight=d['twilight'], overcast=sat((1 - d['clear']) * d['clouds']) * (1 - d['night']))
     ev = 0.15 * m['twilight'] - 0.1 * m['night'] + 0.1 * m['overcast']
     c = np.maximum(scene, 0); sl = np.maximum((c @ LUMA)[..., None], 1e-9)
-    c = lerp(c ** response, c / sl * sl ** response, CHROMA) * exposure ** 2.2 * 2 ** ev
+    chroma = moods(d, .5, .5, .3) if NEW else CHROMA
+    if NEW:  # contrast around a pivot: ground by day, sky separately, it has no dark materials to rescue
+        r = moods(d, .68, .62, .57); pv = .45; sk = np.zeros_like(sl) if sky is None else sky[..., None]
+        rs = moods(d, .95, .92, .6); ps = 2 ** moods(d, 3.3, 1.6, -5)
+        r = lerp(r, rs, sk); gain = lerp(pv ** (response - r), ps ** (response - r), sk)
+        c = gain * lerp(c ** r, c / sl * sl ** r, lerp(chroma, .8, sk))
+    else: c = lerp(c ** response, c / sl * sl ** response, chroma)
+    c = c * exposure ** 2.2 * 2 ** ev
     c = c * tint(m, (1.012, 1, .98), (1, 1, 1.01), (1.01, 1, 1), (.955, 1, 1.09) if NEW else (1, 1, .99))
     lum = (c @ LUMA)[..., None]
     c = lerp(c, lum * np.array([.96, 1, 1.08]), .45 * m['night'] * sat(1 - lum / .035))

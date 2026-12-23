@@ -119,8 +119,9 @@ local function updateCloudCells(dt)
   local noise2 = math.simplex(Sim.timestamp / 1.073e5, 2) * 2
   local noise3 = math.simplex(Sim.timestamp / 1.074e5, 2) * 2
   layerLow:update(cameraPos, windDir, windSpeed, ccClouds * lowMult * ccClear, ccClear, dt)
-  layerHigh:update(cameraPos, setRotated(windDir1, windDir, noise2), windSpeed + noise0, ccClouds, ccClear, dt)
-  layerSpread:update(cameraPos, setRotated(windDir2, windDir, noise3), windSpeed + noise1, ccClouds, ccClear, dt)
+  local sprites = NoctisSpriteOpacity() < 0.01 and 0 or 1
+  layerHigh:update(cameraPos, setRotated(windDir1, windDir, noise2), windSpeed + noise0, ccClouds * sprites, ccClear, dt)
+  layerSpread:update(cameraPos, setRotated(windDir2, windDir, noise3), windSpeed + noise1, ccClouds * sprites, ccClear, dt)
 end
 
 -- Static clouds
@@ -138,7 +139,7 @@ local function updateStaticClouds(dt)
   local lightPollution = GetRemoteLightPollution()
   local dtLocal = math.min(dt, 0.05)
   local procMapLerp = 0.5 * intensity
-  local opacityMult = CloudsMult * math.max(0, ccClear * 4 - 3)
+  local opacityMult = CloudsMult * math.max(0, ccClear * 4 - 3) * NoctisSpriteOpacity()
   for i = 1, staticCloudsCount do
     local c = staticClouds[i]
     local withWind = windDir.x * c.side.x + windDir.y * c.side.z
@@ -171,6 +172,10 @@ function UpdateClouds(dt)
   ccClouds = math.lerp(Sim.weatherConditions.humidity * 0.02, 1, CurrentConditions.clouds * CloudsMult)
   ccClear = (0.75 + 0.25 * CurrentConditions.clear) * math.min(1, (1 - CurrentConditions.fog) * 4)
 
+  -- Volumetric clouds take over. Low sprites stay practically invisible, only to keep casting cloud shadows
+  if NoctisSpriteOpacity() < 0.01 then
+    ccClouds = math.min(ccClouds, 0.6)
+  end
   updateCloudCells(dt)
   updateStaticClouds(dt)
   ac.sortClouds()

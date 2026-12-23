@@ -73,7 +73,8 @@ float3 __nr_grade(float3 c, float cabin) {
 
 // Input: linear scene colour already scaled to the common range. `hdrMatrix` carries colour settings of a PP filter and any
 // corrections added by tracks or servers, and expects gamma-encoded input.
-float3 __nr_process(float3 scene, float4x4 hdrMatrix, bool useGrade, float cabin) {
+// `sky`: 1 for open sky. It has no materials to rescue, so it keeps nearly all of its contrast and colour.
+float3 __nr_process(float3 scene, float4x4 hdrMatrix, bool useGrade, float cabin, float sky) {
   float4 adj = mul(float4(__nr_toDisplay(scene), 1), hdrMatrix);
   // Material response. AC tracks carry brightness factors made for gamma-space lighting: in linear light a road ends up
   // reflecting around 0.5%, sixty times less than car paint next to it. Compressing scene contrast here brings road, cabin,
@@ -81,7 +82,9 @@ float3 __nr_process(float3 scene, float4x4 hdrMatrix, bool useGrade, float cabin
   float3 c = max(__nr_toLinear(adj.rgb / adj.w), 1e-9);
   float luma = dot(c, __nr_luma);
   // Mostly per channel, which also calms down paint colours, with some of the original hue kept
-  c = lerp(pow(c, gNrLook.w), c / luma * pow(luma, gNrLook.w), 0.25) * gNrWhite.w;
+  float response = lerp(lerp(gNrResponse.x, gNrLook.w, cabin), gNrResponse.z, sky);
+  float gain = lerp(lerp(gNrResponse.y, 1, cabin), gNrResponse.w, sky);
+  c = lerp(pow(c, response), c / luma * pow(luma, response), lerp(gNrResponse2.x, 0.8, sky)) * (gain * gNrWhite.w);
   if (useGrade) c = __nr_grade(c * gNrWhite.rgb, cabin);
   return __nr_toDisplay(__nr_film(c));
 }

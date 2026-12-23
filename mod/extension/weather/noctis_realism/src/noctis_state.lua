@@ -16,6 +16,7 @@ local fields = {
   twilight = {1, 0, 1.5},
   glare = {1, 0, 2},
   haze = {1, 0, 2},
+  clouds = {1, 0, 2},
   reflections = {1, 0.5, 1.5},
   wetRoad = {1, 0, 2},
   nightLights = {1, 0.5, 1.6},
@@ -41,6 +42,8 @@ NoctisUniforms = {
   gNrCurve = vec4(1, 1, 1, 1),          -- film curve: a, a * d, b, c
   gNrTone = vec4(1, 1, 0, 0),           -- contrast, saturation, shadow gain in cabin, hue preservation
   gNrLook = vec4(0, 0, 0, 0),           -- foliage, sky, night vision, material response
+  gNrResponse = vec4(1, 1, 1, 1),       -- material response and gain: outside, then for sky
+  gNrResponse2 = vec4(0.25, 0, 0, 0),   -- how much of colour is kept through material response
   gNrShadowTint = vec4(1, 1, 1, 0),     -- w: shadow gain outside
   gNrHighlightTint = vec4(1, 1, 1, 0),  -- w: calming of blue shade outside
 }
@@ -48,7 +51,7 @@ NoctisUniforms = {
 local stored = ac.storage(table.clone(defaults), 'look.')
 
 local shared = ac.connect({
-  ac.StructItem.key('noctisRealism.v2'),
+  ac.StructItem.key('noctisRealism.v3'),
   ready = ac.StructItem.int32(),
   revision = ac.StructItem.int32(),
   reset = ac.StructItem.int32(),
@@ -63,6 +66,7 @@ local shared = ac.connect({
   twilight = ac.StructItem.float(),
   glare = ac.StructItem.float(),
   haze = ac.StructItem.float(),
+  clouds = ac.StructItem.float(),
   reflections = ac.StructItem.float(),
   wetRoad = ac.StructItem.float(),
   nightLights = ac.StructItem.float(),
@@ -134,6 +138,11 @@ function NoctisUpdateMood()
   NoctisMood.wet = math.saturateN(math.max(cc.wetness, cc.water * 2, cc.rain * 4))
 end
 
+---Mixes values for day, twilight and night
+function NoctisByTime(day, twilight, night)
+  return math.lerp(math.lerp(day, night, NoctisMood.night ^ 2), twilight, NoctisMood.twilight)
+end
+
 -- Mixes a tint for day, overcast, twilight and night, then keeps its luminance neutral so tinting never changes exposure
 local function mixTint(out, amount, day, overcast, twilight, night)
   local m = NoctisMood
@@ -177,6 +186,11 @@ function NoctisUpdateGrade(filterExposure)
     1.16 * look.saturation * (1 + (0.05 * mood.twilight + 0.04 * mood.overcast) * grade),
     lift * (1 + look.shadows),
     0.35)
+
+  -- Contrast grows by day around a pivot: sun against shade is what makes daylight. Gains keep the pivot in place
+  local outside, sky = NoctisByTime(0.68, 0.62, 0.57), NoctisByTime(0.95, 0.92, 0.6)
+  u.gNrResponse:set(outside, 0.45 ^ (materialResponse - outside), sky, (2 ^ NoctisByTime(3.3, 1.6, -5)) ^ (materialResponse - sky))
+  u.gNrResponse2.x = NoctisByTime(0.5, 0.5, 0.3)
 
   u.gNrLook:set(
     look.foliage * grade * (1 - mood.night),

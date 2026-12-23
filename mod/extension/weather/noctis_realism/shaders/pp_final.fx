@@ -1,7 +1,7 @@
 #include "pp_tonemapping.hlsl"
 #include "noctis_grade.hlsl"
 #include "noctis_road.hlsl"
-// Shader cache does not notice changes in included files, so change this line with any change of noctis_grade.hlsl or noctis_road.hlsl: r5
+// Shader cache does not notice changes in included files, so change this line with any change of noctis_grade.hlsl or noctis_road.hlsl: r6
 
 float __wfxfn_noise(float t) {
   return txNoise.SampleLevel(samLinear, float2(t, 0) / 32, 0).x;
@@ -132,12 +132,14 @@ float4 main(PS_IN pin){
 
   float haloMult = 1;
   float cabin = 0;
+  float sky = 0;
   if (FEATURE_USE_NOCTIS_EFFECTS) {
     float depth = txDepth.SampleLevel(samPointClamp, pin.Tex, 0);
     float z = depth >= 1 ? 1e6 : gNrView.z / (gNrUp.w - depth * gNrView.w);
     bool outside = z > 3.5;
     haloMult = outside ? 1 : gNrSheen.y;
     cabin = outside ? 0 : 1;
+    sky = depth >= 1 ? 1 : 0;
 
     [branch]
     if (outside && z < 280) {
@@ -219,7 +221,7 @@ float4 main(PS_IN pin){
   }
 
   if (FEATURE_USE_NOCTIS) {
-    col.rgb = __nr_process(col.rgb * gGammaFixBrightnessOffset, gMatHDR, FEATURE_USE_NOCTIS_GRADE, cabin);
+    col.rgb = __nr_process(col.rgb * gGammaFixBrightnessOffset, gMatHDR, FEATURE_USE_NOCTIS_GRADE, cabin, sky);
   } else {
   if (USE_LINEAR_COLOR_SPACE) {
     col.rgb = __wfxfn_toSrgb(col.rgb * gGammaFixBrightnessOffset);

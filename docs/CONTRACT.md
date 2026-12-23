@@ -18,7 +18,7 @@ Both sides call `ac.connect` with exactly this layout (same order, same types), 
 
 ```lua
 {
-  ac.StructItem.key('noctisRealism.v2'),
+  ac.StructItem.key('noctisRealism.v3'),
   ready = ac.StructItem.int32(),        -- renderer sets 1 once stored values are published
   revision = ac.StructItem.int32(),     -- app increments after every edit
   reset = ac.StructItem.int32(),        -- app increments to request factory defaults
@@ -33,6 +33,7 @@ Both sides call `ac.connect` with exactly this layout (same order, same types), 
   twilight = ac.StructItem.float(),     -- 0..1.5    default 1  (sunset colour in sky and clouds)
   glare = ac.StructItem.float(),        -- 0..2      default 1
   haze = ac.StructItem.float(),         -- 0..2      default 1  (light scattered in the air)
+  clouds = ac.StructItem.float(),       -- 0..2      default 1  (amount of clouds)
   reflections = ac.StructItem.float(),  -- 0.5..1.5  default 1  (all reflections)
   wetRoad = ac.StructItem.float(),      -- 0..2      default 1  (road sheen, traced reflections on asphalt)
   nightLights = ac.StructItem.float(),  -- 0.5..1.6  default 1  (headlights and street lights)

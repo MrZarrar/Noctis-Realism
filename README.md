@@ -1,4 +1,4 @@
-# Noctis Realism 0.2.3 alpha
+# Noctis Realism 0.3.0 alpha
 
 A graphics mod for Assetto Corsa on Custom Shaders Patch 0.3.1. It is a complete WeatherFX style with its own film renderer, a matching PP filter, an in-game control app and performance profiles for an RTX 5070 at 2560x1440.
 
@@ -43,6 +43,10 @@ The style is a fork of the public domain base WeatherFX (Unlicense). The first c
 - In overcast weather, part of the ambient light is moved to come from above, which gives cars and barriers shape.
 - The night sky is slate, with less of the stock blue.
 
+### Sky
+
+Clouds are volumetric: raymarched through an original 3D noise volume, with light absorbed on its way from the sun and scattered more than once. They are computed into a panorama, one slice per frame, so the cost per frame is small. The main view, reflections on cars and mirrors share that panorama. Amount of clouds follows the weather type, the Clouds slider shifts it. At night they glow from the city below.
+
 ### Scene effects
 
 These are rendering passes built on depth and HDR colour, in `src/noctis_effects.lua`:
@@ -68,7 +72,7 @@ The weather controller is not touched. Time, weather, rain and wetness come from
 
 ## Limits of this alpha
 
-- Cloud shapes come from the free cloud system: sprites with a noise volume plus flat upper layers. Raymarched volumetric clouds like those in paid packages are not included.
+- Shadows of clouds on the ground still come from the stock cloud system and do not match shapes in the sky.
 - Reflections of objects outside the screen come from the cubemap. Screen-space reflections cannot show them. CSP has no ray tracing.
 - Puddles and rain on the road depend on RainFX support in the track.
 - `Reflections` scales reflections made by the game. Road sheen is separate. There is no separate roughness control in the API.
@@ -83,6 +87,15 @@ The weather controller is not touched. Time, weather, rain and wetness come from
 See `docs\SETTINGS.md` for profiles, `docs\TESTING.md` for the test drive and `docs\CONTRACT.md` for the app and renderer channel.
 
 ## Changelog
+
+### 0.3.0 alpha, 23 December 2026
+
+- Volumetric clouds with real depth and lighting, also in reflections. Replaces stock cloud sprites.
+- Daylight redone: white sun in place of a yellow one, deeper sky, more contrast between sun and shade.
+- Sky has its own tone response and keeps its colour.
+- Nights: clouds lit by the city, no more black void above.
+- Asphalt has damp and dry patches, so reflections break up the way they do on real roads.
+- New Clouds slider.
 
 ### 0.2.3 alpha, 23 December 2026
 

@@ -180,7 +180,7 @@ require 'src/render_fog'            -- fog covering tops of high buildings in fo
 require 'src/render_volumetric_fog' -- light in fog
 require 'src/render_eclipse'        -- glare around sun during eclipse
 require 'src/render_lightning'      -- simple bolt-like visual for lightnings
-require 'src/render_clouds'         -- upper clouds layer
+require 'src/noctis_clouds'         -- volumetric clouds, instead of stock upper layers
 require 'src/render_meteor'         -- falling stars
 
 -- Use asyncronous textures loading for faster loading

@@ -130,6 +130,11 @@ local function setEarthHiResTextures()
 end
 
 -- Updates sky color
+function NoctisClearSky()
+  local clear = CurrentConditions.clear
+  return math.lerp(clear, 1, 0.65 * math.lerpInvSat(clear, 0.3, 0.7) * (1 - math.saturateN(CurrentConditions.rain * 20)))
+end
+
 function ApplySky(dt)
   ac.getSunDirectionTo(SunDir)
   ac.getMoonDirectionTo(MoonDir)
@@ -195,7 +200,9 @@ function ApplySky(dt)
 
   -- Few sky adjustments
   local purpleAdjustment = sunsetK -- slightly alter color for sunsets
-  local skyVisibility = (1 - FinalFog) * CurrentConditions.clear
+  -- Rainy weather types come with a grey veil over the sky and dim sun. Without actual rain, most of it is lifted
+  local clearSky = NoctisClearSky()
+  local skyVisibility = (1 - FinalFog) * (UseGammaFix and clearSky or CurrentConditions.clear)
 
   -- Brightness adjustments:
   if UseGammaFix then
@@ -365,6 +372,9 @@ function ApplyLight()
   -- Calculating sun color based on sky absorption (boosted at horizon)
   ac.getSkyAbsorptionTo(sunColor, SunDir)
   if UseGammaFix then
+    -- Stock sunlight is twice as strong in red as in blue even at noon, turning all concrete cream. Real one is close to white
+    -- until sun gets low
+    sunColor:adjustSaturation(math.lerp(0.42, 1.08, math.lerpInvSat(SunDir.y, 0.38, 0.05)))
     sunColor:scale(SunIntensity * eclipseLightMult)
   else
     sunColor:pow(1 + horizonK):mul(SunColor):scale(SunIntensity * eclipseLightMult * math.lerp(1, 2, horizonK))
@@ -397,7 +407,7 @@ function ApplyLight()
   end
 
   -- Adjust light color
-  lightColor:scale(UseGammaFix and CurrentConditions.clear ^ 2 or CurrentConditions.clear)
+  lightColor:scale(UseGammaFix and NoctisClearSky() ^ 2 or CurrentConditions.clear)
     :adjustSaturation(CurrentConditions.saturation * (UseGammaFix and 1 + 0.15 * NoctisMood.twilight * NoctisLook.twilight or 0.8)
       * (1.1 - Sim.weatherConditions.humidity * 0.2))
     :mul(CurrentConditions.tint)

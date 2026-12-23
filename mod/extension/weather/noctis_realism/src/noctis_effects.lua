@@ -14,10 +14,7 @@ NoctisEffectUniforms = {
   gNrUp = vec4(0, 1, 0, 1),       -- world up in view space, far plane
 }
 
--- Mixes values for day, twilight and night
-local function mood(day, twilight, night)
-  return math.lerp(math.lerp(day, night, NightK ^ 2), twilight, NoctisMood.twilight)
-end
+local mood = NoctisByTime
 
 ---Luminance above which things count as light sources, raw scene units.
 function NoctisHaloThreshold()
@@ -47,6 +44,7 @@ function NoctisCreateEffects(size)
   e.view, e.up, e.sheenParams, e.airParams = NoctisEffectUniforms.gNrView, NoctisEffectUniforms.gNrUp, vec4(), vec4()
   local quarterTexel = vec4(1 / quarter.x, 1 / quarter.y, 0, 0)
   e.quarter = quarter
+  e.toWorldX, e.toWorldZ = vec4(), vec4()
   local smallTexel = vec4(1 / small.x, 1 / small.y, 0, 0)
   e.passSource = {
     async = true, cacheKey = 1,
@@ -56,8 +54,8 @@ function NoctisCreateEffects(size)
   }
   e.passSheen = {
     async = true, cacheKey = 2,
-    textures = { txInput = tostring(e.source), ['txDepth.1'] = 'dynamic::pp::depth' },
-    values = { gView = e.view, gUp = e.up, gParams = e.sheenParams, gTexel = quarterTexel },
+    textures = { txInput = tostring(e.source), ['txDepth.1'] = 'dynamic::pp::depth', txNoise3D = 'clouds/noctis3D.dds' },
+    values = { gView = e.view, gUp = e.up, gParams = e.sheenParams, gTexel = quarterTexel, gToWorldX = e.toWorldX, gToWorldZ = e.toWorldZ },
     shader = 'shaders/noctis_sheen.fx'
   }
   e.passBlur = {
@@ -81,7 +79,7 @@ function NoctisCreateEffects(size)
   return e
 end
 
-local camUp, camSide, camLook = vec3(), vec3(), vec3()
+local camUp, camSide, camLook, camPos = vec3(), vec3(), vec3(), vec3()
 
 ---@param e table @Created by `NoctisCreateEffects()`.
 ---@param params ac.PostProcessingParameters
@@ -97,10 +95,15 @@ function NoctisUpdateEffects(e, params, size)
   u.gNrView:set(tanY * size.x / size.y, tanY, near * far, far - near)
   u.gNrUp:set(camSide.y, camUp.y, camLook.y, far)
 
+  -- Rows turning a view space position into world X and Z. Wrapped, so there is enough precision far from origin
+  ac.getCameraPositionTo(camPos)
+  e.toWorldX:set(camSide.x, camUp.x, camLook.x, camPos.x % 414)
+  e.toWorldZ:set(camSide.z, camUp.z, camLook.z, camPos.z % 414)
+
   local wet = NoctisMood.wet
   -- Day values are low because sky is about a thousand times brighter than what lamps put on a road at night
   u.gNrSheen:set(look.wetRoad * mood(0.02, 0.1, 1) * (1 + 0.6 * wet), 0.12, e.quarter.x, e.quarter.y)
-  u.gNrAir:set(math.min(0.95, look.haze * mood(0.25, 0.38, 0.42)), 1 / mood(3000, 1300, 600), mood(1, 0.85, 0.6), 0.2)
+  u.gNrAir:set(math.min(0.95, look.haze * mood(0.25, 0.38, 0.42)), 1 / mood(3000, 1300, 600), mood(1, 0.85, 0.6), mood(0.28, 0.26, 0.22))
   e.sheenParams:set(math.lerp(0.042, 0.019, wet), 30 * toRaw, 0, 0)
   e.airParams:set(45, mood(30, 16, 12) * toRaw, 0, 0)
 

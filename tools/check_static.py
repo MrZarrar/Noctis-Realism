@@ -20,20 +20,21 @@ struct PS_IN { float4 PosH : SV_POSITION; float2 Tex : TEXCOORD0; float3 PosC : 
   float4 ApplyFog(float4 c) { return c; } float3 GetDithering() { return 0; } };
 Texture2D<float4> txNoise;
 cbuffer cb : register(b0) {
-  float4 gNrWhite, gNrCurve, gNrTone, gNrLook, gNrShadowTint, gNrHighlightTint, gNrAir, gNrSheen, gNrView, gNrUp, gView, gUp, gParams, gTexel; float gThreshold; float2 gTexSizeInv;
+  float4 gNrWhite, gNrCurve, gNrTone, gNrLook, gNrShadowTint, gNrHighlightTint, gNrResponse, gNrResponse2, gNrAir, gNrSheen, gNrView, gNrUp, gView, gUp, gParams, gTexel; float gThreshold; float2 gTexSizeInv;
   float4x4 gMatHDR, gMatLDR, gTexToCamera; float4 gMappingData;
   float gColorGrading, gVignette, gExposure, gGamma, gMappingFactor, gGlareLuminance, gLensDistortion, gLensDistortionRoundness,
     gLensDistortionSmoothness, gTime, gGammaFixBrightnessOffset, gDirty, gFilmGrain, gWindMix;
   float2 gVignetteRatio, gSunPosition, gChromaticAberrationLateral, gChromaticAberrationUniform, gWindOffset, gMaskOffset,
     gWindShift00, gWindShift01, gWindShift10, gWindShift11, gWindShiftAlt00, gWindShiftAlt01, gWindShiftAlt10, gWindShiftAlt11;
-  float3 gSunColor, gCameraPosition, gCloudsAmbientColor, gCloudsSunColor, gUnderlight, gCloudsSunDirection, gMaskShift, gMaskBoost, gThickness;
+  float4 gToWorldX, gToWorldZ, gGlow, gOffset; float3 gSunColor, gCameraPosition, gSunDir, gAmbientTop, gAmbientBottom; float gCover, gMix, gOpacity, gBrightness;
 }
 '''
 TEX = {
     'pp_final.fx': 'Texture2D txInput, txBlur2, txDirty, txGrain; Texture2D txSheen, txAir; Texture2D<float> txMask, txSunRaysMask, txDepth, txLocalBase; Texture3D txColorGrading;',
     'pp_virtual_mirror.fx': 'Texture2D txInput;',
-    'clouds.fx': 'Texture2D txNoiseLr;',
-    'noctis_sheen.fx': 'Texture2D txInput; Texture2D<float> txDepth;',
+    'noctis_clouds.fx': 'Texture3D txNoise3D;',
+    'noctis_clouds_apply.fx': 'Texture2D txPrevious, txCurrent;',
+    'noctis_sheen.fx': 'Texture2D txInput; Texture2D<float> txDepth; Texture3D txNoise3D;',
     'noctis_sheen_blur.fx': 'Texture2D txInput;',
     'noctis_source.fx': 'Texture2D txInput; Texture2D<float> txDepth;',
     'noctis_wide.fx': 'Texture2D txInput; Texture2D<float> txDepth;',
@@ -68,7 +69,7 @@ if fxcs:
     for shader in ('pp_final.fx', 'pp_virtual_mirror.fx'):
         for on in (live + ['NOCTIS_GRADE', 'NOCTIS_EFFECTS'], live + ['NOCTIS_GRADE'], live, ['LDR'], FEATURES):
             compile_shader(fxcs[-1], shader, on)
-    for mp in (0, 1): compile_shader(fxcs[-1], 'clouds.fx', [], mp)
+    for shader in ('noctis_clouds.fx', 'noctis_clouds_apply.fx'): compile_shader(fxcs[-1], shader, [])
     for shader in ('noctis_source.fx', 'noctis_sheen.fx', 'noctis_sheen_blur.fx'): compile_shader(fxcs[-1], shader, [])
     for mode in (0, 1): compile_shader(fxcs[-1], 'noctis_wide.fx', [], extra=['MODE=%d' % mode])
     for extra in (['PASS_INDEX=1', 'NOCTIS=1'], ['PASS_INDEX=1'], []): compile_shader(fxcs[-1], 'pp_bloom_downsample.fx', [], extra=extra)
@@ -90,6 +91,8 @@ report('Lua syntax, %d files' % len(lua_files), p.returncode == 0, p.stdout + p.
 p = subprocess.run(['node', os.path.join(ROOT, 'tools', 'check_state.js'), cache], capture_output=True, text=True)
 report('look state in a Lua VM', p.returncode == 0, p.stderr)
 print(p.stdout.rstrip())
+p = subprocess.run(['node', os.path.join(ROOT, 'tools', 'check_clouds.js'), cache], capture_output=True, text=True, cwd=ROOT)
+report('cloud panorama scheduling in a Lua VM', p.returncode == 0, p.stderr)
 
 def api_check(files, lib):
     text = open(os.path.join(SDK, lib, 'lib.lua'), encoding='utf-8', errors='replace').read()
