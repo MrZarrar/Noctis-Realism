@@ -37,7 +37,7 @@ The script also sets native sun shafts, headlight beams, fog blur and heat shimm
 |---|---|---|
 | Weather style, sky, sunset painter, raymarched clouds, cloud shadows, fog, light levels, exposure, film curve, light pollution | Replaced by Pure | Pure does all of these |
 | YEBIS replacement renderer and bloom | Replaced by CSP post-processing engine 2 | Part of CSP |
-| Air and haze pass | Replaced by the native volumetric medium of CSP | Part of CSP |
+| Air and haze pass | Back since 0.6.0 as part of the scene pass, next to the native volumetric medium of CSP | The native medium only scatters sun and headlights, not the light of a city |
 | Volumetric headlights and fog blur of Extra FX | Replaced by the native versions in the post-processing engine | Part of the engine now |
 | Virtual mirror shader | Replaced: CSP draws the mirror before post-processing | The mirror gets the same processing as the road |
 | HBAO | Replaced by LSAO in the quality profile | LSAO has no noise, but is the slowest method |

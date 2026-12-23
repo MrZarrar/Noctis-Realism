@@ -1,8 +1,8 @@
-# Noctis Realism 0.5.2 alpha
+# Noctis Realism 0.6.0 alpha
 
 A night and day look for Assetto Corsa, built as a PP filter with a script for Pure 3.59 LCS on Custom Shaders Patch. Pure does the sky, clouds, weather, light and exposure. Noctis adds reflections of lamps on dry and damp roads, colour and depth, and drives light in the air.
 
-0.5.1 held 60 FPS in the author's No Hesi night drives with the balanced profile. The changes in 0.5.2 have not been seen in the game yet. The author's target is at least 60 real FPS in No Hesi traffic on an RTX 5070 12 GB at 2560x1440, 180 Hz.
+0.5.1 held 60 FPS in the author's No Hesi night drives with the balanced profile. The changes in 0.6.0 have not been seen in the game yet. The author's target is at least 60 real FPS in No Hesi traffic on an RTX 5070 12 GB at 2560x1440, 180 Hz.
 
 ## Requirements
 
@@ -80,6 +80,16 @@ Time, weather, rain and wetness come from the game or the server. Profiles conta
 The test drive is in [docs/TESTING.md](docs/TESTING.md).
 
 ## Changelog
+
+### 0.6.0 alpha, 23 December 2026
+
+- Atmosphere: distance fades into the light around it, by day and by night, thicker with weather. New slider.
+- City light: amber horizon and violet sky at night, clouds lit from below, distant buildings standing in haze. New City glow slider.
+- Halos around street lamps, headlights and tail lights, made from the scene itself so small lamps do not flicker. New Lamp glow slider.
+- Film shoulder for highlights: sunlit concrete, clouds and white cars keep texture where they used to burn out.
+- Cool shade against warm light by day and night, deeper sky by day, brighter roads at night.
+- Road reflections rebuilt: mostly wide and soft, broken up by the grain of the asphalt, fading out towards the camera. Fixes hard cut streaks.
+- Native headlight beams are stronger, and the script writes their state to the CSP log.
 
 ### 0.5.2 alpha, 23 December 2026
 

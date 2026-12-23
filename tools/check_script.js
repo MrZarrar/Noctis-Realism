@@ -44,7 +44,7 @@ pure = {
 }
 
 local function record(name) return function (...) CALLS[name] = {...} for _, v in ipairs{...} do assert(type(v) == 'table' or v == v and v >= 0, name) end end end
-ac = {CSPModuleID = {WeatherFX = 1}, INIConfig = {cspModule = function () return {get = function () return world.engine end} end},
+ac = {log = function () end, CSPModuleID = {WeatherFX = 1}, INIConfig = {cspModule = function () return {get = function () return world.engine end} end},
   isNativeVolumetricSunAvailable = function () return world.native end, isNativeVolumetricLightsAvailable = function () return world.native end,
   setVolumetricMedium = record 'medium', setVolumetricMediumOffset = record 'offset', setVolumetricSun = record 'sun', setVolumetricLights = record 'lights',
   setFogBlurMult = record 'fogBlur', setHeatShimmerMult = record 'shimmer',
@@ -52,7 +52,7 @@ ac = {CSPModuleID = {WeatherFX = 1}, INIConfig = {cspModule = function () return
   getCameraPositionTo = function (v) v:set(-5000, 10, 9000) end}
 local fmt = setmetatable({}, {__index = function () return {Float = 1} end})
 render = {TextureFormat = fmt, AntialiasingMode = {None = 0}}
-ui = {ExtraCanvas = function () return {updateWithShader = function (_, p) assert(p.shader:find('X:', 1, true) == 1) return COMPILED end, gaussianBlurFrom = function (_, _, k) assert(k == 23) end} end}
+ui = {ExtraCanvas = function () return {updateWithShader = function (_, p) assert(p.shader:find('X:', 1, true) == 1) return COMPILED end, gaussianBlurFrom = function (_, _, k) assert(({[15] = 1, [23] = 1, [35] = 1, [63] = 1})[k]) end} end}
 io = {fileExists = function () return HASBASE end}
 dofile = function () pureLCS__init = function () CALLS.base = true end pureLCS__set = function () end pureLCS__update = function () CALLS.update = true end end
 SPICE_HDR__addFilter = function (_, draw, init, update) DRAW, UPDATE = draw, update init() end
@@ -76,8 +76,8 @@ end
 check('day', {y = 0.7}) assert(NoctisScene.sheen < 0.05 and not CALLS.mirror)
 check('overcast', {overcast = 1, shadow = 1}) assert(CALLS.sun[1] == 0, 'no shafts under clouds')
 check('sunset', {y = 0.05, overcast = 0, shadow = 0, exposure = 0.08})
-check('night', {y = -0.5, exposure = 0.3}) assert(NoctisScene.sheen > 0.5 and CALLS.sun[1] == 0)
-check('wet night', {rain = 0.6, wet = 1}) assert(NoctisScene.sheen < 0.4 and CALLS.fogBlur[1] < 0.01)
+check('night', {y = -0.5, exposure = 0.3}) assert(NoctisScene.sheen > 0.5 and CALLS.sun[1] == 0) NIGHT = NoctisScene.sheen
+check('wet night', {rain = 0.6, wet = 1}) assert(NoctisScene.sheen < NIGHT and CALLS.fogBlur[1] < 0.01)
 UI['Noctis look'] = 0 check('off', {}) assert(not NoctisScene.active and CONFIG['cloudsRM.contrast'] == 1, 'off means plain Pure')
 UI['Noctis look'] = 1 world.native = false check('no native', {}) assert(CONFIG['pp.godrays'] == 1)
 world.native = true check('night', {rain = 0, wet = 0})
@@ -109,9 +109,7 @@ for (const contrast of [0.8, 1, 1.25, 1.6, 1.9]) for (const cabin of [0, 0.7, 2.
     let v = 0.18 * 2 ** (ev * 0.61 + stops)
     v *= (Math.min(Math.max(v, 0.002), 1.5) / pivot) ** (contrast - 1)
     v *= 1 + cabin * 0.012 / (0.012 + v)
-    const peak = v
-    if (peak > 0.7) v *= (Math.min(peak, 3) / 0.7) ** -0.67
-    if (peak > 3) v *= (peak / 3) ** -0.6
+    if (v > 0.45) v = 0.1 * v + 0.9 * (1.03 - 0.58 * Math.exp((0.45 - v) / 0.58))
     if (!(v > last)) { console.error(`tones out of order: contrast ${contrast} cabin ${cabin} ev ${ev}`); process.exit(1) }
     last = v
   }

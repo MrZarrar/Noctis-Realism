@@ -11,6 +11,7 @@ local function create(size)
   local hdr, none = render.TextureFormat.R16G16B16A16.Float, render.AntialiasingMode.None
   local quarter = vec2(math.ceil(size.x / 4), math.ceil(size.y / 4))
   local small = vec2(math.ceil(size.x / 16), math.ceil(size.y / 16))
+  local eighth = vec2(math.ceil(size.x / 8), math.ceil(size.y / 8))
   local quarterTexel = vec4(1 / quarter.x, 1 / quarter.y, 0, 0)
   local s = NoctisScene
   local b = {
@@ -18,10 +19,16 @@ local function create(size)
     source = ui.ExtraCanvas(quarter, 1, none, hdr),
     sheenRaw = ui.ExtraCanvas(quarter, 1, none, hdr),
     sheen = ui.ExtraCanvas(quarter, 1, none, hdr),
+    sheenWide = ui.ExtraCanvas(quarter, 1, none, hdr),
+    airRaw = ui.ExtraCanvas(small, 1, none, hdr),
+    air = ui.ExtraCanvas(small, 1, none, hdr),
+    glowRaw = ui.ExtraCanvas(eighth, 1, none, hdr),
+    glow = ui.ExtraCanvas(eighth, 1, none, hdr),
+    glowWide = ui.ExtraCanvas(eighth, 1, none, hdr),
     baseRaw = ui.ExtraCanvas(small, 1, none, render.TextureFormat.R16.Float),
     base = ui.ExtraCanvas(small, 1, none, render.TextureFormat.R16.Float),
     quarter = quarter,
-    view = vec4(), up = vec4(), params = vec4(), toWorldX = vec4(), toWorldZ = vec4(), sheenValues = vec4(),
+    view = vec4(), up = vec4(), params = vec4(), toWorldX = vec4(), toWorldZ = vec4(), sheenValues = vec4(), glowParams = vec4(),
   }
   b.passSource = {
     async = true, cacheKey = 1,
@@ -46,12 +53,26 @@ local function create(size)
     values = { gTexel = vec4(1 / small.x, 1 / small.y, 0, 0), gScale = 1 },
     shader = folder .. 'base.fx'
   }
+  b.passAir = {
+    async = true, cacheKey = 1,
+    textures = { txInput = 'dynamic::pp::hdr', ['txDepth.1'] = 'dynamic::pp::depth' },
+    values = { gView = b.view, gUp = b.up, gTexel = vec4(1 / small.x, 1 / small.y, 0, 0), gScale = 1 },
+    shader = folder .. 'air.fx'
+  }
+  b.passGlow = {
+    async = true, cacheKey = 1,
+    textures = { txInput = 'dynamic::pp::hdr', ['txDepth.1'] = 'dynamic::pp::depth' },
+    values = { gView = b.view, gUp = b.up, gParams = b.glowParams, gTexel = vec4(1 / eighth.x, 1 / eighth.y, 0, 0), gScale = 1 },
+    shader = folder .. 'glow.fx'
+  }
   b.passScene = {
     async = true, cacheKey = 1,
-    textures = { txInput = 'dynamic::pp::hdr', ['txDepth.1'] = 'dynamic::pp::depth', txSheen = b.sheen, ['txBase.1'] = b.base },
+    textures = { txInput = 'dynamic::pp::hdr', ['txDepth.1'] = 'dynamic::pp::depth', txSheen = b.sheen, ['txBase.1'] = b.base,
+      txSheenWide = b.sheenWide, txAir = b.air, txGlow = b.glow, txGlowWide = b.glowWide },
     values = {
       gView = b.view, gUp = b.up, gSheen = b.sheenValues, gScale = 1,
-      gWhite = s.white, gLow = s.low, gHigh = s.high, gTone = s.tone, gLook = s.look, gLand = s.land, gSky = s.sky
+      gWhite = s.white, gLow = s.low, gHigh = s.high, gTone = s.tone, gLook = s.look, gLand = s.land, gSky = s.sky,
+      gAir = s.air, gCityLow = s.cityLow, gCityHigh = s.cityHigh
     },
     shader = folder .. 'scene.fx'
   }
@@ -92,6 +113,7 @@ local function draw(params, exposure, mainPass, updateExposure, size, input)
     sheenReady = b.source:updateWithShader(b.passSource)
     sheenReady = b.sheenRaw:updateWithShader(b.passSheen) and sheenReady
     sheenReady = b.sheen:updateWithShader(b.passBlur) and sheenReady
+    if sheenReady then b.sheenWide:gaussianBlurFrom(b.sheen, 35) end
   end
   b.sheenValues:set(sheenReady and s.sheen or 0, 0, b.quarter.x, b.quarter.y)
 
@@ -100,6 +122,14 @@ local function draw(params, exposure, mainPass, updateExposure, size, input)
   b.passBase.values.gScale = s.scale
   if not b.baseRaw:updateWithShader(b.passBase) then return input end
   b.base:gaussianBlurFrom(b.baseRaw, 23)
+
+  b.passAir.textures.txInput, b.passGlow.textures.txInput = input, input
+  b.passAir.values.gScale, b.passGlow.values.gScale = s.scale, s.scale
+  b.glowParams.x = s.glowFrom
+  if not b.airRaw:updateWithShader(b.passAir) or not b.glowRaw:updateWithShader(b.passGlow) then return input end
+  b.air:gaussianBlurFrom(b.airRaw, 35)
+  b.glow:gaussianBlurFrom(b.glowRaw, 15)
+  b.glowWide:gaussianBlurFrom(b.glowRaw, 63)
 
   b.passScene.textures.txInput = input
   b.passScene.values.gScale = s.scale

@@ -10,6 +10,7 @@ static const float RESPONSE = 0.61;
 
 // Upscales road sheen from a quarter of resolution, preferring texels at a similar distance. Edges come from the road mask, which
 // is computed for each screen pixel, so nothing gets blocky and nothing leaks onto cars
+// Most of it is spread wide: rough asphalt has no sharp mirror image, only a soft one
 float3 sheenAt(float2 uv, float z) {
   float2 p = uv * gSheen.zw - 0.5;
   int2 base = (int2)floor(p);
@@ -24,7 +25,8 @@ float3 sheenAt(float2 uv, float z) {
     sum += c.rgb * w;
     weights += w;
   }
-  return sum / max(weights, 1e-4);
+  float4 wide = txSheenWide.SampleLevel(samLinearClamp, uv, 0);
+  return lerp(sum / max(weights, 1e-4), wide.rgb, 0.6);
 }
 
 float4 main(PS_IN pin) {
@@ -38,12 +40,30 @@ float4 main(PS_IN pin) {
   if (gSheen.x > 0 && outside >= 1 && z < 280) {
     float road = __nr_roadMask(pin.Tex, 0.25 / gSheen.zw, __nr_viewDir(pin.Tex, gView) * z, gView, gUp);
     [branch]
-    if (road > 0.01) c += sheenAt(pin.Tex, z) * (road * gSheen.x);
+    if (road > 0.01) {
+      // Grain of the asphalt breaks reflections up. They fade towards the camera, where the view gets too steep to mirror anything
+      float grain = dot(c, LUMA) * gScale / exp2(txBase.SampleLevel(samLinearClamp, pin.Tex, 0));
+      c += sheenAt(pin.Tex, z) * (road * gSheen.x * smoothstep(3.5, 11, z) * (0.45 + 0.55 * pow(clamp(grain, 0.2, 3), 0.8)));
+    }
   }
 
   // Pure's gamma and film curve compress the scene by about this power on the way to the screen. Everything below works on values with
   // that already applied, so a colour or a stop here means the same on the screen, and goes back at the end
-  c = c * (gScale / 0.18) + 1e-7;
+  c *= gScale;
+
+  // Air: distance fades into the light around it, which separates near from far
+  float3 dir = normalize(__nr_viewDir(pin.Tex, gView));
+  float height = max(dot(dir, gUp.xyz), 0);
+  float4 air = txAir.SampleLevel(samLinearClamp, pin.Tex, 0);
+  float haze = gAir.x * (1 - exp(-z * gAir.y)) * lerp(1, exp(-height * 9), sky) * outside;
+  c = lerp(c, air.rgb / max(air.a, 0.05) * gAir.z, haze * saturate(air.a * 8));
+
+  // Glow around lamps: a tight halo and a wide one, which turns warmer the way film and wet air do it. Only a trace of it in the cabin
+  float3 halo = txGlow.SampleLevel(samLinearClamp, pin.Tex, 0).rgb
+    + txGlowWide.SampleLevel(samLinearClamp, pin.Tex, 0).rgb * float3(0.95, 0.75, 0.62);
+  c += halo * (gAir.w * lerp(0.12, 1, outside));
+
+  c = c / 0.18 + 1e-7;
   float peak = max(c.r, max(c.g, c.b));
   // Compressing each channel on its own turns yellow paint beige and red paint pink. Most of the real ratio between channels is kept,
   // with the brightest channel as the anchor, so nothing gets brighter than it was
@@ -62,6 +82,11 @@ float4 main(PS_IN pin) {
   float contrast = lerp(lerp(1 + (gTone.x - 1) * 0.4, gTone.x, outside), gSky.y, sky);
   c *= pow(clamp(luma, 0.002, 1.5) / lerp(0.18, 0.3, sky), contrast - 1);
 
+  // Light of the city: an amber band above the horizon, violet sky over it. Clouds catch more of it, distant buildings stand in it
+  float catches = lerp(1, 0.55 + 0.9 * smoothstep(0.001, 0.02, dot(c, LUMA)), sky);
+  float reach = lerp(1 - exp(-z / 900), 1, sky) * outside;
+  c += (gCityLow.rgb * exp(-height * 7) + gCityHigh.rgb * exp(-height * 1.3)) * (catches * reach);
+
   // Foliage: game greens are far too emerald, real leaves reflect plenty of red. Bright greens such as lamps are left alone
   luma = dot(c, LUMA);
   float green = saturate((c.g - max(c.r, c.b)) / c.g * 3.2 - 0.08) * gLook.x * saturate(1.6 - luma);
@@ -71,7 +96,7 @@ float4 main(PS_IN pin) {
 
   // Cool shade, warm light. Spread over about seven stops, so there is no visible border between the two
   luma = dot(c, LUMA);
-  c *= lerp(gLow.rgb, gHigh.rgb, smoothstep(-4.2, 3, log2(luma / 0.18)));
+  c *= lerp(lerp(gLow.rgb, gHigh.rgb, smoothstep(-4.2, 3, log2(luma / 0.18))), 1, 0.6 * sky);
 
   // Shade is lit by blue sky, but eyes adapt to that. Without this roads turn lavender under an orange sky
   luma = dot(c, LUMA);
@@ -93,11 +118,12 @@ float4 main(PS_IN pin) {
   // Some light for the cabin
   c *= 1 + gTone.w * (1 - outside) * 0.012 / (0.012 + luma);
 
-  // Highlights: a film shoulder in two parts, both keep colour. The first keeps paint and concrete in headlights from burning out to
-  // white, the second calms lamps and the sun before glare, which is comfortable in a dark room
+  // Highlights: film shoulder. Sunlit concrete, clouds and paint in headlights keep texture and colour in place of burning out to white,
+  // and white stays comfortable in a dark room. Only real light sources get a white core
   peak = max(c.r, max(c.g, c.b));
-  c *= peak > 0.7 ? pow(min(peak, 3) / 0.7, -gHigh.w) : 1;
-  c *= peak > 3 ? pow(peak / 3, -gLow.w) : 1;
+  float soft = peak > 0.45 ? 1.03 - 0.58 * exp((0.45 - peak) / 0.58) : peak;
+  c *= lerp(1, soft / peak, gHigh.w);
+  c = lerp(c, max(c.r, max(c.g, c.b)), 0.35 * smoothstep(5, 50, peak));
 
   c = 0.18 * pow(c / 0.18, 1 / RESPONSE);
   return float4(c / gScale, 1);

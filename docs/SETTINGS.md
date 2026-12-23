@@ -8,6 +8,9 @@ Open the Pure PP app, page Noctis. The line "Running" shows which CSP parts are 
 |---|---|---|---|
 | Noctis look | 1 | 0 to 1.5 | Strength of Noctis colour and depth over Pure. At 0 the scene pass is off and Pure's settings are not moved. Above 1 only the tints and colour get stronger |
 | Mood | 1 | 0 to 1.6 | Dark road and cars under a dramatic sky, strongest at sunset. Lower it to see more |
+| Atmosphere | 1 | 0 to 2 | Haze that separates near from far and carries light |
+| City glow | 1 | 0 to 2.5 | Amber horizon and violet night sky. 0 for tracks in the wild |
+| Lamp glow | 1 | 0 to 2.5 | Halos around street lamps, headlights and tail lights |
 | Contrast | 1 | 0.8 to 1.2 | Contrast around middle grey |
 | Local contrast | 0.6 | 0 to 1.5 | Depth of asphalt, concrete and clouds |
 | Colour | 1 | 0.6 to 1.4 | Saturation. Vivid colours are changed less |
