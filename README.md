@@ -1,4 +1,4 @@
-# Noctis Realism 0.2.1 alpha
+# Noctis Realism 0.2.2 alpha
 
 A graphics mod for Assetto Corsa on Custom Shaders Patch 0.3.1. It is a complete WeatherFX style with its own film renderer, a matching PP filter, an in-game control app and performance profiles for an RTX 5070 at 2560x1440.
 
@@ -47,7 +47,7 @@ The style is a fork of the public domain base WeatherFX (Unlicense). The first c
 
 These are rendering passes built on depth and HDR colour, in `src/noctis_effects.lua`:
 
-- Road sheen: rays traced from the asphalt, so lamps, tail lights, signs and walls reflect in it as tall streaks. Works on dry roads too, stronger when wet. Only what is on screen can be reflected.
+- Road sheen: each road pixel gathers light from the screen column above it, weighted by roughness of asphalt, so lamps, tail lights, signs and walls reflect in it as tall streaks. Works on dry roads too, stronger when wet. Only what is on screen can be reflected.
 - Air: distance fades into light of the city around it, so signs and lamps tint the haze.
 - Halos: only around things bright enough to be light sources. Dark areas get no veil.
 - Local contrast, limited to avoid outlines along the cabin.
@@ -83,6 +83,11 @@ The weather controller is not touched. Time, weather, rain and wetness come from
 See `docs\SETTINGS.md` for profiles, `docs\TESTING.md` for the test drive and `docs\CONTRACT.md` for the app and renderer channel.
 
 ## Changelog
+
+### 0.2.2 alpha, 23 December 2026
+
+- Road reflections rebuilt: smooth streaks in place of beads and zigzags. No random rays, no noise.
+- Reflections no longer bleed onto cars and bonnet.
 
 ### 0.2.1 alpha, 23 December 2026
 

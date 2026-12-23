@@ -9,7 +9,7 @@ local toRaw = 1 / 45
 
 NoctisEffectUniforms = {
   gNrAir = vec4(0, 1, 0, 0),      -- amount, 1 / distance, brightness of scattered light, local contrast
-  gNrSheen = vec4(0, 0, 0, 0),    -- road sheen, share of halos reaching the cabin, unused, unused
+  gNrSheen = vec4(0, 0, 0, 0),    -- road sheen, share of halos reaching the cabin, sheen texture size
   gNrView = vec4(1, 1, 1, 1),     -- tan of half FOV by X and Y, near * far, far - near
   gNrUp = vec4(0, 1, 0, 1),       -- world up in view space, far plane
 }
@@ -31,31 +31,38 @@ end
 
 ---@param size vec2
 function NoctisCreateEffects(size)
-  local half = vec2(math.ceil(size.x / 2), math.ceil(size.y / 2))
+  local quarter = vec2(math.ceil(size.x / 4), math.ceil(size.y / 4))
   local small = vec2(math.ceil(size.x / 16), math.ceil(size.y / 16))
   local hdr = render.TextureFormat.R16G16B16A16.Float
   local none = render.AntialiasingMode.None
   local e = {
-    sheenRaw = ui.ExtraCanvas(half, 1, none, hdr),
-    sheen = ui.ExtraCanvas(half, 1, none, hdr),
+    source = ui.ExtraCanvas(quarter, 1, none, hdr),
+    sheenRaw = ui.ExtraCanvas(quarter, 1, none, hdr),
+    sheen = ui.ExtraCanvas(quarter, 1, none, hdr),
     airRaw = ui.ExtraCanvas(small, 1, none, hdr),
     air = ui.ExtraCanvas(small, 1, none, hdr),
     baseRaw = ui.ExtraCanvas(small, 1, none, render.TextureFormat.R16.Float),
     base = ui.ExtraCanvas(small, 1, none, render.TextureFormat.R16.Float),
   }
   e.view, e.up, e.sheenParams, e.airParams = NoctisEffectUniforms.gNrView, NoctisEffectUniforms.gNrUp, vec4(), vec4()
-  local halfTexel = vec4(1 / half.x, 1 / half.y, 0, 0)
+  local quarterTexel = vec4(1 / quarter.x, 1 / quarter.y, 0, 0)
+  e.quarter = quarter
   local smallTexel = vec4(1 / small.x, 1 / small.y, 0, 0)
-  e.passSheen = {
+  e.passSource = {
     async = true, cacheKey = 1,
     textures = { txInput = 'dynamic::pp::hdr', ['txDepth.1'] = 'dynamic::pp::depth' },
-    values = { gView = e.view, gUp = e.up, gParams = e.sheenParams, gTexel = halfTexel },
+    values = { gView = e.view, gUp = e.up, gParams = e.sheenParams, gTexel = quarterTexel },
+    shader = 'shaders/noctis_source.fx'
+  }
+  e.passSheen = {
+    async = true, cacheKey = 1,
+    textures = { txInput = tostring(e.source), ['txDepth.1'] = 'dynamic::pp::depth' },
+    values = { gView = e.view, gUp = e.up, gParams = e.sheenParams, gTexel = quarterTexel },
     shader = 'shaders/noctis_sheen.fx'
   }
   e.passBlur = {
     async = true, cacheKey = 1,
     textures = { txInput = tostring(e.sheenRaw) },
-    values = { gTexel = halfTexel },
     shader = 'shaders/noctis_sheen_blur.fx'
   }
   e.passAir = {
@@ -92,12 +99,13 @@ function NoctisUpdateEffects(e, params, size)
 
   local wet = NoctisMood.wet
   -- Day values are low because sky is about a thousand times brighter than what lamps put on a road at night
-  u.gNrSheen:set(look.wetRoad * mood(0.012, 0.06, 0.75) * (1 + wet), 0.12, 0, 0)
+  u.gNrSheen:set(look.wetRoad * mood(0.02, 0.1, 1.25) * (1 + 0.6 * wet), 0.12, e.quarter.x, e.quarter.y)
   u.gNrAir:set(math.min(0.95, look.haze * mood(0.25, 0.38, 0.42)), 1 / mood(3000, 1300, 600), mood(1, 0.85, 0.6), 0.2)
-  e.sheenParams:set(math.lerp(0.16, 0.06, wet), 24 * toRaw, 0, 0)
+  e.sheenParams:set(math.lerp(0.042, 0.019, wet), 60 * toRaw, 0, 0)
   e.airParams:set(45, mood(30, 16, 12) * toRaw, 0, 0)
 
-  local ready = e.sheenRaw:updateWithShader(e.passSheen)
+  local ready = e.source:updateWithShader(e.passSource)
+  ready = e.sheenRaw:updateWithShader(e.passSheen) and ready
   ready = e.sheen:updateWithShader(e.passBlur) and ready
   ready = e.airRaw:updateWithShader(e.passAir) and ready
   ready = e.baseRaw:updateWithShader(e.passBase) and ready

@@ -89,6 +89,25 @@ float3 __wfxfn_toSrgb(float3 linearRGB) {
 	return lerp(higher, lower, cutoff ? 1 : 0);
 }
 
+// Upscales road sheen from a quarter of resolution. Uses only texels at a similar distance, so that nothing leaks onto cars
+// standing on the road or onto the bonnet
+float3 __nr_sheen(float2 uv, float z) {
+  float2 p = uv * gNrSheen.zw - 0.5;
+  int2 base = (int2)floor(p);
+  float2 f = p - base;
+  float3 sum = 0;
+  float weights = 0;
+  [unroll]
+  for (int i = 0; i < 4; ++i) {
+    int2 o = int2(i & 1, i >> 1);
+    float4 c = txSheen.Load(int3(clamp(base + o, 0, (int2)gNrSheen.zw - 1), 0));
+    float w = (o.x ? f.x : 1 - f.x) * (o.y ? f.y : 1 - f.y) * (c.w > 0 && abs(c.w - z) < 0.08 * z + 0.15 ? 1 : 0);
+    sum += c.rgb * w;
+    weights += w;
+  }
+  return sum / max(weights, 0.4);
+}
+
 float4 main(PS_IN pin){
   float2 lensRatio;
   if (FEATURE_USE_LENS_DISTORTION) {
@@ -119,7 +138,8 @@ float4 main(PS_IN pin){
     haloMult = outside ? 1 : gNrSheen.y;
     cabin = outside ? 0 : 1;
 
-    col.rgb += txSheen.SampleLevel(samLinearClamp, pin.Tex, 0).rgb * gNrSheen.x;
+    [branch]
+    if (outside && z < 420) col.rgb += __nr_sheen(pin.Tex, z) * gNrSheen.x;
 
     // Air catches light of everything around it: distance fades into glow of the city instead of black
     float4 air = txAir.SampleLevel(samLinearClamp, pin.Tex, 0);

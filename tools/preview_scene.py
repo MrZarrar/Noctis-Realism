@@ -28,46 +28,44 @@ def resize(a, h, w):
 def fetch(a, u, v):
     h, w = a.shape[:2]; return a[np.clip((v * h).astype(int), 0, h - 1), np.clip((u * w).astype(int), 0, w - 1)]
 
-RAYS, STEPS, CAP = 5, 14, 24.
+CAP, ROUGH = 60., .042
 
 def sheen(c, z, d, wet=0):
-    """Half resolution. Reflection of the scene in asphalt: rough, stretched along the view, fading in with grazing angle."""
-    c, z = np.minimum(half(c), CAP), z[::2, ::2]; h, w = z.shape
-    t = np.tan(d['fov'] / 2); asp = w / h
+    """Light gathered along the screen column above each road pixel, weighted with the slope an asphalt facet needs to mirror it
+    to the camera. Integrates every row, so small lamps are never missed and there is no noise. 640x360, a quarter of 1440p."""
+    c = np.minimum(c, CAP); lum = c @ LUMA; H, W = z.shape; h, w = H // 2, W // 2
+    q = lambda a: a.reshape((h, 2, w, 2) + a.shape[2:]).swapaxes(1, 2).reshape((h, w, 4) + a.shape[2:])
+    pick = q(lum).argmax(2)[..., None]                                     # depth of the brightest part, so lamps keep their place
+    src, sz, zr = q(c).mean(2), np.take_along_axis(q(z), pick, 2)[..., 0], z[::2, ::2]
+    t = np.tan(d['fov'] / 2); asp = W / H
     u, v = np.meshgrid((np.arange(w) + .5) / w, (np.arange(h) + .5) / h)
-    V = np.stack([(u * 2 - 1) * t * asp, (1 - v * 2) * t, np.ones_like(u)], -1); P = V * np.minimum(z, 1e4)[..., None]
+    V = np.stack([(u * 2 - 1) * t * asp, (1 - v * 2) * t, np.ones_like(u)], -1)
+    P = V * np.minimum(zr, 1e4)[..., None]; Q = V * np.minimum(sz, 3000)[..., None]
     up = np.array([d['side'][1], d['up'][1], d['look'][1]])
     def diff(ax):
         f = np.roll(P, -1, ax) - P; b = P - np.roll(P, 1, ax)
         return np.where((np.abs(f[..., 2]) < np.abs(b[..., 2]))[..., None], f, b)
     n = np.cross(diff(0), diff(1)); n /= np.maximum(np.linalg.norm(n, axis=-1, keepdims=True), 1e-12)
-    flat = np.abs(n @ up); height = P @ up
-    mask = smooth(.95, .99, flat) * (z > 3.5) * (height < -.5) * (z < 400)
+    mask = smooth(.95, .99, np.abs(n @ up)) * (zr > 3.5) * (P @ up < -.5) * (zr < 400)
     view = V / np.linalg.norm(V, axis=-1, keepdims=True)
-    cosv = sat(-(view @ up)); fres = .03 + .97 * (1 - cosv) ** 5
-    out = np.zeros_like(c)
-    yy, xx = np.mgrid[:h, :w]; noise = (52.9829189 * ((.06711056 * xx + .00583715 * yy) % 1)) % 1
-    for i in range(RAYS):
-        tilt = ((i + noise) / RAYS - .35) * (.16 if not wet else .06)
-        N = up + tilt[..., None] * np.array([0, 0, -1.]); N /= np.linalg.norm(N, axis=-1, keepdims=True)
-        R = view - 2 * (view * N).sum(-1, keepdims=True) * N
-        hit = np.zeros_like(c); done = np.zeros((h, w), bool); dist = np.maximum(z, 1) * .06 * (.6 + .8 * noise)
-        for s in range(STEPS):
-            Q = P + R * dist[..., None]; ok = Q[..., 2] > .5
-            qu = (Q[..., 0] / (np.maximum(Q[..., 2], .5) * t * asp)) * .5 + .5; qv = .5 - Q[..., 1] / (np.maximum(Q[..., 2], .5) * t) * .5
-            ins = ok & (qu > 0) & (qu < 1) & (qv > 0) & (qv < 1)
-            sz = fetch(z, qu, qv); behind = Q[..., 2] - sz
-            now = ins & ~done & (behind > 0) & (behind < dist * .6 + .3) & (sz > 3.5)
-            hit = np.where(now[..., None], fetch(c, qu, qv), hit); done |= now; dist *= 1.45
-        # Nothing hit: whatever is far away in this direction, lamps and glow in the sky included
-        rz = np.maximum(R[..., 2], 1e-3); qu = R[..., 0] / (rz * t * asp) * .5 + .5; qv = .5 - R[..., 1] / (rz * t) * .5
-        ins = (qu > 0) & (qu < 1) & (qv > 0) & (qv < 1); sz = fetch(z, qu, qv)
-        far = np.where((ins & (sz > np.maximum(z, 20)))[..., None], fetch(c, qu, qv), 0)
-        out += np.where(done[..., None], hit, far) / RAYS
-    out *= (mask * fres)[..., None]
-    k = np.exp(-.5 * (np.arange(-7, 8) / 3.2) ** 2); k /= k.sum()          # tall blur, streaks are vertical
-    q = sum(w_ * np.roll(out, i - 7, 0) for i, w_ in enumerate(k)); q = (np.roll(q, 1, 1) + 2 * q + np.roll(q, -1, 1)) / 4
-    return q * (mask > .01)[..., None], mask
+    fres = .03 + .97 * (1 - sat(-(view @ up))) ** 5
+    fwd = view - (view @ up)[..., None] * up; fwd /= np.linalg.norm(fwd, axis=-1, keepdims=True)
+    rough = ROUGH * (1 - .55 * wet); out = np.zeros_like(src)
+    ys, xs = np.nonzero(mask > .01); acc = np.zeros((len(ys), 3))
+    for k in range(1, h):
+        yy = ys - k; ok = yy >= 0; yy = np.maximum(yy, 0)
+        L = Q[yy, xs] - P[ys, xs]; L /= np.maximum(np.linalg.norm(L, axis=-1, keepdims=True), 1e-6)
+        half_ = L - view[ys, xs]; hu = half_ @ up
+        slope = (half_ * fwd[ys, xs]).sum(-1) / np.maximum(hu, 1e-4)
+        ok &= (sz[yy, xs] > 3.5) & (hu > 1e-3) & (L @ up > 0)
+        # How much of slope one row covers, for an object at that depth
+        L2 = Q[yy, xs] + np.array([0, 2 * t / h, 0]) * np.minimum(sz[yy, xs], 3000)[:, None] - P[ys, xs]; L2 /= np.maximum(np.linalg.norm(L2, axis=-1, keepdims=True), 1e-6)
+        h2 = L2 - view[ys, xs]; step = np.minimum(np.abs((h2 * fwd[ys, xs]).sum(-1) / np.maximum(h2 @ up, 1e-4) - slope), rough)
+        acc += src[yy, xs] * (np.exp(-.5 * (slope / rough) ** 2) * step * ok / (rough * 2.5066))[:, None]
+    out[ys, xs] = acc * (mask * fres)[ys, xs][:, None]
+    k = np.exp(-.5 * (np.arange(-8, 9) / 2.1) ** 2)                        # asphalt scatters sideways as well, just less
+    m = mask * 1.; num = sum(w_ * np.roll(out, i - 8, 1) for i, w_ in enumerate(k)); den = sum(w_ * np.roll(m, i - 8, 1) for i, w_ in enumerate(k))
+    return num / np.maximum(den, 1e-3)[..., None] * m[..., None], mask
 
 def effects(c, z, d, p):
     h, w = z.shape; night, tw = d['night'], d['twilight']
@@ -87,8 +85,9 @@ def effects(c, z, d, p):
     L = np.log2((c @ LUMA)[..., None] + 1e-3); B = resize(blur(half(half(L)), 9), h, w)
     return c * 2 ** (np.clip(L - B, -1.5, 1.5) * p['local'])
 
+SHEEN = float(os.environ.get('SHEEN', 1.25))
 def mood(d, day, tw, night): return lerp(lerp(day, night, d['night'] ** 2), tw, d['twilight'])
-def params(d): return dict(sheen=mood(d, .012, .06, .75), threshold=2 ** mood(d, 4.6, 2.6, .58), haze=mood(d, 3000., 1300., 600.),
+def params(d): return dict(sheen=mood(d, .02, .1, SHEEN), threshold=2 ** mood(d, 4.6, 2.6, .58), haze=mood(d, 3000., 1300., 600.),
     air=mood(d, .25, .38, .42), scatter=mood(d, 1, .85, .6), glow=mood(d, .0008, .003, .0045), cabin=.12, local=.2)
 OLD_NIGHT = dict(sheen=.75, threshold=1.5, haze=600., air=.42, scatter=.6, glow=.0045, cabin=.12, local=.2)
 

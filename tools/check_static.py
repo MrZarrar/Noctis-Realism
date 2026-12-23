@@ -35,6 +35,7 @@ TEX = {
     'clouds.fx': 'Texture2D txNoiseLr;',
     'noctis_sheen.fx': 'Texture2D txInput; Texture2D<float> txDepth;',
     'noctis_sheen_blur.fx': 'Texture2D txInput;',
+    'noctis_source.fx': 'Texture2D txInput; Texture2D<float> txDepth;',
     'noctis_wide.fx': 'Texture2D txInput; Texture2D<float> txDepth;',
     'pp_bloom_downsample.fx': 'Texture2D txInput; Texture2D<float> txLimit;',
 }
@@ -68,7 +69,7 @@ if fxcs:
         for on in (live + ['NOCTIS_GRADE', 'NOCTIS_EFFECTS'], live + ['NOCTIS_GRADE'], live, ['LDR'], FEATURES):
             compile_shader(fxcs[-1], shader, on)
     for mp in (0, 1): compile_shader(fxcs[-1], 'clouds.fx', [], mp)
-    for shader in ('noctis_sheen.fx', 'noctis_sheen_blur.fx'): compile_shader(fxcs[-1], shader, [])
+    for shader in ('noctis_source.fx', 'noctis_sheen.fx', 'noctis_sheen_blur.fx'): compile_shader(fxcs[-1], shader, [])
     for mode in (0, 1): compile_shader(fxcs[-1], 'noctis_wide.fx', [], extra=['MODE=%d' % mode])
     for extra in (['PASS_INDEX=1', 'NOCTIS=1'], ['PASS_INDEX=1'], []): compile_shader(fxcs[-1], 'pp_bloom_downsample.fx', [], extra=extra)
 else:
