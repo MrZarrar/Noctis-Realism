@@ -1,8 +1,8 @@
-# Noctis Realism 0.5.0 alpha
+# Noctis Realism 0.5.1 alpha
 
 A night and day look for Assetto Corsa, built as a PP filter with a script for Pure 3.59 LCS on Custom Shaders Patch. Pure does the sky, clouds, weather, light and exposure. Noctis adds reflections of lamps on dry and damp roads, colour and depth, and drives light in the air.
 
-Nothing visual and no frame rate has been verified in the game for 0.5.0. The author's target is at least 60 real FPS in No Hesi traffic on an RTX 5070 12 GB at 2560x1440, 180 Hz.
+0.5.0 ran in the game with Pure and the CSP engine: rain and clouds looked good, traffic dropped below 60 FPS. The changes in 0.5.1 have not been seen in the game yet. The author's target is at least 60 real FPS in No Hesi traffic on an RTX 5070 12 GB at 2560x1440, 180 Hz.
 
 ## Requirements
 
@@ -34,8 +34,8 @@ In the game, open the Pure PP app, page Noctis.
 
 | Profile | For |
 |---|---|
-| balanced | Default: 4x MSAA, LSAO |
-| quality | Sharper reflections and clouds, more lit cars |
+| balanced | Default: 4x MSAA, tuned for 60 FPS in traffic |
+| quality | LSAO, sharper reflections and clouds, more lit cars, all mirrors every frame |
 | performance | Cheaper reflections, clouds, lights and occlusion |
 | dlaa | Optional comparison with DLAA in place of MSAA, softer in motion |
 
@@ -67,7 +67,7 @@ Time, weather, rain and wetness come from the game or the server. Profiles conta
 
 ## Limits of this alpha
 
-- Not yet confirmed in the running game, including how Pure and the CSP post-processing engine work together. If the picture is wrong, set the engine to YEBIS in Content Manager: Settings, Custom Shaders Patch, Weather FX.
+- Pure and the CSP post-processing engine work together on the author's PC, other setups are untested. If the picture is wrong, set the engine to YEBIS in Content Manager: Settings, Custom Shaders Patch, Weather FX.
 - With YEBIS, in VR or on triple screens, native sun shafts and headlight beams are not available. Pure's own rays remain.
 - Road sheen can only reflect what is on screen.
 - The scene pass applies to the main view only.
@@ -80,6 +80,15 @@ Time, weather, rain and wetness come from the game or the server. Profiles conta
 The test drive is in [docs/TESTING.md](docs/TESTING.md).
 
 ## Changelog
+
+### 0.5.1 alpha, 23 December 2026
+
+- New mood: dark charcoal road and cars under a dramatic, saturated sky, strongest at sunset. New Mood slider.
+- Colour, contrast and tints now reach the screen at full strength. Pure's film curve used to flatten most of them.
+- Roads no longer turn lavender under an orange sky.
+- Stronger glow around lamps.
+- Balanced profile is a lot lighter on CPU and GPU: one mirror and one cubemap face per frame, HBAO, cheaper reflections and clouds, fewer lit cars. The old balanced settings are close to the quality profile.
+- Road reflections are skipped by day, where they were invisible.
 
 ### 0.5.0 alpha, 23 December 2026
 

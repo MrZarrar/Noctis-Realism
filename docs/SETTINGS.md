@@ -7,6 +7,7 @@ Open the Pure PP app, page Noctis. The line "Running" shows which CSP parts are 
 | Name | Default | Range | What it does |
 |---|---|---|---|
 | Noctis look | 1 | 0 to 1.5 | Strength of Noctis colour and depth over Pure. At 0 the scene pass is off and Pure's settings are not moved. Above 1 only the tints and colour get stronger |
+| Mood | 1 | 0 to 1.6 | Dark road and cars under a dramatic sky, strongest at sunset. Lower it to see more |
 | Contrast | 1 | 0.8 to 1.2 | Contrast around middle grey |
 | Local contrast | 0.6 | 0 to 1.5 | Depth of asphalt, concrete and clouds |
 | Colour | 1 | 0.6 to 1.4 | Saturation. Vivid colours are changed less |
@@ -28,24 +29,26 @@ At "Noctis look" 0 Pure's base look stays, and so do headlight reach, beams, sun
 powershell -ExecutionPolicy Bypass -File ".\install.ps1" -Profile balanced
 ```
 
-Balanced is the default. All profiles set 2560x1440, 4096 px shadow maps, 2048 px mirrors drawn every frame, screen space reflections, and keep SSGI, TAA, motion blur, depth of field and DLSS neural rendering off.
+Balanced is the default. All profiles set 2560x1440 and screen space reflections, and keep SSGI, TAA, motion blur, depth of field and DLSS neural rendering off.
 
 | Setting | Balanced | Quality | Performance | DLAA |
 |---|---|---|---|---|
 | Antialiasing | 4x MSAA, CMAA extra sharp | Same as balanced | Same as balanced | DLAA, no MSAA, CMAA extra sharp |
-| Ambient occlusion | LSAO, 12 directions | LSAO, 16 directions | HBAO | CORTAO |
-| Screen space reflections | 80 steps, full resolution | 120 steps, full resolution | 60 steps, 75% resolution | 80 steps, full resolution |
-| Cubemap size and faces per frame | 1024, 2 | 1024, 3 | 512, 1 | 1024, 2 |
+| Ambient occlusion | HBAO | LSAO, 16 directions | HBAO | CORTAO |
+| Screen space reflections | 64 steps, 75% resolution | 100 steps, full resolution | 48 steps, 50% resolution | 64 steps, 75% resolution |
+| Cubemap size and faces per frame | 512, 1 | 1024, 2 | 512, 1 | 512, 1 |
 | Main cubemap resolution in Reflections FX | 512 | 1024 | 512 | 512 |
-| Shadow distance | 250 m | 250 m | 200 m | 250 m |
-| Cars with lights | 12 | 16 | 8 | 12 |
-| Cars casting headlight shadows | 2 | 3 | 1 | 2 |
-| Lights on trees | on | on | off | on |
-| Mirror colour | compact | full | compact, no smoke in mirrors | compact |
-| Pure cloud resolution (`cloudsRM.resolution`) | 4 | 5 | 3 | 4 |
-| Pure cloud quality (`cloudsRM.perf_quality`) | 0.65 | 0.75 | 0.5 | 0.65 |
+| Shadow maps and distance | 4096, 200 m | 4096, 250 m | 2048, 150 m, no distant shadows | 4096, 200 m |
+| Mirrors | 2048, one per frame | 2048, all every frame, full colour | 1024, one per frame | 2048, one per frame |
+| Cars with lights | 8 | 12 | 5 | 8 |
+| Cars casting headlight shadows | 1 | 2 | none | 1 |
+| Screen space lighting | on | on | off | on |
+| Dynamic lights in reflections and on trees | on | on | off | on |
+| Rain maps | medium | high | medium | medium |
+| Pure cloud resolution (`cloudsRM.resolution`) | 3 | 4 | 2 | 3 |
+| Pure cloud quality (`cloudsRM.perf_quality`) | 0.55 | 0.65 | 0.5 | 0.55 |
 | Pure economic cloud definitions | off | off | on | off |
-| Pure ground fog | on | on | off | on |
+| Pure ground fog | off | on | off | off |
 
 ## Pure's cloud quality
 

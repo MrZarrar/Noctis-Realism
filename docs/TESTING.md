@@ -1,6 +1,6 @@
 # Test drive
 
-Nothing visual and no frame rate has been verified in the game for 0.5.0. This is the first check. Drive offline with the balanced profile, so you control time and weather.
+The mood and the lighter balanced profile of 0.5.1 have not been seen in the game yet. Drive offline with the balanced profile, so you control time and weather.
 
 ## First start
 

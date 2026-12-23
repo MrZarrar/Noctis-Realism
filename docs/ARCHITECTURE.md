@@ -25,7 +25,7 @@ flowchart LR
 | `purelcs_scripts\noctis\noise3D.dds` | 3D noise volume for damp patches on asphalt |
 | `purelcs_scripts\Noctis_Realism_PPconfig.ini` | Pure settings preset, copied from `config\pure\<profile>.ini` |
 
-The scene pass works on the linear HDR picture before Pure's exposure and film curve. It changes colour, depth and highlights and leaves overall brightness to Pure. It runs on the main view only. Secondary views stay plain Pure.
+The scene pass works on the linear HDR picture before Pure's exposure and film curve. It first applies the power by which Pure's film curve compresses the scene, does its colour work there and goes back, so colours reach the screen at full strength. The mood darkens the world against the sky, everything else leaves brightness to Pure. It runs on the main view only. Secondary views stay plain Pure.
 
 Moods move Pure's settings by time of day and weather: saturation of sun, sky and ambient light, cloud shadows, cloud contrast and backlight, reflections, light pollution, emissive surfaces and displays. The changes are relative, so the sliders in Pure Config keep working on top of them.
 
@@ -40,7 +40,7 @@ The script also sets native sun shafts, headlight beams, fog blur and heat shimm
 | Air and haze pass | Replaced by the native volumetric medium of CSP | Part of CSP |
 | Volumetric headlights and fog blur of Extra FX | Replaced by the native versions in the post-processing engine | Part of the engine now |
 | Virtual mirror shader | Replaced: CSP draws the mirror before post-processing | The mirror gets the same processing as the road |
-| HBAO | Replaced by LSAO in the balanced and quality profiles | LSAO has no noise |
+| HBAO | Replaced by LSAO in the quality profile | LSAO has no noise, but is the slowest method |
 | In-game app NoctisRealism | Dropped | Settings are in the Pure PP app, page Noctis |
 | HDR probe and preview tools | Dropped | They belonged to the old renderer |
 | Road sheen | Retained | CSP and Pure have nothing equivalent for dry roads. It fades down on wet roads, where screen space reflections (SSLR) take over |
@@ -51,7 +51,7 @@ The script also sets native sun shafts, headlight beams, fog blur and heat shimm
 
 ## Compatibility and fallback
 
-The code was checked against CSP preview67: all 116 post-processing parameters Pure sets exist there, and Pure hands over an already gamma encoded picture through `ac.onPostProcessing`, so the filter sets `LINEAR_TONEMAPPING=0`. This has not been confirmed in the running game. Nothing visual and no frame rate has been verified in the game for 0.5.0.
+The code was checked against CSP preview67: all 116 post-processing parameters Pure sets exist there, and Pure hands over an already gamma encoded picture through `ac.onPostProcessing`, so the filter sets `LINEAR_TONEMAPPING=0`. The combination ran in the game with 0.5.0.
 
 | Situation | What happens |
 |---|---|
