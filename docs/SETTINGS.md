@@ -12,7 +12,7 @@ Open the Pure PP app, page Noctis. The line "Running" shows which CSP parts are 
 | City glow | 1 | 0 to 2.5 | Amber horizon and violet night sky. 0 for tracks in the wild |
 | Lamp glow | 1 | 0 to 2.5 | Halos around street lamps, headlights and tail lights |
 | Contrast | 1 | 0.8 to 1.2 | Contrast around middle grey |
-| Local contrast | 0.6 | 0 to 1.5 | Depth of asphalt, concrete and clouds |
+| Local contrast | 0.4 | 0 to 1.5 | Depth of asphalt, concrete and clouds |
 | Colour | 1 | 0.6 to 1.4 | Saturation. Vivid colours are changed less |
 | Paint colour | 1 | 0 to 1.4 | Takes white shine off car paint under lamps, so yellow stays yellow. 0 is how the game draws it |
 | Warmth | 0 | -1 to 1 | White balance, cool to warm |

@@ -67,6 +67,9 @@ float4 main(PS_IN pin) {
   float neutral = min(light.r, min(light.g, light.b)) / max(max(light.r, max(light.g, light.b)), 1e-6);
   float paint = gLand.y * (1 - smoothstep(0.38, 0.68, white / peak / max(neutral, 0.05))) * (1 - smoothstep(1.5, 4, peak))
     * saturate((peak - c.g) / peak * 8) * outside * (1 - sky);
+  // Tail lights shining on asphalt look just like red paint. A road never is, so flat ground is left alone
+  [branch]
+  if (paint > 0.01 && z < 280) paint *= 1 - __nr_roadMask(pin.Tex, 0.25 / gSheen.zw, __nr_viewDir(pin.Tex, gView) * z, gView, gUp);
   c -= white * paint;
   paint *= smoothstep(0.03, 0.09, white / peak); // below has to act only where there was shine to remove
 
@@ -79,7 +82,7 @@ float4 main(PS_IN pin) {
 
   // Glow around lamps: a tight halo and a wide one, which turns warmer the way film and wet air do it. Only a trace of it in the cabin
   float3 halo = txGlow.SampleLevel(samLinearClamp, pin.Tex, 0).rgb
-    + txGlowWide.SampleLevel(samLinearClamp, pin.Tex, 0).rgb * float3(0.95, 0.75, 0.62);
+    + txGlowWide.SampleLevel(samLinearClamp, pin.Tex, 0).rgb * float3(0.6, 0.5, 0.43);
   c += halo * (gAir.w * lerp(0.12, 1, outside));
 
   c = c / 0.18 + 1e-7;
@@ -130,6 +133,11 @@ float4 main(PS_IN pin) {
   peak = max(c.r, max(c.g, c.b));
   float vivid = 1 - min(c.r, min(c.g, c.b)) / peak;
   c = max(lerp(luma, c, 1 + (lerp(gTone.z, gSky.z, sky) - 1) * (1 - 0.6 * vivid)), 1e-6);
+
+  // Screens show pure blue far more vivid than any car paint is
+  peak = max(c.r, max(c.g, c.b));
+  float neon = smoothstep(0.75, 1, 1 - min(c.r, min(c.g, c.b)) / peak) * saturate((c.b - max(c.r, c.g)) / peak * 2) * outside * (1 - sky);
+  c = lerp(c, peak * float3(0.05, 0.12, 0.5), 0.6 * neon);
 
   // Some light for the cabin
   c *= 1 + gTone.w * (1 - outside) * 0.012 / (0.012 + luma);

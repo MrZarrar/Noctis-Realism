@@ -25,6 +25,7 @@ local function create(size)
     glowRaw = ui.ExtraCanvas(eighth, 1, none, hdr),
     glow = ui.ExtraCanvas(eighth, 1, none, hdr),
     glowWide = ui.ExtraCanvas(eighth, 1, none, hdr),
+    glowTemp = ui.ExtraCanvas(eighth, 1, none, hdr),
     baseRaw = ui.ExtraCanvas(small, 1, none, render.TextureFormat.R16.Float),
     base = ui.ExtraCanvas(small, 1, none, render.TextureFormat.R16.Float),
     quarter = quarter,
@@ -160,7 +161,9 @@ local function draw(params, exposure, mainPass, updateExposure, size, input)
   if not b.airRaw:updateWithShader(b.passAir) or not b.glowRaw:updateWithShader(b.passGlow) then return input end
   b.air:gaussianBlurFrom(b.airRaw, 35)
   b.glow:gaussianBlurFrom(b.glowRaw, 15)
-  b.glowWide:gaussianBlurFrom(b.glowRaw, 63)
+  -- Twice, or edges of the kernel show up as straight lines in the sky
+  b.glowTemp:gaussianBlurFrom(b.glowRaw, 63)
+  b.glowWide:gaussianBlurFrom(b.glowTemp, 63)
 
   b.passScene.textures.txInput = input
   b.passScene.values.gScale = s.scale

@@ -103,13 +103,13 @@ local function updateScene()
     get('Contrast') + amount * byTime(0.08, 0.10, 0.07),
     0.5 * get('Local contrast'),
     get('Colour') * (1 + amount * byTime(-0.02, 0.02, 0)),
-    get('Cabin light') * byTime(2.7, 2.7, 1.3))
+    get('Cabin light') * byTime(2.7, 2.7, 0.5))
   s.look:set(get('Natural foliage') * (1 - 0.7 * mood.night), math.min(1, amount) * byTime(0.15, 0.3, 0.1), 0.35 * amount * mood.night, 0)
 
   -- These were tuned on frames captured in the game with tools/preview_frame.py. Pure leaves dusk and rain very dark, so the world
   -- needs light there. Mood above 1 takes it away again
   local darker = 0.5 * (get('Mood') - 1)
-  s.land:set(amount * (byTime(0.05, 0.7, 0.15) + 0.25 * mood.overcast) - darker, math.min(0.95, 0.85 * get('Paint colour') * byTime(0.4, 0.9, 1)), 0,
+  s.land:set(amount * (byTime(0.05, 0.62, 0.12) + 0.25 * mood.overcast) - darker, math.min(0.95, 0.85 * get('Paint colour') * byTime(0.4, 0.9, 1)), 0,
     math.min(1, 0.45 * get('Paint colour')))
   s.sky:set(amount * (byTime(-0.12, 0.6, 0) + 0.1 * mood.overcast) - 0.5 * darker, 1 + amount * byTime(0.22, 0.25, 0.2),
     get('Colour') * (1 + amount * byTime(0.05, 0.3, 0)), byTime(1.03, 1.08, 1.3))
@@ -117,9 +117,9 @@ local function updateScene()
   -- Haze thickens with weather. By day it carries the blue of the sky, at night the light of the city and traffic
   local haze = get('Atmosphere') * math.min(1, amount)
   s.air:set(math.min(0.9, haze * (byTime(0.34, 0.34, 0.26) + 0.05 * mood.overcast + 0.25 * mood.haze)),
-    1 / lerp(byTime(1500, 1200, 700), 350, mood.haze), byTime(0.95, 1.05, 1.1), get('Lamp glow') * byTime(0.014, 0.016, 0.016))
+    1 / lerp(byTime(1500, 1200, 700), 350, mood.haze), byTime(0.95, 1.05, 1.1), get('Lamp glow') * byTime(0.008, 0.009, 0.009))
   s.glowFrom = byTime(14, 10, 10)
-  local city = 0.8 * get('City glow') * amount * mood.night * (0.75 + 0.5 * math.max(mood.haze, saturate(pure.world.getOvercast())))
+  local city = 1.05 * get('City glow') * amount * mood.night * (0.75 + 0.5 * math.max(mood.haze, saturate(pure.world.getOvercast())))
   s.cityLow:set(0.062 * city, 0.034 * city, 0.022 * city, 0)
   s.cityHigh:set(0.0085 * city, 0.0072 * city, 0.0165 * city, 0)
 end
@@ -179,12 +179,12 @@ local function updateAir(dt)
   pure.script.ui.setString('Running', status)
   if status ~= lastStatus then
     lastStatus = status
-    ac.log('Noctis Realism 0.8: ' .. status)
+    ac.log('Noctis Realism 0.9: ' .. status)
   end
 end
 
 function init_pure_script()
-  pure.script.setVersion(0.81)
+  pure.script.setVersion(0.9)
   pure.script.setAuthor('MrZarrar')
   pure.script.resetSettingsWithNewVersion()
   if pure.system.isHDR() then pure.pp.forceYEBISBypass() end
@@ -199,7 +199,7 @@ function init_pure_script()
   add.addSliderFloat('City glow', 1, 0, 2.5, 'Amber horizon and violet night sky. 0 for tracks in the wild')
   add.addSliderFloat('Lamp glow', 1, 0, 2.5, 'Halos around street lamps, headlights and tail lights')
   add.addSliderFloat('Contrast', 1, 0.8, 1.2, 'Contrast around middle grey')
-  add.addSliderFloat('Local contrast', 0.6, 0, 1.5, 'Depth of asphalt, concrete and clouds')
+  add.addSliderFloat('Local contrast', 0.4, 0, 1.5, 'Depth of asphalt, concrete and clouds')
   add.addSliderFloat('Colour', 1, 0.6, 1.4, 'Vivid colours are changed less')
   add.addSliderFloat('Paint colour', 1, 0, 1.4, 'Takes white shine off car paint under lamps, so yellow stays yellow. 0 is how the game draws it')
   add.addSliderFloat('Warmth', 0, -1, 1, 'White balance')
