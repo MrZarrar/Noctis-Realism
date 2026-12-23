@@ -88,6 +88,7 @@ See `docs\SETTINGS.md` for profiles, `docs\TESTING.md` for the test drive and `d
 
 - Fixed blocky patches on car roofs and bonnets, stray dots around cars and crawling stair-steps along barriers. Road is now recognised for each screen pixel, and raised flat surfaces do not count.
 - Reflections follow slopes of the road. Slightly weaker by default.
+- Cockpit mirrors are no longer stretched: they stay real while the virtual mirror is shown, with accurate projection.
 
 ### 0.2.2 alpha, 23 December 2026
 
