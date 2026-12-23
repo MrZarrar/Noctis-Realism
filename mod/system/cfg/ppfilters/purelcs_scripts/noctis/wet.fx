@@ -47,7 +47,7 @@ float4 main(PS_IN pin) {
       break;
     }
     // Close behind something thick: the underside of a car, which the screen does not show. It is dark there
-    under = under || behind > 0 && t < 2.5;
+    under = under || behind > 0 && t < 2.5 && p.z - behind > gWet.z;
     before = t;
     t *= 1.21;
   }

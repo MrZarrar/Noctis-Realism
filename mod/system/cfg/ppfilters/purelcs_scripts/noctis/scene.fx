@@ -74,6 +74,10 @@ float4 main(PS_IN pin) {
   // Pure's gamma and film curve compress the scene by about this power on the way to the screen. Everything below works on values with
   // that already applied, so a colour or a stop here means the same on the screen, and goes back at the end
   c *= gScale;
+  float3 dir = normalize(__nr_viewDir(pin.Tex, gView));
+  // A full moon at dusk burns out to a white ball. Dimmed, its seas can be seen
+  c *= lerp(1, gMoon.w, sky * smoothstep(0.0125, 0.009, length(dir - gMoon.xyz))
+    * smoothstep(1.3, 3, dot(c, LUMA) / exp2(txBase.SampleLevel(samLinearClamp, pin.Tex, 0))));
 
   // Paint under lamps and headlights carries a layer of white shine: measured on a yellow car, about 30% of its light at night has no
   // paint colour in it and turns it beige, while in the sun it is pure yellow. The layer is taken off, nothing gets boosted. Greys and
@@ -97,7 +101,6 @@ float4 main(PS_IN pin) {
   paint *= smoothstep(0.03, 0.09, white / peak); // below has to act only where there was shine to remove
 
   // Air: distance fades into the light around it, which separates near from far
-  float3 dir = normalize(__nr_viewDir(pin.Tex, gView));
   float height = max(dot(dir, gUp.xyz), 0);
   float4 air = txAir.SampleLevel(samLinearClamp, pin.Tex, 0);
   // One coloured lamp at night does not colour all of the air

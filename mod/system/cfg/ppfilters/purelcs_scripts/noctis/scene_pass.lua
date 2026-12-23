@@ -32,7 +32,7 @@ local function create(size)
     baseRaw = ui.ExtraCanvas(small, 1, none, render.TextureFormat.R16.Float),
     base = ui.ExtraCanvas(small, 1, none, render.TextureFormat.R16.Float),
     quarter = quarter,
-    view = vec4(), up = vec4(), params = vec4(), toWorldX = vec4(), toWorldZ = vec4(), sheenValues = vec4(), glowParams = vec4(), wetParams = vec4(), sun = vec4(),
+    view = vec4(), up = vec4(), params = vec4(), toWorldX = vec4(), toWorldZ = vec4(), sheenValues = vec4(), glowParams = vec4(), wetParams = vec4(), sun = vec4(), moon = vec4(),
   }
   b.passSource = {
     async = true, cacheKey = 1,
@@ -86,7 +86,7 @@ local function create(size)
     values = {
       gView = b.view, gUp = b.up, gSheen = b.sheenValues, gScale = 1,
       gWhite = s.white, gLow = s.low, gHigh = s.high, gTone = s.tone, gLook = s.look, gLand = s.land, gSky = s.sky,
-      gAir = s.air, gCityLow = s.cityLow, gCityHigh = s.cityHigh, gSun = b.sun, gSunset = 0,
+      gAir = s.air, gCityLow = s.cityLow, gCityHigh = s.cityHigh, gSun = b.sun, gMoon = b.moon, gSunset = 0,
       gWet = s.wet, gToWorldX = b.toWorldX, gToWorldZ = b.toWorldZ
     },
     shader = folder .. 'scene.fx'
@@ -194,6 +194,9 @@ local function draw(params, exposure, mainPass, updateExposure, size, input)
   local sun = pure.stellar.getSunDirection()
   b.sun:set(sun.x * camSide.x + sun.y * camSide.y + sun.z * camSide.z, sun.x * camUp.x + sun.y * camUp.y + sun.z * camUp.z,
     sun.x * camLook.x + sun.y * camLook.y + sun.z * camLook.z, s.sun)
+  local moon = pure.stellar.getMoonDirection()
+  b.moon:set(moon.x * camSide.x + moon.y * camSide.y + moon.z * camSide.z, moon.x * camUp.x + moon.y * camUp.y + moon.z * camUp.z,
+    moon.x * camLook.x + moon.y * camLook.y + moon.z * camLook.z, 0.25 + 0.35 * s.mood.night)
   return b.output:updateWithShader(b.passScene) and b.output or input
 end
 

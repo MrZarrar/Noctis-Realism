@@ -1,8 +1,8 @@
-# Noctis Realism 1.0.0 beta
+# Noctis Realism 1.0.1 beta
 
 A night and day look for Assetto Corsa, built as a PP filter with a script for Pure 3.59 LCS on Custom Shaders Patch. Pure does the sky, clouds, weather, light and exposure. Noctis adds reflections of lamps on dry and damp roads, colour and depth, and drives light in the air.
 
-0.5.1 held 60 FPS in the author's No Hesi night drives with the balanced profile. 0.8.2 was checked live in the game at night, in tunnels and at dawn. 1.0.0 is a large step on top of that. Its wet roads and colours were checked on captured frames, the photographed skies and motion blur have not been seen in the game yet. The author's target is at least 60 real FPS in No Hesi traffic on an RTX 5070 12 GB at 2560x1440, 180 Hz.
+0.5.1 held 60 FPS in the author's No Hesi night drives with the balanced profile. 0.8.2 was checked live in the game at night, in tunnels and at dawn. 1.0.1 was checked in the game offline by day, at sunset, at night and in rain, parked and driving, always at 60 FPS with the limit at 60. The GPU was 43 to 92% busy, most in night rain with five cars. It has not been checked in online traffic yet. The author's target is at least 60 real FPS in No Hesi traffic on an RTX 5070 12 GB at 2560x1440, 180 Hz.
 
 ## Requirements
 
@@ -80,6 +80,14 @@ Time, weather, rain and wetness come from the game or the server. Profiles conta
 The test drive is in [docs/TESTING.md](docs/TESTING.md).
 
 ## Changelog
+
+### 1.0.1 beta, 23 December 2026
+
+- Photographed clouds were treated as land. At night they turned into flat shapes with hard edges, by day and at sunset they missed most of the sky look.
+- Night clouds catch the light of the city, amber in place of pink. One coloured lamp no longer tints the whole sky.
+- Glow around the sun, with its own slider. A full moon at dusk keeps its texture.
+- Wetter roads at night and sunset, nearly dry ones in the midday sun. No more broken bits of paint in reflections under cars.
+- Lighter ground in daytime rain, calmer concrete at noon, less neon in paint and blue lamps, more reflections on paint at night.
 
 ### 1.0.0 beta, 23 December 2026
 

@@ -206,7 +206,7 @@ local function updateAir(dt)
 end
 
 function init_pure_script()
-  pure.script.setVersion(1.011)
+  pure.script.setVersion(1.02)
   pure.script.setAuthor('MrZarrar')
   pure.script.resetSettingsWithNewVersion()
   if pure.system.isHDR() then pure.pp.forceYEBISBypass() end

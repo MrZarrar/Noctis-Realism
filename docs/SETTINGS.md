@@ -24,6 +24,7 @@ Open the Pure PP app, page Noctis. The line "Running" shows which CSP parts are 
 | Road reflections | 1 | 0 to 2 | Streaks of lamps and tail lights on dry and damp roads. Strong at night, weak by day. 0 also saves GPU time |
 | Headlight reach | 1.1 | 0.5 to 1.5 | Range of dynamic lights |
 | Headlight beams | 1 | 0 to 2 | Light in the air in front of lamps. Needs the CSP engine |
+| Sun glow | 1 | 0 to 3 | Light spread around the sun, orange when it is low |
 | Sun shafts | 1 | 0 to 2 | Sunlight in the air. Needs the CSP engine |
 | Capture frame for tuning | off | click | Each click saves the current picture with real light and depth to `Documents\Assetto Corsa\cfg\extension\state\noctis_realism`. Nothing is sent anywhere |
 | Clouds in clear weather | on | on or off | Photographed clouds in place of an empty sky. Takes effect after a restart of the session |
