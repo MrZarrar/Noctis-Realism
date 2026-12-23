@@ -126,11 +126,15 @@ if __name__ == '__main__':
     only = sys.argv[2].split(',') if len(sys.argv) > 2 else None; cover = float(os.environ.get('COVER', .5))
     for f in sorted(glob.glob(sys.argv[1] + '/cap*.dds')):
         if only and os.path.basename(f)[3:-4] not in only: continue
-        c, z, d = load(f); G = lambda x, sky=None: Image.fromarray((np.clip(pg.grade(x, d, .66, .56, (1.2, .96, 9, .18, .18), z, sky), 0, 1) * 255).astype('uint8'))
+        c, z, d = load(f)
+        if 'SUN' in os.environ:                                                # pretend it is later: dimmer, cooler ground under the same scene
+            sy = float(os.environ['SUN']); late = sat((d['sunY'] - sy) / .16); d = dict(d, sunY=sy, night=float(sat((.05 - sy) / .25)), twilight=float(.9 * sat((.24 - sy) / .19) * sat((sy + .17) / .12)))
+            c = np.where((z < 1e5)[..., None], c * lerp(1, np.array([.36, .31, .34]), late), c)
+        G = lambda x, sky=None: Image.fromarray((np.clip(pg.grade(x, d, .66, .56, (1.2, .96, 9, .18, .18), z, sky), 0, 1) * 255).astype('uint8'))
         pg.NEW = False; G(c).save(f[:-4] + '_before.png'); pg.NEW = True
         V, P, up = geometry(z, d); far = (z > 1e5) * 1.; D = V[::3, ::3] @ np.array([d['side'], d['up'], d['look']]); D /= np.linalg.norm(D, axis=-1, keepdims=True)
-        yaw = np.arctan2(d['look'][0], d['look'][2]) + .7; el = max(d['sunY'], .02); sd = np.array([np.sin(yaw) * np.sqrt(1 - el * el), el, np.cos(yaw) * np.sqrt(1 - el * el)])
+        yaw = np.arctan2(d['look'][0], d['look'][2]) + float(os.environ.get('YAW', .7)); el = d['sunY']; sd = np.array([np.sin(yaw) * np.sqrt(1 - el * el), el, np.cos(yaw) * np.sqrt(1 - el * el)])
         s_ = resize(pc.sky_for(D, d, sd, cover), *z.shape); c = np.where(far[..., None] > 0, s_, c)
         if d['night'] < .5:                                                    # sunlight without its yellow cast, sunlit parts only
-            lit = smooth(.15, .7, (c @ LUMA))[..., None] * (1 - far[..., None]); c = c * lerp(1, np.array([.90, 1.0, 1.42]), lit * sat(d['sunY'] * 3))
-        G(effects(c, z, d, params(d)), far).save(f[:-4] + '_after.png'); print(os.path.basename(f))
+            lit = smooth(.15, .7, (c @ LUMA))[..., None] * (1 - far[..., None]); c = c * lerp(1, np.array([.90, 1.0, 1.42]), lit * sat(d['sunY'] * 3) * (1 - pc.dusk_weight(d['sunY'])))
+        G(effects(c, z, d, params(d)), far).save(f[:-4] + os.environ.get('OUT', '_after') + '.png'); print(os.path.basename(f))

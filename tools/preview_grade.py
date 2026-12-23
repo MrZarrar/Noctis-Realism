@@ -36,7 +36,7 @@ def grade(scene, d, exposure, response, curve, z=None, sky=None):
     chroma = moods(d, .5, .5, .3) if NEW else CHROMA
     if NEW:  # contrast around a pivot: ground by day, sky separately, it has no dark materials to rescue
         r = moods(d, .68, .62, .57); pv = .45; sk = np.zeros_like(sl) if sky is None else sky[..., None]
-        rs = moods(d, .95, .92, .6); ps = 2 ** moods(d, 3.3, 1.6, -5)
+        rs = moods(d, .95, 1.10, .6); ps = 2 ** moods(d, 3.3, 1.6, -5)
         r = lerp(r, rs, sk); gain = lerp(pv ** (response - r), ps ** (response - r), sk)
         c = gain * lerp(c ** r, c / sl * sl ** r, lerp(chroma, .8, sk))
     else: c = lerp(c ** response, c / sl * sl ** response, chroma)
