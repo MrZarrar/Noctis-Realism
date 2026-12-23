@@ -1,6 +1,6 @@
 # Test drive
 
-0.5.1 held 60 FPS in night traffic with the balanced profile. The natural colour, contact shadows and dry roads of 0.7.0 have not been seen in the game yet. Drive offline with the balanced profile, so you control time and weather.
+0.5.1 held 60 FPS in night traffic with the balanced profile. 0.8.0 was tuned on captured frames and has not been seen in the running game yet. Drive offline with the balanced profile, so you control time and weather.
 
 ## First start
 

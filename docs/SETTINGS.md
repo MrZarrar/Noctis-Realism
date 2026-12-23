@@ -7,7 +7,7 @@ Open the Pure PP app, page Noctis. The line "Running" shows which CSP parts are 
 | Name | Default | Range | What it does |
 |---|---|---|---|
 | Noctis look | 1 | 0 to 1.5 | Strength of Noctis colour and depth over Pure. At 0 the scene pass is off and Pure's settings are not moved. Above 1 only the tints and colour get stronger |
-| Mood | 1 | 0 to 1.6 | Dark road and cars under a dramatic sky, strongest at sunset. Lower it to see more |
+| Mood | 1 | 0 to 1.6 | Higher is darker and more dramatic, lower shows more |
 | Atmosphere | 1 | 0 to 2 | Haze that separates near from far and carries light |
 | City glow | 1 | 0 to 2.5 | Amber horizon and violet night sky. 0 for tracks in the wild |
 | Lamp glow | 1 | 0 to 2.5 | Halos around street lamps, headlights and tail lights |
@@ -39,17 +39,17 @@ Balanced is the default. All profiles set 2560x1440 and screen space reflections
 | Setting | Balanced | Quality | Performance | DLAA |
 |---|---|---|---|---|
 | Antialiasing | 4x MSAA, CMAA extra sharp | Same as balanced | Same as balanced | DLAA, no MSAA, CMAA extra sharp |
-| Ambient occlusion | LSAO, 12 directions | LSAO, 16 directions | HBAO | CORTAO |
-| Screen space reflections | 40 steps, full resolution | 64 steps, full resolution | 28 steps, 50% resolution | 40 steps, full resolution |
+| Ambient occlusion | LSAO, 8 directions | LSAO, 16 directions | HBAO | CORTAO |
+| Screen space reflections | 40 steps, 75% resolution | 64 steps, full resolution | 28 steps, 50% resolution | 40 steps, 75% resolution |
 | Cubemap size and faces per frame | 512, 1 | 1024, 2 | 512, 1 | 512, 1 |
 | Main cubemap resolution in Reflections FX | 512 | 1024 | 512 | 512 |
 | Shadow maps and distance | 4096, 200 m | 4096, 250 m | 2048, 150 m, no distant shadows | 4096, 200 m |
 | Mirrors | 2048, one per frame | 2048, all every frame, full colour | 1024, one per frame | 2048, one per frame |
 | Cars with lights | 8 | 12 | 5 | 8 |
-| Cars casting headlight shadows | 2 | 3 | none | 2 |
+| Cars casting headlight shadows | 1 | 2 | none | 1 |
 | Screen space lighting | on | on | off | on |
 | Dynamic lights in reflections and on trees | on | on | off | on |
-| Rain maps | medium | high | medium | medium |
+| Rain maps | high | high | medium | high |
 | Pure cloud resolution (`cloudsRM.resolution`) | 3 | 4 | 2 | 3 |
 | Pure cloud quality (`cloudsRM.perf_quality`) | 0.55 | 0.65 | 0.5 | 0.55 |
 | Pure economic cloud definitions | off | off | on | off |

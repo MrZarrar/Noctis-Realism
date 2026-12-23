@@ -1,8 +1,8 @@
-# Noctis Realism 0.7.0 alpha
+# Noctis Realism 0.8.0 alpha
 
 A night and day look for Assetto Corsa, built as a PP filter with a script for Pure 3.59 LCS on Custom Shaders Patch. Pure does the sky, clouds, weather, light and exposure. Noctis adds reflections of lamps on dry and damp roads, colour and depth, and drives light in the air.
 
-0.5.1 held 60 FPS in the author's No Hesi night drives with the balanced profile. 0.6.0 looked artificial there and was reworked. The changes in 0.7.0 have not been seen in the game yet. The author's target is at least 60 real FPS in No Hesi traffic on an RTX 5070 12 GB at 2560x1440, 180 Hz.
+0.5.1 held 60 FPS in the author's No Hesi night drives with the balanced profile. 0.8.0 was tuned offline on frames captured in the game by day, in a tunnel, in rain, at dusk and at night. It has not been seen in the running game yet. The author's target is at least 60 real FPS in No Hesi traffic on an RTX 5070 12 GB at 2560x1440, 180 Hz.
 
 ## Requirements
 
@@ -80,6 +80,15 @@ Time, weather, rain and wetness come from the game or the server. Profiles conta
 The test drive is in [docs/TESTING.md](docs/TESTING.md).
 
 ## Changelog
+
+### 0.8.0 alpha, 23 December 2026
+
+- Tuned on real light and depth captured in the game, with the exact film curve of Pure in the preview tool.
+- Shade under bridges and in cabins stays readable by day. Dusk and rain are brighter.
+- Glow around lamps is about a tenth of what it was, and small glints no longer get a halo.
+- Mood now makes the picture darker above 1 and brighter below 1.
+- Detailed rain maps are back in the balanced profile. They were lowered in 0.5.1, which made water on cars and roads coarser.
+- `tools/preview_frame.py` renders a captured frame with plain Pure and with Noctis.
 
 ### 0.7.0 alpha, 23 December 2026
 

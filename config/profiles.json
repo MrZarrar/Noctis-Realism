@@ -47,11 +47,11 @@
     {"file": "extension/extra_fx.ini", "section": "SSLR", "key": "EXTERIOR_ONLY", "value": "0", "why": "Also in the cockpit."},
     {"file": "extension/extra_fx.ini", "section": "SSLR", "key": "TRACING_QUALITY3", "value": "3", "why": "Default tracing of CSP. Hi-Z left dotted patterns on bonnets and dark cars."},
     {"file": "extension/extra_fx.ini", "section": "SSLR", "key": "STEPS_SIMPLE", "value": "40", "why": "Close to the CSP default."},
-    {"file": "extension/extra_fx.ini", "section": "SSLR", "key": "SCALE", "value": "1", "why": "Full resolution."},
+    {"file": "extension/extra_fx.ini", "section": "SSLR", "key": "SCALE", "value": "0.75", "why": "Saves GPU time in rain at night."},
     {"file": "extension/extra_fx.ini", "section": "SSLR", "key": "EXTRA_SPECULARS", "value": "1", "why": "Long reflections of lamps on wet roads."},
     {"file": "extension/extra_fx.ini", "section": "HBAO", "key": "ENABLED", "value": "1", "why": "Ambient occlusion on."},
     {"file": "extension/extra_fx.ini", "section": "HBAO", "key": "METHOD", "value": "LSAO", "why": "Grounds cars on the road, without noise."},
-    {"file": "extension/extra_fx.ini", "section": "HBAO", "key": "LSAO_QUALITY", "value": "1", "why": "12 directions."},
+    {"file": "extension/extra_fx.ini", "section": "HBAO", "key": "LSAO_QUALITY", "value": "0", "why": "8 directions, enough at half resolution."},
     {"file": "extension/extra_fx.ini", "section": "LSAO", "key": "RADIUS", "value": "2", "why": "Wide enough for the shade under a car."},
     {"file": "extension/extra_fx.ini", "section": "HBAO", "key": "OPACITY", "value": "1", "why": "Full contact shadows."},
     {"file": "extension/extra_fx.ini", "section": "HBAO", "key": "EXTERIOR_ONLY", "value": "0", "why": "Also in the cockpit."},
@@ -81,8 +81,8 @@
     {"file": "extension/lighting_fx.ini", "section": "PERFORMANCE", "key": "ENABLE_REFLECTION_LIGHT", "value": "1", "why": "Dynamic lights in reflections."},
     {"file": "extension/lighting_fx.ini", "section": "PERFORMANCE", "key": "ENABLE_TREES_LIGHTING", "value": "1", "why": "Lights on trees."},
     {"file": "extension/lighting_fx.ini", "section": "SHADOWS", "key": "ENABLED", "value": "1", "why": "Headlights cast shadows."},
-    {"file": "extension/lighting_fx.ini", "section": "SHADOWS", "key": "CARS_SHADOWS", "value": "2", "why": "Your headlights and those of the next car cast shadows."},
-    {"file": "extension/rain_fx.ini", "section": "VISUAL_TWEAKS", "key": "RAIN_MAPS_QUALITY", "value": "1", "why": "Medium rain maps."}
+    {"file": "extension/lighting_fx.ini", "section": "SHADOWS", "key": "CARS_SHADOWS", "value": "1", "why": "Your headlights cast shadows."},
+    {"file": "extension/rain_fx.ini", "section": "VISUAL_TWEAKS", "key": "RAIN_MAPS_QUALITY", "value": "0", "why": "Detailed water and drops on cars and roads."}
   ],
   "quality": [
     {"file": "extension/weather_fx.ini", "section": "BASIC", "key": "ENABLED", "value": "1", "why": "Weather renderer on."},
@@ -166,8 +166,8 @@
     {"file": "extension/lighting_fx.ini", "section": "PERFORMANCE", "key": "ENABLE_REFLECTION_LIGHT", "value": "1", "why": "Dynamic lights in reflections."},
     {"file": "extension/lighting_fx.ini", "section": "PERFORMANCE", "key": "ENABLE_TREES_LIGHTING", "value": "1", "why": "Lights on trees."},
     {"file": "extension/lighting_fx.ini", "section": "SHADOWS", "key": "ENABLED", "value": "1", "why": "Headlights cast shadows."},
-    {"file": "extension/lighting_fx.ini", "section": "SHADOWS", "key": "CARS_SHADOWS", "value": "3", "why": "Shadows from more cars."},
-    {"file": "extension/rain_fx.ini", "section": "VISUAL_TWEAKS", "key": "RAIN_MAPS_QUALITY", "value": "0", "why": "Detailed rain maps."}
+    {"file": "extension/lighting_fx.ini", "section": "SHADOWS", "key": "CARS_SHADOWS", "value": "2", "why": "Shadows from one more car."},
+    {"file": "extension/rain_fx.ini", "section": "VISUAL_TWEAKS", "key": "RAIN_MAPS_QUALITY", "value": "0", "why": "Detailed water and drops on cars and roads."}
   ],
   "performance": [
     {"file": "extension/weather_fx.ini", "section": "BASIC", "key": "ENABLED", "value": "1", "why": "Weather renderer on."},
@@ -221,7 +221,7 @@
     {"file": "extension/extra_fx.ini", "section": "SSLR", "key": "EXTRA_SPECULARS", "value": "1", "why": "Long reflections of lamps on wet roads."},
     {"file": "extension/extra_fx.ini", "section": "HBAO", "key": "ENABLED", "value": "1", "why": "Ambient occlusion on."},
     {"file": "extension/extra_fx.ini", "section": "HBAO", "key": "METHOD", "value": "HBAO", "why": "Cheaper than LSAO."},
-    {"file": "extension/extra_fx.ini", "section": "HBAO", "key": "LSAO_QUALITY", "value": "1", "why": "12 directions."},
+    {"file": "extension/extra_fx.ini", "section": "HBAO", "key": "LSAO_QUALITY", "value": "0", "why": "8 directions, enough at half resolution."},
     {"file": "extension/extra_fx.ini", "section": "LSAO", "key": "RADIUS", "value": "2", "why": "Wide enough for the shade under a car."},
     {"file": "extension/extra_fx.ini", "section": "HBAO", "key": "OPACITY", "value": "1", "why": "Full contact shadows."},
     {"file": "extension/extra_fx.ini", "section": "HBAO", "key": "EXTERIOR_ONLY", "value": "0", "why": "Also in the cockpit."},
@@ -251,7 +251,7 @@
     {"file": "extension/lighting_fx.ini", "section": "PERFORMANCE", "key": "ENABLE_REFLECTION_LIGHT", "value": "0", "why": "No dynamic lights in reflections."},
     {"file": "extension/lighting_fx.ini", "section": "PERFORMANCE", "key": "ENABLE_TREES_LIGHTING", "value": "0", "why": "Fewer lit surfaces."},
     {"file": "extension/lighting_fx.ini", "section": "SHADOWS", "key": "ENABLED", "value": "0", "why": "No headlight shadows."},
-    {"file": "extension/lighting_fx.ini", "section": "SHADOWS", "key": "CARS_SHADOWS", "value": "2", "why": "Your headlights and those of the next car cast shadows."},
+    {"file": "extension/lighting_fx.ini", "section": "SHADOWS", "key": "CARS_SHADOWS", "value": "1", "why": "Your headlights cast shadows."},
     {"file": "extension/rain_fx.ini", "section": "VISUAL_TWEAKS", "key": "RAIN_MAPS_QUALITY", "value": "1", "why": "Medium rain maps."},
     {"file": "video.ini", "section": "EFFECTS", "key": "RENDER_SMOKE_IN_MIRROR", "value": "0", "why": "Saves mirror time."}
   ],
@@ -303,11 +303,11 @@
     {"file": "extension/extra_fx.ini", "section": "SSLR", "key": "EXTERIOR_ONLY", "value": "0", "why": "Also in the cockpit."},
     {"file": "extension/extra_fx.ini", "section": "SSLR", "key": "TRACING_QUALITY3", "value": "3", "why": "Default tracing of CSP. Hi-Z left dotted patterns on bonnets and dark cars."},
     {"file": "extension/extra_fx.ini", "section": "SSLR", "key": "STEPS_SIMPLE", "value": "40", "why": "Close to the CSP default."},
-    {"file": "extension/extra_fx.ini", "section": "SSLR", "key": "SCALE", "value": "1", "why": "Full resolution."},
+    {"file": "extension/extra_fx.ini", "section": "SSLR", "key": "SCALE", "value": "0.75", "why": "Saves GPU time in rain at night."},
     {"file": "extension/extra_fx.ini", "section": "SSLR", "key": "EXTRA_SPECULARS", "value": "1", "why": "Long reflections of lamps on wet roads."},
     {"file": "extension/extra_fx.ini", "section": "HBAO", "key": "ENABLED", "value": "1", "why": "Ambient occlusion on."},
     {"file": "extension/extra_fx.ini", "section": "HBAO", "key": "METHOD", "value": "CORTAO", "why": "Fastest occlusion, DLAA removes its noise."},
-    {"file": "extension/extra_fx.ini", "section": "HBAO", "key": "LSAO_QUALITY", "value": "1", "why": "12 directions."},
+    {"file": "extension/extra_fx.ini", "section": "HBAO", "key": "LSAO_QUALITY", "value": "0", "why": "8 directions, enough at half resolution."},
     {"file": "extension/extra_fx.ini", "section": "LSAO", "key": "RADIUS", "value": "2", "why": "Wide enough for the shade under a car."},
     {"file": "extension/extra_fx.ini", "section": "HBAO", "key": "OPACITY", "value": "1", "why": "Full contact shadows."},
     {"file": "extension/extra_fx.ini", "section": "HBAO", "key": "EXTERIOR_ONLY", "value": "0", "why": "Also in the cockpit."},
@@ -337,8 +337,8 @@
     {"file": "extension/lighting_fx.ini", "section": "PERFORMANCE", "key": "ENABLE_REFLECTION_LIGHT", "value": "1", "why": "Dynamic lights in reflections."},
     {"file": "extension/lighting_fx.ini", "section": "PERFORMANCE", "key": "ENABLE_TREES_LIGHTING", "value": "1", "why": "Lights on trees."},
     {"file": "extension/lighting_fx.ini", "section": "SHADOWS", "key": "ENABLED", "value": "1", "why": "Headlights cast shadows."},
-    {"file": "extension/lighting_fx.ini", "section": "SHADOWS", "key": "CARS_SHADOWS", "value": "2", "why": "Your headlights and those of the next car cast shadows."},
-    {"file": "extension/rain_fx.ini", "section": "VISUAL_TWEAKS", "key": "RAIN_MAPS_QUALITY", "value": "1", "why": "Medium rain maps."},
+    {"file": "extension/lighting_fx.ini", "section": "SHADOWS", "key": "CARS_SHADOWS", "value": "1", "why": "Your headlights cast shadows."},
+    {"file": "extension/rain_fx.ini", "section": "VISUAL_TWEAKS", "key": "RAIN_MAPS_QUALITY", "value": "0", "why": "Detailed water and drops on cars and roads."},
     {"file": "extension/graphics_adjustments.ini", "section": "FSR", "key": "OLD_IMPLEMENTATION", "value": "3", "why": "DLSS. CSP downloads the library itself on first use."},
     {"file": "extension/graphics_adjustments.ini", "section": "FSR", "key": "QUALITY_DLSS", "value": "1", "why": "DLAA: native resolution."},
     {"file": "extension/graphics_adjustments.ini", "section": "FSR", "key": "DLSS_BIAS_MASK", "value": "1", "why": "Less ghosting in mirrors and on displays."}

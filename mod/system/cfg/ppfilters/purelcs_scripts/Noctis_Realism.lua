@@ -62,8 +62,8 @@ end
 
 -- Tints for day, overcast, twilight and night
 local whites = { { 1, 1, 1 }, { 1, 1, 1.01 }, { 1.01, 1, 1 }, { 1, 0.99, 1.03 } }
-local lows = { { 0.96, 1, 1.05 }, { 0.96, 1, 1.05 }, { 0.98, 1, 1.04 }, { 0.92, 0.99, 1.10 } }
-local highs = { { 1.025, 1, 0.96 }, { 1.01, 1, 0.985 }, { 1.06, 0.99, 0.91 }, { 1.03, 0.99, 0.96 } }
+local lows = { { 0.92, 1, 1.11 }, { 0.94, 1, 1.08 }, { 0.93, 1, 1.10 }, { 0.90, 0.99, 1.13 } }
+local highs = { { 1.045, 1, 0.915 }, { 1.02, 1, 0.96 }, { 1.08, 0.99, 0.89 }, { 1.03, 0.99, 0.96 } }
 
 -- Mixes a tint and keeps its luminance at 1, so tinting never changes exposure
 local function setTint(out, tints, amount, warmth)
@@ -100,25 +100,26 @@ local function updateScene()
   -- By day sunlit surfaces need the room. At night lamps have to be the brightest thing in the picture, or everything looks flat
   s.shoulder = byTime(0.5, 0.6, 0.8)
   s.tone:set(
-    get('Contrast') + amount * (byTime(0.14, 0.16, 0.10) + 0.04 * mood.overcast),
-    0.35 * get('Local contrast'),
-    get('Colour') * (1 + amount * byTime(0.04, 0.08, -0.08)),
-    get('Cabin light') * byTime(1.4, 1.2, 0.6))
-  s.look:set(get('Natural foliage') * (1 - 0.7 * mood.night), math.min(1, amount) * byTime(0.4, 0.8, 0.15), 0.35 * amount * mood.night, 0)
+    get('Contrast') + amount * byTime(0.08, 0.10, 0.07),
+    0.5 * get('Local contrast'),
+    get('Colour') * (1 + amount * byTime(-0.02, 0.02, 0)),
+    get('Cabin light') * byTime(2.7, 2.7, 1.3))
+  s.look:set(get('Natural foliage') * (1 - 0.7 * mood.night), math.min(1, amount) * byTime(0.15, 0.3, 0.1), 0.35 * amount * mood.night, 0)
 
-  -- Dark world under a dramatic sky, like the hour after sunset in photographs. Rain and overcast get part of it, clear noon hardly any
-  local depth = get('Mood') * amount
-  s.land:set(-depth * (byTime(0.2, 0.7, 0.05) + 0.35 * mood.overcast + 0.2 * mood.wet * (1 - mood.night)), 0.05 * get('Paint colour'), 0,
-    math.min(1, 0.35 * get('Paint colour')))
-  s.sky:set(-depth * (byTime(0.3, 0.15, 0) + 0.2 * mood.overcast), 1 + depth * (byTime(0.35, 0.45, 0.25) + 0.2 * mood.overcast),
-    get('Colour') * (1 + amount * byTime(0.15, 0.3, 0.1)), byTime(1.03, 1.08, 1.3))
+  -- These were tuned on frames captured in the game with tools/preview_frame.py. Pure leaves dusk and rain very dark, so the world
+  -- needs light there. Mood above 1 takes it away again
+  local darker = 0.5 * (get('Mood') - 1)
+  s.land:set(amount * (byTime(0.05, 0.7, 0.15) + 0.25 * mood.overcast) - darker, 0.15 * get('Paint colour'), 0,
+    math.min(1, 0.45 * get('Paint colour')))
+  s.sky:set(amount * (byTime(-0.12, 0.6, 0) + 0.1 * mood.overcast) - 0.5 * darker, 1 + amount * byTime(0.22, 0.25, 0.2),
+    get('Colour') * (1 + amount * byTime(0.05, 0.3, 0)), byTime(1.03, 1.08, 1.3))
 
   -- Haze thickens with weather. By day it carries the blue of the sky, at night the light of the city and traffic
   local haze = get('Atmosphere') * math.min(1, amount)
-  s.air:set(math.min(0.9, haze * (byTime(0.2, 0.34, 0.24) + 0.15 * mood.overcast + 0.25 * mood.haze)),
-    1 / lerp(byTime(2600, 1300, 700), 350, mood.haze), byTime(0.9, 0.95, 1.1), get('Lamp glow') * byTime(0.06, 0.16, 0.2))
-  s.glowFrom = byTime(14, 6, 3.5)
-  local city = get('City glow') * amount * mood.night * (0.75 + 0.5 * math.max(mood.haze, saturate(pure.world.getOvercast())))
+  s.air:set(math.min(0.9, haze * (byTime(0.34, 0.34, 0.26) + 0.05 * mood.overcast + 0.25 * mood.haze)),
+    1 / lerp(byTime(1500, 1200, 700), 350, mood.haze), byTime(0.95, 1.05, 1.1), get('Lamp glow') * byTime(0.014, 0.016, 0.016))
+  s.glowFrom = byTime(14, 10, 10)
+  local city = 0.8 * get('City glow') * amount * mood.night * (0.75 + 0.5 * math.max(mood.haze, saturate(pure.world.getOvercast())))
   s.cityLow:set(0.062 * city, 0.034 * city, 0.022 * city, 0)
   s.cityHigh:set(0.0085 * city, 0.0072 * city, 0.0165 * city, 0)
 end
@@ -178,12 +179,12 @@ local function updateAir(dt)
   pure.script.ui.setString('Running', status)
   if status ~= lastStatus then
     lastStatus = status
-    ac.log('Noctis Realism 0.7: ' .. status)
+    ac.log('Noctis Realism 0.8: ' .. status)
   end
 end
 
 function init_pure_script()
-  pure.script.setVersion(0.7)
+  pure.script.setVersion(0.8)
   pure.script.setAuthor('MrZarrar')
   pure.script.resetSettingsWithNewVersion()
   if pure.system.isHDR() then pure.pp.forceYEBISBypass() end
@@ -193,7 +194,7 @@ function init_pure_script()
   add.addStateString('Running', 'CSP engine, sun shafts, headlight beams')
   if not hasBaseLook then add.addText('Pure base look was not found, install Pure 3.59 again') end
   add.addSliderFloat('Noctis look', 1, 0, 1.5, 'Colour and depth of Noctis over Pure. 0 turns these off for comparison')
-  add.addSliderFloat('Mood', 1, 0, 1.6, 'Dark road and cars under a dramatic sky, strongest at sunset. Lower it to see more')
+  add.addSliderFloat('Mood', 1, 0, 1.6, 'Higher is darker and more dramatic, lower shows more')
   add.addSliderFloat('Atmosphere', 1, 0, 2, 'Haze that separates near from far and carries light')
   add.addSliderFloat('City glow', 1, 0, 2.5, 'Amber horizon and violet night sky. 0 for tracks in the wild')
   add.addSliderFloat('Lamp glow', 1, 0, 2.5, 'Halos around street lamps, headlights and tail lights')
@@ -226,8 +227,18 @@ function set_pure_script()
   if hasBaseLook then pureLCS__set() end
 end
 
+-- Offsets for the film curve of Pure's base look, which it offers to filter scripts. Its toe turns shade under bridges into black, and
+-- its AgX part takes colour from paint
+local curve = { custom_tonemapping = { values = { c = 0, gain = 0, agx_mix = 0 } } }
+
 function update_pure_script(dt)
-  if hasBaseLook then pureLCS__update(dt) end
+  if hasBaseLook then
+    local v, amount = curve.custom_tonemapping.values, math.min(get('Noctis look'), 1)
+    v.c = byTime(-0.55, -0.5, -0.35) * (ac.isInteriorView() and 0.55 or 1) * amount
+    v.gain = 0.05 * amount
+    v.agx_mix = byTime(-0.25, -0.25, -0.35) * amount
+    pureLCS__update(dt, curve)
+  end
   -- Reflected sky by day is far too dim for linear light otherwise
   local day = pure.mod.twilight(0)
   pure.config.set('reflections.sky.luminance', 1 + 3.5 * day ^ 4, true)
