@@ -72,7 +72,7 @@ function Uninstall-Mod($State, $StatePath, $AcRoot, $CfgRoot) {
     $batches = @(@{ Kind = 'Ac'; Items = $fileChanges }, @{ Kind = 'Cfg'; Items = $configChanges })
     Invoke-InstallChanges $batches $statePath $state @{ Ac = $AcRoot; Cfg = $CfgRoot }
     Write-Output "Uninstalled Noctis Realism. $summary."
-    if ($backup) { Write-Output "Backups: $backup" }
+    if ($backup) { Write-Output "Config backups: $backup" }
 }
 
 Assert-GameClosed

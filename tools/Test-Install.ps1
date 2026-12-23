@@ -328,6 +328,12 @@ try {
     Assert-Refused { & $install -AcRoot $ac -CfgRoot $cfg -PureZip $badZip } '*Invalid path in the Pure zip*'
     Assert-Test (!(Test-Path -LiteralPath (Join-Path $testRoot 'escape.txt'))) 'A traversal entry escaped the AC root.'
 
+    $overlapZip = Join-Path $testRoot 'overlap.zip'
+    $zipEntries['Pure 3.59/apps/noctis-fixture/fixture.txt'] = 'fixture'
+    New-TestZip $overlapZip $zipEntries
+    $zipEntries.Remove('Pure 3.59/apps/noctis-fixture/fixture.txt')
+    Assert-Refused { & $install -AcRoot $ac -CfgRoot $cfg -PureZip $overlapZip } '*overlaps a Noctis Realism or CSP file*'
+
     $oldZip = Join-Path $testRoot 'old-pure.zip'
     $zipEntries['Pure 3.59/extension/weather/Pure LCS/manifest.ini'] = $pureText.Replace('3.59', '3.58')
     New-TestZip $oldZip $zipEntries
@@ -406,10 +412,19 @@ try {
     Assert-Test ([IO.File]::ReadAllText($seed) -ceq 'user settings') 'An unchanged source overwrote the user settings.'
     & $install -AcRoot $ac -CfgRoot $cfg -FilesOnly -Profile performance | Out-Null
     Assert-Test ([IO.File]::ReadAllText($seed) -ceq 'user settings') 'An absent seed source changed the user settings.'
+    $beforeSeedUpgrade = (Get-FileHash -LiteralPath $statePath).Hash
+    $fileLock = [IO.File]::Open($videoPath, 'Open', 'Read', 'Read')
+    try { Assert-Refused { & $install -AcRoot $ac -CfgRoot $cfg -Profile dlaa } '*video.ini*permissions*' }
+    finally { $fileLock.Dispose() }
+    Assert-Test ([IO.File]::ReadAllText($seed) -ceq 'user settings') 'Seed rollback lost the user settings.'
+    Assert-Test ((Get-FileHash -LiteralPath $statePath).Hash -eq $beforeSeedUpgrade) 'Seed rollback changed the recorded source.'
     & $install -AcRoot $ac -CfgRoot $cfg -Profile dlaa | Out-Null
     Assert-Test ([IO.File]::ReadAllText($seed) -ceq 'dlaa seed') 'The DLAA profile did not replace the seed.'
     Assert-Test ([IO.File]::ReadAllText($videoPath) -match '(?m)^FIXTURE_DLAA=1\r?$') 'The DLAA profile did not apply its INI edits.'
     Assert-Test ('user settings' -cin @(Get-Content -Path $seedBackups)) 'Changing the profile did not back up the edited seed.'
+    [IO.File]::Delete($seed)
+    & $install -AcRoot $ac -CfgRoot $cfg -FilesOnly -Profile dlaa | Out-Null
+    Assert-Test ([IO.File]::ReadAllText($seed) -ceq 'dlaa seed') 'Reinstall did not restore a deleted seed.'
     [IO.File]::WriteAllText($seed, 'game settings', $utf8)
     & $uninstall | Out-Null
     Assert-Test (!(Test-Path -LiteralPath $seed)) 'Uninstall did not remove the seed.'

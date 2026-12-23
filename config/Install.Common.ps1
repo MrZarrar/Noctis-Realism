@@ -35,17 +35,18 @@ function Join-InstallPath($Root, $Relative) {
 }
 
 $installSeedPath = 'system\cfg\ppfilters\purelcs_scripts\Noctis_Realism_PPconfig.ini'
+$cspManifestPath = 'extension\config\data_manifest.ini'
 
 function Get-IniValue($Ini, $Section, $Key) {
     Find-IniKey $Ini $Section $Key | Select-Object -Last 1 -ExpandProperty Value
 }
 
 function Assert-CspVersion($AcRoot, [bool]$AllowOtherCsp) {
-    $manifest = Join-InstallPath $AcRoot 'extension/config/data_manifest.ini'
+    $manifest = [IO.Path]::Combine($AcRoot, $cspManifestPath)
     $version = $null
     $build = 0
     try {
-        $ini = Read-Ini (Read-InstallBytes $manifest)
+        $ini = Read-Ini (Read-InstallBytes (Join-InstallPath $AcRoot $cspManifestPath))
         $version = Get-IniValue $ini 'VERSION' 'SHADERS_PATCH'
         $buildText = Get-IniValue $ini 'VERSION' 'SHADERS_PATCH_BUILD'
         $readable = $version -match '^\d+\.\d+\.\d+(?:-[\w.-]+)?$' -and [int]::TryParse($buildText, [ref]$build)

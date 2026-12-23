@@ -27,17 +27,18 @@ function Assert-PureVersion($Version, $Source) {
     if ($Version -gt $requiredPureVersion) { Write-Warning "Found Pure LCS $Version. This filter targets Pure LCS 3.59." }
 }
 
-function Assert-InstalledPure($AcRoot) {
+function Assert-InstalledPure($AcRoot, [bool]$HasZip) {
     $path = Join-InstallPath $AcRoot $pureManifestPath
     $version = $null
     if ([IO.File]::Exists($path)) {
         try { $version = Read-PureVersion ([IO.File]::OpenRead($path)) }
         catch [IO.IOException], [UnauthorizedAccessException] {}
     }
-    Assert-PureVersion $version $null
+    if (!$HasZip -or ($version -and $version -gt $requiredPureVersion)) { Assert-PureVersion $version $null }
 }
 
 function Read-PureState($Path) {
+    if ([IO.Directory]::Exists($Path)) { throw "Expected a Pure state file, found a directory: $Path" }
     if (![IO.File]::Exists($Path)) { return $null }
     $state = [IO.File]::ReadAllText($Path) | ConvertFrom-Json
     if ($state.Version -ne 1 -or !$state.AcRoot -or !$state.PSObject.Properties['Files'] -or
@@ -178,8 +179,28 @@ function Add-PureDirectories($Directory, $Undo) {
     $Directory
 }
 
+function Move-PurePath($From, $To) {
+    if ([IO.Path]::GetPathRoot($From) -eq [IO.Path]::GetPathRoot($To)) {
+        [IO.File]::Move($From, $To)
+        return
+    }
+    # Stage cross-drive copies so a failed copy or source removal leaves the original in place.
+    $temp = New-PureTempPath $To
+    try {
+        [IO.File]::Copy($From, $temp)
+        [IO.File]::Move($temp, $To)
+        try { [IO.File]::Delete($From) }
+        catch {
+            [IO.File]::Delete($To)
+            throw
+        }
+    } finally {
+        if ([IO.File]::Exists($temp)) { [IO.File]::Delete($temp) }
+    }
+}
+
 function Move-PureFile($From, $To, $Undo) {
-    [IO.File]::Move($From, $To)
+    Move-PurePath $From $To
     $Undo.Add(@{ Kind = 'Move'; Path = $To; Destination = $From })
 }
 
@@ -188,7 +209,7 @@ function Undo-PureChanges($Undo) {
         $step = $Undo[$i]
         try {
             switch ($step.Kind) {
-                'Move'      { [IO.File]::Move($step.Path, $step.Destination) }
+                'Move'      { Move-PurePath $step.Path $step.Destination }
                 'Delete'    { [IO.File]::Delete($step.Path) }
                 'DeleteDir' { [IO.Directory]::Delete($step.Path) }
                 'CreateDir' { [void][IO.Directory]::CreateDirectory($step.Path) }

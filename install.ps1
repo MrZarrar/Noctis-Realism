@@ -33,15 +33,14 @@ try {
     }
 
     Assert-CspVersion $AcRoot $AllowOtherCsp.IsPresent
-    if (!$PureZip) { Assert-InstalledPure $AcRoot }
+    Assert-InstalledPure $AcRoot ([bool]$PureZip)
     $pureState = Read-PureState $pureStatePath
     if ($pureState -and $pureState.AcRoot -ne $AcRoot) {
         throw 'Existing Pure install state is for a different AC root. Use that root or remove Pure from it first.'
     }
     $protectedPaths = [Collections.Generic.List[string]]::new()
-    $protectedPaths.Add((Join-InstallPath $AcRoot 'extension/config/data_manifest.ini'))
-    $seedPath = Join-InstallPath $AcRoot $installSeedPath
-    $protectedPaths.Add($seedPath)
+    $protectedPaths.Add([IO.Path]::Combine($AcRoot, $cspManifestPath))
+    $protectedPaths.Add([IO.Path]::Combine($AcRoot, $installSeedPath))
 
     $modRoot = Join-InstallPath $PSScriptRoot 'mod'
     if (![IO.Directory]::Exists($modRoot)) { throw "Mod directory does not exist: $modRoot" }
@@ -73,6 +72,7 @@ try {
     $seedChange = $null
     $seedSource = Join-InstallPath $PSScriptRoot "config/pure/$Profile.ini"
     if ([IO.File]::Exists($seedSource)) {
+        $seedPath = Join-InstallPath $AcRoot $installSeedPath
         $after = [IO.File]::ReadAllBytes($seedSource)
         $hash = Get-ByteHash $after
         $before = Read-InstallBytes $seedPath
@@ -173,13 +173,13 @@ try {
         $summary += ", Pure zip with $($purePlan.Count) install entries"
     }
     if (!$PSCmdlet.ShouldProcess("$AcRoot and $CfgRoot", "Install Noctis Realism ($mode), $summary")) { return }
-    $backup = Save-InstallBackups $PSScriptRoot $CfgRoot $configChanges $seedChange
     $batches = @(@{ Kind = 'Ac'; Items = $fileChanges })
     if (!$FilesOnly) { $batches += @{ Kind = 'Cfg'; Items = $configChanges } }
     $pureUndo = if ($PureZip) {
         Install-Pure $purePlan $pureStatePath $pureState $PSScriptRoot $AcRoot $state.CreatedStateDir
     }
     try {
+        $backup = Save-InstallBackups $PSScriptRoot $CfgRoot $configChanges $seedChange
         if ($PureZip) {
             $pureState = Read-PureState $pureStatePath
             if ($pureState -and $pureState.CreatedStateDir) { $state.CreatedStateDir = $true }
@@ -190,7 +190,7 @@ try {
         throw
     }
     Write-Output "Installed Noctis Realism ($mode). $summary."
-    if ($backup) { Write-Output "Backups: $backup" }
+    if ($backup) { Write-Output "Config backups: $backup" }
 } finally {
     if ($zip) { $zip.Dispose() }
     $lock.ReleaseMutex()
