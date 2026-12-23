@@ -51,6 +51,14 @@ float4 main(PS_IN pin) {
   // that already applied, so a colour or a stop here means the same on the screen, and goes back at the end
   c *= gScale;
 
+  // Paint under lamps and headlights carries a layer of white shine: measured on a yellow car, about 30% of its light at night has no
+  // paint colour in it and turns it beige, while in the sun it is pure yellow. The layer is taken off, nothing gets boosted. Greys and
+  // pale colours have far more of all three channels and are left alone, greens too
+  float peak = max(c.r, max(c.g, c.b)) + 1e-7;
+  float white = min(c.r, min(c.g, c.b));
+  float paint = gLand.y * (1 - smoothstep(0.22, 0.42, white / peak)) * saturate((peak - c.g) / peak * 8) * outside * (1 - sky);
+  c -= white * paint;
+
   // Air: distance fades into the light around it, which separates near from far
   float3 dir = normalize(__nr_viewDir(pin.Tex, gView));
   float height = max(dot(dir, gUp.xyz), 0);
@@ -64,10 +72,10 @@ float4 main(PS_IN pin) {
   c += halo * (gAir.w * lerp(0.12, 1, outside));
 
   c = c / 0.18 + 1e-7;
-  float peak = max(c.r, max(c.g, c.b));
+  peak = max(c.r, max(c.g, c.b));
   // Compressing each channel on its own turns yellow paint beige and red paint pink. Most of the real ratio between channels is kept,
   // with the brightest channel as the anchor, so nothing gets brighter than it was
-  c = 0.18 * lerp(pow(c, RESPONSE), c / peak * pow(peak, RESPONSE), lerp(gLand.w, 0.15, sky)) * gWhite.rgb;
+  c = 0.18 * lerp(pow(c, RESPONSE), c / peak * pow(peak, RESPONSE), lerp(max(gLand.w, paint), 0.15, sky)) * gWhite.rgb;
   float luma = dot(c, LUMA);
 
   // Local contrast: gives asphalt, concrete and clouds their depth back. Limited on both sides, so there are no outlines
@@ -110,10 +118,7 @@ float4 main(PS_IN pin) {
   luma = dot(c, LUMA);
   peak = max(c.r, max(c.g, c.b));
   float vivid = 1 - min(c.r, min(c.g, c.b)) / peak;
-  // Metallic paint of game cars adds a lot of white shine under lamps, which leaves yellow beige and red pink. Colours in the middle
-  // get their strength back. Grey roads are below that range, neon above it, and greens are left to foliage
-  float paint = smoothstep(0.36, 0.6, vivid) * (1 - smoothstep(0.85, 1, vivid)) * saturate((peak - c.g) / peak * 8) * outside * (1 - sky);
-  c = max(lerp(luma, c, 1 + (lerp(gTone.z, gSky.z, sky) - 1) * (1 - 0.6 * vivid) + gLand.y * paint), 1e-6);
+  c = max(lerp(luma, c, 1 + (lerp(gTone.z, gSky.z, sky) - 1) * (1 - 0.6 * vivid)), 1e-6);
 
   // Some light for the cabin
   c *= 1 + gTone.w * (1 - outside) * 0.012 / (0.012 + luma);

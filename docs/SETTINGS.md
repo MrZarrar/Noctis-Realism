@@ -14,7 +14,7 @@ Open the Pure PP app, page Noctis. The line "Running" shows which CSP parts are 
 | Contrast | 1 | 0.8 to 1.2 | Contrast around middle grey |
 | Local contrast | 0.6 | 0 to 1.5 | Depth of asphalt, concrete and clouds |
 | Colour | 1 | 0.6 to 1.4 | Saturation. Vivid colours are changed less |
-| Paint colour | 1 | 0 to 1.4 | Keeps car paint, signs and lamps true to their colour. 0 is pastel, as Pure draws it |
+| Paint colour | 1 | 0 to 1.4 | Takes white shine off car paint under lamps, so yellow stays yellow. 0 is how the game draws it |
 | Warmth | 0 | -1 to 1 | White balance, cool to warm |
 | Natural foliage | 0.5 | 0 to 1 | Moves emerald greens towards olive, less at night |
 | Cabin light | 0.6 | 0 to 2 | Lifts dark parts of the cabin only |

@@ -28,7 +28,7 @@ NoctisScene = {
   high = vec4(1, 1, 1, 0),        -- tint of light, w: strength of the film shoulder
   tone = vec4(1, 0, 1, 0),        -- contrast, local contrast, saturation, cabin light
   look = vec4(0, 0, 0, 0),        -- foliage, calming of blue shade, night vision
-  land = vec4(0, 0, 0, 0),        -- brightness of the world in stops, extra colour for paint, unused, kept share of real colour
+  land = vec4(0, 0, 0, 0),        -- brightness of the world in stops, share of white shine taken off paint, unused, kept share of real colour
   sky = vec4(0, 1, 1, 0),         -- brightness in stops, contrast, saturation
   air = vec4(0, 0, 1, 0),         -- amount of haze, 1 / distance, its brightness, strength of glow
   cityLow = vec4(0, 0, 0, 0),     -- light of the city at the horizon and higher up
@@ -109,7 +109,7 @@ local function updateScene()
   -- These were tuned on frames captured in the game with tools/preview_frame.py. Pure leaves dusk and rain very dark, so the world
   -- needs light there. Mood above 1 takes it away again
   local darker = 0.5 * (get('Mood') - 1)
-  s.land:set(amount * (byTime(0.05, 0.7, 0.15) + 0.25 * mood.overcast) - darker, 0.15 * get('Paint colour'), 0,
+  s.land:set(amount * (byTime(0.05, 0.7, 0.15) + 0.25 * mood.overcast) - darker, math.min(0.95, 0.85 * get('Paint colour') * byTime(0.4, 0.9, 1)), 0,
     math.min(1, 0.45 * get('Paint colour')))
   s.sky:set(amount * (byTime(-0.12, 0.6, 0) + 0.1 * mood.overcast) - 0.5 * darker, 1 + amount * byTime(0.22, 0.25, 0.2),
     get('Colour') * (1 + amount * byTime(0.05, 0.3, 0)), byTime(1.03, 1.08, 1.3))
@@ -184,7 +184,7 @@ local function updateAir(dt)
 end
 
 function init_pure_script()
-  pure.script.setVersion(0.8)
+  pure.script.setVersion(0.81)
   pure.script.setAuthor('MrZarrar')
   pure.script.resetSettingsWithNewVersion()
   if pure.system.isHDR() then pure.pp.forceYEBISBypass() end
@@ -201,7 +201,7 @@ function init_pure_script()
   add.addSliderFloat('Contrast', 1, 0.8, 1.2, 'Contrast around middle grey')
   add.addSliderFloat('Local contrast', 0.6, 0, 1.5, 'Depth of asphalt, concrete and clouds')
   add.addSliderFloat('Colour', 1, 0.6, 1.4, 'Vivid colours are changed less')
-  add.addSliderFloat('Paint colour', 1, 0, 1.4, 'Keeps car paint, signs and lamps true to their colour. 0 is pastel, as Pure draws it')
+  add.addSliderFloat('Paint colour', 1, 0, 1.4, 'Takes white shine off car paint under lamps, so yellow stays yellow. 0 is how the game draws it')
   add.addSliderFloat('Warmth', 0, -1, 1, 'White balance')
   add.addSliderFloat('Natural foliage', 0.5, 0, 1, 'Moves emerald greens towards olive')
   add.addSliderFloat('Cabin light', 0.6, 0, 2, 'Lifts dark parts of the cabin only')
