@@ -78,7 +78,7 @@ def effects(c, z, d, p):
     for i in range(6): lev.append(a); a = half(a[:a.shape[0] // 2 * 2, :a.shape[1] // 2 * 2])
     glow = sum(resize(blur(l, 1.2), h, w) for l in lev)
     # Wide light field outside of the cabin, for haze
-    q = half(half(np.where((z > 3.5)[..., None], np.minimum(c, 12), 0))); wq = half(half((z > 3.5)[..., None] * 1.))
+    q = half(half(np.where((z > 3.5)[..., None], np.minimum(c, mood(d, 30, 16, 12)), 0))); wq = half(half((z > 3.5)[..., None] * 1.))
     wide = resize(blur(q, 14) / np.maximum(blur(wq, 14), .15), h, w)
     wide = lerp((wide @ LUMA)[..., None], wide, .6)
     air = (1 - np.exp(-np.minimum(z, 900) / p['haze']))[..., None] * (z > 3.5)[..., None]
@@ -87,10 +87,13 @@ def effects(c, z, d, p):
     L = np.log2((c @ LUMA)[..., None] + 1e-3); B = resize(blur(half(half(L)), 9), h, w)
     return c * 2 ** (np.clip(L - B, -1.5, 1.5) * p['local'])
 
-NIGHT = dict(sheen=.75, threshold=1.5, haze=600., air=.42, scatter=.6, glow=.0045, cabin=.12, local=.2)
+def mood(d, day, tw, night): return lerp(lerp(day, night, d['night'] ** 2), tw, d['twilight'])
+def params(d): return dict(sheen=mood(d, .012, .06, .75), threshold=2 ** mood(d, 4.6, 2.6, .58), haze=mood(d, 3000., 1300., 600.),
+    air=mood(d, .25, .38, .42), scatter=mood(d, 1, .85, .6), glow=mood(d, .0008, .003, .0045), cabin=.12, local=.2)
+OLD_NIGHT = dict(sheen=.75, threshold=1.5, haze=600., air=.42, scatter=.6, glow=.0045, cabin=.12, local=.2)
 
 if __name__ == '__main__':
     for f in sorted(glob.glob(sys.argv[1] + '/cap*.dds')):
-        c, z, d = load(f); pg.NEW = False; g = lambda x: Image.fromarray((np.clip(pg.grade(x, d, .62 if x is c else .66, .56, (1.2, .96, 9, .18, .18)), 0, 1) * 255).astype('uint8'))
-        g(c).save(f[:-4] + '_before.png'); pg.NEW = True; g(effects(c, z, d, NIGHT)).save(f[:-4] + '_after.png')
+        c, z, d = load(f); pg.NEW = False; g = lambda x: Image.fromarray((np.clip(pg.grade(x, d, .62 if x is c else .66, .56, (1.2, .96, 9, .18, .18), z), 0, 1) * 255).astype('uint8'))
+        g(c).save(f[:-4] + '_before.png'); pg.NEW = True; g(effects(c, z, d, params(d))).save(f[:-4] + '_after.png')
         s, m = sheen(c, z, d); print(os.path.basename(f), 'road share %.3f' % (m > .5).mean(), 'sheen on road %.4f vs road %.4f' % ((s @ LUMA)[m > .5].mean(), (half(c) @ LUMA)[m > .5].mean()))

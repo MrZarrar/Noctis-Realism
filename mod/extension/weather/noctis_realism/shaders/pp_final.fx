@@ -1,6 +1,6 @@
 #include "pp_tonemapping.hlsl"
 #include "noctis_grade.hlsl"
-// Shader cache does not notice changes in included files, so change this line with any change of noctis_grade.hlsl: r3
+// Shader cache does not notice changes in included files, so change this line with any change of noctis_grade.hlsl: r4
 
 float __wfxfn_noise(float t) {
   return txNoise.SampleLevel(samLinear, float2(t, 0) / 32, 0).x;
@@ -111,11 +111,13 @@ float4 main(PS_IN pin){
   float3 lensDirtMult = 1 + (smoothstep(0, 1, txDirty.SampleLevel(samLinearSimple, pin.Tex, 0).rgb) - 0.5) * gDirty;
 
   float haloMult = 1;
+  float cabin = 0;
   if (FEATURE_USE_NOCTIS_EFFECTS) {
     float depth = txDepth.SampleLevel(samPointClamp, pin.Tex, 0);
     float z = depth >= 1 ? 1e6 : gNrView.z / (gNrUp.w - depth * gNrView.w);
     bool outside = z > 3.5;
     haloMult = outside ? 1 : gNrSheen.y;
+    cabin = outside ? 0 : 1;
 
     col.rgb += txSheen.SampleLevel(samLinearClamp, pin.Tex, 0).rgb * gNrSheen.x;
 
@@ -192,7 +194,7 @@ float4 main(PS_IN pin){
   }
 
   if (FEATURE_USE_NOCTIS) {
-    col.rgb = __nr_process(col.rgb * gGammaFixBrightnessOffset, gMatHDR, FEATURE_USE_NOCTIS_GRADE);
+    col.rgb = __nr_process(col.rgb * gGammaFixBrightnessOffset, gMatHDR, FEATURE_USE_NOCTIS_GRADE, cabin);
   } else {
   if (USE_LINEAR_COLOR_SPACE) {
     col.rgb = __wfxfn_toSrgb(col.rgb * gGammaFixBrightnessOffset);

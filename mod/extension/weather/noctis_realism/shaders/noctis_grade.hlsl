@@ -31,7 +31,8 @@ float3 __nr_film(float3 c) {
   return lerp(saturate(__nr_curve(c)), peakOut * ratio, gNrTone.w);
 }
 
-float3 __nr_grade(float3 c) {
+// `cabin`: 1 for interior of the car the camera is in, 0 for everything outside
+float3 __nr_grade(float3 c, float cabin) {
   float luma = dot(c, __nr_luma);
 
   // Night vision: colours fade in what is barely lit, sources and lit surfaces keep theirs
@@ -54,7 +55,13 @@ float3 __nr_grade(float3 c) {
   c *= lerp(gNrShadowTint.rgb, gNrHighlightTint.rgb, tone);
 
   // Shadow gain: strongest in deep shade, gone by middle grey. Black remains black, and order of tones is always kept
-  c *= 1 + gNrTone.z * 0.012 / (0.012 + luma);
+  // Cabin gets a lot of it. The world gets little: shadows on a road have to stay clearly darker than sunlit asphalt
+  c *= 1 + lerp(gNrShadowTint.w, gNrTone.z, cabin) * 0.012 / (0.012 + luma);
+
+  // Shade outside is lit by blue sky, but eyes adapt to that. Calms down blue in dark tones, or shadows turn lavender
+  luma = dot(c, __nr_luma);
+  float blueShade = saturate((c.b - c.r) / max(c.b, 1e-5) * 3) * (1 - smoothstep(0.05, 0.35, luma)) * (1 - cabin);
+  c = lerp(c, luma, gNrHighlightTint.w * blueShade);
 
   // Contrast around middle grey, applied to luminance so it would not push saturation
   luma = max(dot(c, __nr_luma), 1e-6);
@@ -66,7 +73,7 @@ float3 __nr_grade(float3 c) {
 
 // Input: linear scene colour already scaled to the common range. `hdrMatrix` carries colour settings of a PP filter and any
 // corrections added by tracks or servers, and expects gamma-encoded input.
-float3 __nr_process(float3 scene, float4x4 hdrMatrix, bool useGrade) {
+float3 __nr_process(float3 scene, float4x4 hdrMatrix, bool useGrade, float cabin) {
   float4 adj = mul(float4(__nr_toDisplay(scene), 1), hdrMatrix);
   // Material response. AC tracks carry brightness factors made for gamma-space lighting: in linear light a road ends up
   // reflecting around 0.5%, sixty times less than car paint next to it. Compressing scene contrast here brings road, cabin,
@@ -75,6 +82,6 @@ float3 __nr_process(float3 scene, float4x4 hdrMatrix, bool useGrade) {
   float luma = dot(c, __nr_luma);
   // Mostly per channel, which also calms down paint colours, with some of the original hue kept
   c = lerp(pow(c, gNrLook.w), c / luma * pow(luma, gNrLook.w), 0.25) * gNrWhite.w;
-  if (useGrade) c = __nr_grade(c * gNrWhite.rgb);
+  if (useGrade) c = __nr_grade(c * gNrWhite.rgb, cabin);
   return __nr_toDisplay(__nr_film(c));
 }

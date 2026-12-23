@@ -27,7 +27,7 @@ def tint(mood, day, over, twi, nig):
     v = np.array(day); v = lerp(v, np.array(over), mood['overcast']); v = lerp(v, np.array(nig), mood['night']); v = lerp(v, np.array(twi), mood['twilight'])
     return v / (v @ LUMA)
 
-def grade(scene, d, exposure, response, curve):
+def grade(scene, d, exposure, response, curve, z=None):
     """`scene` is linear light in the common range (HDR buffer * 45). Constants mirror noctis_state.lua."""
     m = dict(night=d['night'], twilight=d['twilight'], overcast=sat((1 - d['clear']) * d['clouds']) * (1 - d['night']))
     ev = 0.15 * m['twilight'] - 0.1 * m['night'] + 0.1 * m['overcast']
@@ -41,12 +41,15 @@ def grade(scene, d, exposure, response, curve):
     blue = sat((c[..., 2:] - np.maximum(c[..., :1], c[..., 1:2])) / np.maximum(c[..., 2:], 1e-5) * 2) * .5 * (1 - m['night']) * (1 - m['twilight'])
     c = lerp(c, (c @ LUMA)[..., None], .22 * blue); c = c * np.concatenate([np.ones_like(blue), 1 + .035 * blue, np.ones_like(blue)], -1)
     lum = np.maximum((c @ LUMA)[..., None], 1e-6)
-    lo = tint(m, (.975, 1, 1.05), (.985, 1, 1.03), (.94, .995, 1.11), (.90, 1.0, 1.10) if NEW else (.98, 1, 1.035)); hi = tint(m, (1.03, 1, .955), (1.015, 1, .985), (1.07, .995, .91), (1.035, 1, .95))
+    lo = tint(m, (.99, 1, 1.02), (.99, 1, 1.02), (.975, 1, 1.045), (.90, 1.0, 1.10) if NEW else (.98, 1, 1.035)); hi = tint(m, (1.03, 1, .955), (1.015, 1, .985), (1.07, .995, .91), (1.035, 1, .95))
     c = c * lerp(lo, hi, smooth(-4.2, 3, np.log2(lum / .18)))
-    day, dusk, dark = (5, 6.5, 1.3) if d['interior'] else (1.4, 2.2, .7)
-    lift = lerp(lerp(day, dark, m['night']), dusk, m['twilight'])
+    cabin = lerp(lerp(4., 1.3, m['night']), 5.5, m['twilight']) if d['interior'] else 0
+    world = lerp(.35, 1.2, sat(m['night'] * 2))
+    lift = world if z is None else np.where(z > 3.5, world, max(cabin, world))[..., None]
     c = c * (1 + lift * .012 / (.012 + lum))
-    if NEW: lum = np.maximum((c @ LUMA)[..., None], 1e-6); c = c * (lum / .18) ** (.16 * m['night'] + .08)
+    if NEW:  # shade is lit by blue sky, but eyes and cameras adapt to it: calm the blue down in dark tones
+        lum = (c @ LUMA)[..., None]; b = sat((c[..., 2:] - c[..., :1]) / np.maximum(c[..., 2:], 1e-5) * 3) * (1 - m['night']) * (1 - smooth(.05, .35, lum)); c = lerp(c, lum, .55 * b * (1 if z is None else (z > 3.5)[..., None]))
+    if NEW: lum = np.maximum((c @ LUMA)[..., None], 1e-6); c = c * (lum / .18) ** lerp(.26, .24, m['night'])
     c = lerp((c @ LUMA)[..., None], c, 1.16 if NEW else 1.1)
     c = np.maximum(c, 1e-6); A, AD, B, C = curve_params(*curve)
     T = lambda x: x ** A / (x ** AD * B + C)

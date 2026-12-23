@@ -39,10 +39,10 @@ NoctisMood = {
 NoctisUniforms = {
   gNrWhite = vec4(1, 1, 1, 1),          -- rgb: white balance gain, w: linear exposure
   gNrCurve = vec4(1, 1, 1, 1),          -- film curve: a, a * d, b, c
-  gNrTone = vec4(1, 1, 0, 0),           -- contrast, saturation, shadow lift, hue preservation
+  gNrTone = vec4(1, 1, 0, 0),           -- contrast, saturation, shadow gain in cabin, hue preservation
   gNrLook = vec4(0, 0, 0, 0),           -- foliage, sky, night vision, material response
-  gNrShadowTint = vec4(1, 1, 1, 0),
-  gNrHighlightTint = vec4(1, 1, 1, 0),
+  gNrShadowTint = vec4(1, 1, 1, 0),     -- w: shadow gain outside
+  gNrHighlightTint = vec4(1, 1, 1, 0),  -- w: calming of blue shade outside
 }
 
 local stored = ac.storage(table.clone(defaults), 'look.')
@@ -150,7 +150,7 @@ end
 local materialResponse = 0.56
 
 local whiteDay, whiteOvercast, whiteTwilight, whiteNight = {1.012, 1, 0.98}, {1, 1, 1.01}, {1.01, 1, 1}, {0.955, 1, 1.09}
-local lowDay, lowOvercast, lowTwilight, lowNight = {0.975, 1, 1.05}, {0.985, 1, 1.03}, {0.94, 0.995, 1.11}, {0.90, 1, 1.10}
+local lowDay, lowOvercast, lowTwilight, lowNight = {0.99, 1, 1.02}, {0.99, 1, 1.02}, {0.975, 1, 1.045}, {0.90, 1, 1.10}
 local highDay, highOvercast, highTwilight, highNight = {1.03, 1, 0.955}, {1.015, 1, 0.985}, {1.07, 0.995, 0.91}, {1.035, 1, 0.95}
 
 ---Prepares shader values for the frame.
@@ -170,9 +170,10 @@ function NoctisUpdateGrade(filterExposure)
   -- Shadow gain. Cabins are 10 to 13 stops below the sky by day and get nearly no light at dusk, while at night street
   -- lights already fill them. Calibrated on HDR samples from No Hesi 110, see tools/probe_hdr.py and tools/preview_grade.py
   local inside = Sim.isFocusedOnInterior
-  local lift = math.lerp(math.lerp(inside and 5 or 1.4, inside and 1.3 or 0.7, mood.night), inside and 6.5 or 2.2, mood.twilight)
+  local world = math.lerp(0.35, 1.2, math.min(1, mood.night * 2))
+  local lift = inside and math.lerp(math.lerp(4, 1.3, mood.night), 5.5, mood.twilight) or world
   u.gNrTone:set(
-    look.contrast * (1 + (0.08 + 0.16 * mood.night + 0.03 * mood.overcast + 0.02 * mood.wet) * grade),
+    look.contrast * (1 + (0.26 - 0.02 * mood.night + 0.03 * mood.overcast + 0.02 * mood.wet) * grade),
     1.16 * look.saturation * (1 + (0.05 * mood.twilight + 0.04 * mood.overcast) * grade),
     lift * (1 + look.shadows),
     0.35)
@@ -185,4 +186,6 @@ function NoctisUpdateGrade(filterExposure)
 
   mixTint(u.gNrShadowTint, grade, lowDay, lowOvercast, lowTwilight, lowNight)
   mixTint(u.gNrHighlightTint, grade, highDay, highOvercast, highTwilight, highNight)
+  u.gNrShadowTint.w = world * (1 + look.shadows)
+  u.gNrHighlightTint.w = 0.55 * math.min(grade, 1) * (1 - mood.night)
 end

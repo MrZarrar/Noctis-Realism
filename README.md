@@ -1,4 +1,4 @@
-# Noctis Realism 0.2.0 alpha
+# Noctis Realism 0.2.1 alpha
 
 A graphics mod for Assetto Corsa on Custom Shaders Patch 0.3.1. It is a complete WeatherFX style with its own film renderer, a matching PP filter, an in-game control app and performance profiles for an RTX 5070 at 2560x1440.
 
@@ -83,6 +83,11 @@ The weather controller is not touched. Time, weather, rain and wetness come from
 See `docs\SETTINGS.md` for profiles, `docs\TESTING.md` for the test drive and `docs\CONTRACT.md` for the app and renderer channel.
 
 ## Changelog
+
+### 0.2.1 alpha, 23 December 2026
+
+- Shadows outside are properly dark and neutral. The brightness boost for the cabin used to lift them as well and tint them lavender. It now applies to the cabin only, using depth.
+- More contrast by day.
 
 ### 0.2.0 alpha, 22 December 2026
 
