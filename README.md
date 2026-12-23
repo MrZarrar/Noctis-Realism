@@ -1,10 +1,10 @@
-# Noctis Realism 0.3.0 alpha
+# Noctis Realism 0.4.0 alpha
 
 A graphics mod for Assetto Corsa that adds volumetric clouds, a linear light film grade and reflections on the road. It is a complete WeatherFX style for Custom Shaders Patch, with its own film renderer, a matching PP filter, an in-game control app and three performance profiles.
 
 Requirement: Assetto Corsa with Custom Shaders Patch 0.3.1. Other CSP versions may change the WeatherFX API.
 
-This is an alpha, tuned on one PC (RTX 5070, 2560x1440). Version 0.3.0 has not been confirmed in the game yet. Frame rate has not been measured, see `docs/TESTING.md`.
+This is an alpha, tuned on one PC (RTX 5070, 2560x1440). Versions 0.3.0 and 0.4.0 have not been confirmed in the game yet. Frame rate has not been measured, see `docs/TESTING.md`.
 
 It is a fork of the public domain base WeatherFX, [acc-weatherfx-base](https://github.com/ac-custom-shaders-patch/acc-weatherfx-base) (Unlicense).
 
@@ -53,6 +53,10 @@ The style is a fork of the public domain base WeatherFX (Unlicense). The first c
 
 Clouds are volumetric: raymarched through an original 3D noise volume, with light absorbed on its way from the sun and scattered more than once. They are computed into a panorama, one slice per frame, so the cost per frame is small. The main view, reflections on cars and mirrors share that panorama. Amount of clouds follows the weather type, the Clouds slider shifts it. At night they glow from the city below.
 
+### Dusk and dawn
+
+Stock sky goes dark almost as soon as the sun touches the horizon. `src/noctis_dusk.lua` replaces it with colours keyed by height of the sun: gold, orange, then a red afterglow with lit cloud undersides and blue above. The same colours light the clouds and the ground, so roads stay readable and cool under a warm horizon. The Twilight slider sets its strength.
+
 ### Scene effects
 
 These are rendering passes built on depth and HDR colour, in `src/noctis_effects.lua`:
@@ -93,6 +97,13 @@ The weather controller is not touched. Time, weather, rain and wetness come from
 See `docs\SETTINGS.md` for profiles, `docs\TESTING.md` for the test drive and `docs\CONTRACT.md` for the app and renderer channel.
 
 ## Changelog
+
+### 0.4.0 alpha, 23 December 2026
+
+- Sunset and dawn redone: painted by height of the sun, with an afterglow that lasts after the sun is gone and clouds lit from below.
+- Thin high clouds.
+- Low sunlight is gold and orange in place of pure red, and dusk keeps lighting the ground.
+- Rain weather types without actual rain no longer mute sun and sunset.
 
 ### 0.3.0 alpha, 23 December 2026
 

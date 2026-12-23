@@ -26,7 +26,7 @@ cbuffer cb : register(b0) {
     gLensDistortionSmoothness, gTime, gGammaFixBrightnessOffset, gDirty, gFilmGrain, gWindMix;
   float2 gVignetteRatio, gSunPosition, gChromaticAberrationLateral, gChromaticAberrationUniform, gWindOffset, gMaskOffset,
     gWindShift00, gWindShift01, gWindShift10, gWindShift11, gWindShiftAlt00, gWindShiftAlt01, gWindShiftAlt10, gWindShiftAlt11;
-  float4 gToWorldX, gToWorldZ, gGlow, gOffset; float3 gSunColor, gCameraPosition, gSunDir, gAmbientTop, gAmbientBottom; float gCover, gMix, gOpacity, gBrightness;
+  float4 gToWorldX, gToWorldZ, gGlow, gOffset, gDusk; float3 gDuskLow, gDuskAway, gDuskMid, gDuskTop, gSunColor, gCameraPosition, gSunDir, gAmbientTop, gAmbientBottom; float gCover, gMix, gOpacity, gBrightness;
 }
 '''
 TEX = {
