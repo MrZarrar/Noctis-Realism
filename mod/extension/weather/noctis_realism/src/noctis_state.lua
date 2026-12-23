@@ -127,10 +127,17 @@ function NoctisSync()
   return false
 end
 
+---How clear the sky is. Rainy weather types, which No Hesi servers run without any rain, come with a grey veil and dim sun.
+---Without actual rain most of that is lifted.
+function NoctisClearSky()
+  local clear = CurrentConditions.clear
+  return math.lerp(clear, 1, 0.65 * math.lerpInvSat(clear, 0.3, 0.7) * (1 - math.saturateN(CurrentConditions.rain * 20)))
+end
+
 ---Scene mood out of sun height and weather. Uses only conditions the game or the server gives, changes none of them.
 function NoctisUpdateMood()
   local cc, y = CurrentConditions, SunDir.y
-  local visibility = cc.clear * (1 - FinalFog)
+  local visibility = NoctisClearSky() * (1 - FinalFog)
   NoctisMood.twilight = math.lerpInvSat(y, 0.24, 0.05) * math.lerpInvSat(y, -0.17, -0.05)
     * (0.15 + 0.85 * visibility) * (1 - SpaceLook)
   NoctisMood.night = NightK
@@ -188,7 +195,7 @@ function NoctisUpdateGrade(filterExposure)
     0.35)
 
   -- Contrast grows by day around a pivot: sun against shade is what makes daylight. Gains keep the pivot in place
-  local outside, sky = NoctisByTime(0.68, 0.62, 0.57), NoctisByTime(0.95, 0.92, 0.6)
+  local outside, sky = NoctisByTime(0.68, 0.62, 0.57), NoctisByTime(0.95, 1.10, 0.6)
   u.gNrResponse:set(outside, 0.45 ^ (materialResponse - outside), sky, (2 ^ NoctisByTime(3.3, 1.6, -5)) ^ (materialResponse - sky))
   u.gNrResponse2.x = NoctisByTime(0.5, 0.5, 0.3)
 

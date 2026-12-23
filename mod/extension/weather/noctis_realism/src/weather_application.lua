@@ -130,11 +130,6 @@ local function setEarthHiResTextures()
 end
 
 -- Updates sky color
-function NoctisClearSky()
-  local clear = CurrentConditions.clear
-  return math.lerp(clear, 1, 0.65 * math.lerpInvSat(clear, 0.3, 0.7) * (1 - math.saturateN(CurrentConditions.rain * 20)))
-end
-
 function ApplySky(dt)
   ac.getSunDirectionTo(SunDir)
   ac.getMoonDirectionTo(MoonDir)
@@ -180,6 +175,7 @@ function ApplySky(dt)
   end
 
   NoctisUpdateMood()
+  NoctisUpdateDusk()
 
   if SpaceLook > 0 then
     sunsetK = math.lerp(sunsetK, 0, SpaceLook)
@@ -363,6 +359,7 @@ end
 
 -- Updates main scene light: could be either sun or moon light, dims down with eclipses
 local moonAbsorption = rgb()
+local lowSunColor = rgb()
 local cloudLightColor = rgb()
 
 function ApplyLight()
@@ -376,6 +373,12 @@ function ApplyLight()
     -- until sun gets low
     sunColor:adjustSaturation(math.lerp(0.42, 1.08, math.lerpInvSat(SunDir.y, 0.38, 0.05)))
     sunColor:scale(SunIntensity * eclipseLightMult)
+    if NoctisDusk.weight > 0 then
+      -- Same brightness, but gold and orange where stock light has nothing but red left
+      local tint = lowSunColor:set(NoctisDusk.sun)
+      tint:scale(1.25 * sunColor:luminance() / math.max(1e-9, tint:luminance()))
+      sunColor:setLerp(sunColor, tint, NoctisDusk.weight)
+    end
   else
     sunColor:pow(1 + horizonK):mul(SunColor):scale(SunIntensity * eclipseLightMult * math.lerp(1, 2, horizonK))
   end
@@ -483,6 +486,7 @@ local ambientAdjColor = rgb(1, 1, 1)
 local ambientDistantColor = rgb()
 local ambientExtraColor = rgb()
 local ambientExtraDirection = vec3()
+local duskAmbient = rgb()
 local ambientLuminance = 1
 
 function ApplyAmbient()
@@ -508,6 +512,15 @@ function ApplyAmbient()
     local basicSunColorContribution = ac.isBouncedLightActive() and 0.1 or 0.2
     ambientBaseColor:setLerp(ambientBaseColor, sunColorSynced, (basicSunColorContribution + ambientDesaturate * 0.4) * (CurrentConditions.clear ^ 2))
     
+    -- Sky of dusk keeps lighting the ground for a while. It is blue above, which is why roads look cool under an orange horizon
+    if NoctisDusk.weight > 0 then
+      duskAmbient:set(NoctisDusk.top):adjustSaturation(0.7)
+      local missing = duskAmbient:luminance() - ambientBaseColor:luminance()
+      if missing > 0 then
+        ambientBaseColor:setLerp(ambientBaseColor, duskAmbient, NoctisDusk.weight)
+      end
+    end
+
     -- Ambient light is ready
     ac.setAmbientColor(ambientBaseColor)
     ambientLuminance = ambientBaseColor:luminance()
@@ -885,6 +898,7 @@ end
 function ApplyFakeExposure(dt)
   if UseGammaFix then
     local envBrightness = ambientLuminance * 3 + lightColor:luminance() * math.saturate(lightDir.y * 20)
+    NoctisOpenExposure = 50 / (envBrightness ^ 2 + 1) ^ 0.5
     local envMix = getSceneBrightness(dt)
 
     -- Adaptation in tunnels is partial: with 14% floor, they open up by up to 2.8 EV and remain darker than the outside
