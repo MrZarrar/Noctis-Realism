@@ -18,6 +18,7 @@ Open the Pure PP app, page Noctis. The line "Running" shows which CSP parts are 
 | Warmth | 0 | -1 to 1 | White balance, cool to warm |
 | Natural foliage | 0.5 | 0 to 1 | Moves emerald greens towards olive, less at night |
 | Cabin light | 0.6 | 0 to 2 | Lifts dark parts of the cabin only |
+| Screen light in cabin | 1 | 0 to 3 | How much gauges and screens light up the cabin around them |
 | Soft highlights | 0.7 | 0 to 1.5 | Calms lamps, sun and their glare |
 | Road reflections | 1 | 0 to 2 | Streaks of lamps and tail lights on dry and damp roads. Strong at night, weak by day. 0 also saves GPU time |
 | Headlight reach | 1.1 | 0.5 to 1.5 | Range of dynamic lights |

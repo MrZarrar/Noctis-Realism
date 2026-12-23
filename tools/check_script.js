@@ -22,6 +22,7 @@ local function vec(...)
   return v
 end
 vec2, vec3, vec4 = vec, vec, vec
+rgb = function () return {set = function (s, r, g, b) assert(r >= 0 and r == r) s.r = r return s end} end
 world = {y = 0.7, overcast = 0, fog = 0, rain = 0, wet = 0, exposure = 0.03, native = true, engine = 2}
 UI, CONFIG, CALLS, STRINGS = {}, {}, {}, {}
 local function getter(k) return function () return world[k] or 0 end end
@@ -47,7 +48,7 @@ local function record(name) return function (...) CALLS[name] = {...} for _, v i
 ac = {log = function () end, FolderID = {}, getFolder = function () return 'X:' end, getPpTonemapGamma = function () return 1.4 end, CSPModuleID = {WeatherFX = 1}, INIConfig = {cspModule = function () return {get = function () return world.engine end} end},
   isInteriorView = function () return false end, isNativeVolumetricSunAvailable = function () return world.native end, isNativeVolumetricLightsAvailable = function () return world.native end,
   setVolumetricMedium = record 'medium', setVolumetricMediumOffset = record 'offset', setVolumetricSun = record 'sun', setVolumetricLights = record 'lights',
-  setFogBlurMult = record 'fogBlur', setHeatShimmerMult = record 'shimmer',
+  setWeatherBouncedLightMultiplier = function (c) CALLS.spill = c.r end, setFogBlurMult = record 'fogBlur', setHeatShimmerMult = record 'shimmer',
   getCameraUpTo = function (v) v:set(0, 1, 0) end, getCameraSideTo = function (v) v:set(1, 0, 0) end, getCameraForwardTo = function (v) v:set(0, 0, 1) end,
   getCameraPositionTo = function (v) v:set(-5000, 10, 9000) end}
 local fmt = setmetatable({}, {__index = function () return {Float = 1} end})
@@ -75,7 +76,7 @@ function check(name, w)
     s.tone.x, s.tone.z, s.land.x, CALLS.sun and CALLS.sun[1] or -1, CALLS.lights and CALLS.lights[1] or -1, CALLS.fogBlur and CALLS.fogBlur[1] or -1)
   TONES = {s.tone.x, s.tone.y, s.tone.w, s.low.w, s.high.w}
 end
-check('day', {y = 0.7}) assert(NoctisScene.sheen < 0.05 and not CALLS.mirror)
+check('day', {y = 0.7}) assert(CALLS.spill < 0.02 and NoctisScene.sheen < 0.05 and not CALLS.mirror)
 check('overcast', {overcast = 1, shadow = 1}) assert(CALLS.sun[1] == 0, 'no shafts under clouds')
 check('sunset', {y = 0.05, overcast = 0, shadow = 0, exposure = 0.08})
 check('night', {y = -0.5, exposure = 0.3}) assert(NoctisScene.sheen > 0.05 and NoctisScene.sheen < 0.3 and CALLS.sun[1] == 0)

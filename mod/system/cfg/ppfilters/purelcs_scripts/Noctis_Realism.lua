@@ -39,6 +39,7 @@ NoctisScene = {
 local mood = { night = 0, twilight = 0, overcast = 0, wet = 0, rain = 0, haze = 0 }
 local cspEngine = ac.INIConfig.cspModule(ac.CSPModuleID.WeatherFX):get('PP_ENGINE', 'ENGINE', 2) == 2
 local mediumOffset = vec3()
+local cabinLight = rgb()
 local lastStatus, lastButton
 
 local lerp, saturate, invSat = math.lerp, math.saturateN, math.lerpInvSat
@@ -146,6 +147,12 @@ local function updatePure()
   set('csp_lights.emissive', byTime(1, 1, 0.92))
   set('csp_lights.displays', byTime(1, 1, 0.8))
   pure.config.set('csp_lights.range', get('Headlight reach'), true)
+
+  -- Light of dashboard screens on the cabin. Pure makes screens a lot brighter by day, so they stay readable in the sun, but not less
+  -- of their light reaches the cabin then: at noon it was painted blue by the gauges. In the sun it cannot be seen, at night just a bit
+  local spill = get('Screen light in cabin') * lerp(byTime(0.02, 0.15, 0.4), 0.02, mood.overcast * 0.5)
+  if ac.setWeatherBouncedLightMultiplier then ac.setWeatherBouncedLightMultiplier(cabinLight:set(0.45 * spill, 0.45 * spill, 0.45 * spill)) end
+  pure.config.set('csp_lights.true_emissive', lerp(1, byTime(0.05, 0.4, 0.8), amount), true)
 end
 
 -- Without the CSP engine (YEBIS chosen, triple screens or VR) CSP reports volumetrics as unavailable, and Pure's own rays remain
@@ -184,7 +191,7 @@ local function updateAir(dt)
 end
 
 function init_pure_script()
-  pure.script.setVersion(0.9)
+  pure.script.setVersion(0.91)
   pure.script.setAuthor('MrZarrar')
   pure.script.resetSettingsWithNewVersion()
   if pure.system.isHDR() then pure.pp.forceYEBISBypass() end
@@ -205,6 +212,7 @@ function init_pure_script()
   add.addSliderFloat('Warmth', 0, -1, 1, 'White balance')
   add.addSliderFloat('Natural foliage', 0.5, 0, 1, 'Moves emerald greens towards olive')
   add.addSliderFloat('Cabin light', 0.6, 0, 2, 'Lifts dark parts of the cabin only')
+  add.addSliderFloat('Screen light in cabin', 1, 0, 3, 'How much gauges and screens light up the cabin around them')
   add.addSliderFloat('Soft highlights', 0.7, 0, 1.5, 'Calms lamps, sun and their glare')
   add.addSeparator()
   add.addSliderFloat('Road reflections', 1, 0, 2, 'Lamps and tail lights on dry and damp roads at night. 0 also saves GPU time')
