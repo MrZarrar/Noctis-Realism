@@ -1,4 +1,4 @@
-# Noctis Realism 0.8.1 alpha
+# Noctis Realism 0.8.2 alpha
 
 A night and day look for Assetto Corsa, built as a PP filter with a script for Pure 3.59 LCS on Custom Shaders Patch. Pure does the sky, clouds, weather, light and exposure. Noctis adds reflections of lamps on dry and damp roads, colour and depth, and drives light in the air.
 
@@ -80,6 +80,10 @@ Time, weather, rain and wetness come from the game or the server. Profiles conta
 The test drive is in [docs/TESTING.md](docs/TESTING.md).
 
 ## Changelog
+
+### 0.8.2 alpha, 23 December 2026
+
+- The paint correction compares surfaces with the light of the whole view, so walls and lamps in orange tunnels are no longer taken for paint.
 
 ### 0.8.1 alpha, 23 December 2026
 

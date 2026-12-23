@@ -43,7 +43,9 @@ def scene(frame, meta, s):
     d = np.stack([((x + .5) / w * 2 - 1) * tan * w / h, (1 - (y + .5) / h * 2) * tan, np.ones((h, w))], -1); d /= np.linalg.norm(d, axis=-1, keepdims=True)
     height = np.maximum(d @ up, 0)[..., None]; sky = (z >= 9e5) * 1.; out = smooth(2.5, 4, z); k = h / 1440
     pk = c.max(-1, keepdims=True) + 1e-7; wh = c.min(-1, keepdims=True)
-    paint = s['paint'] * (1 - smooth(.22, .42, wh / pk)) * np.clip((pk - c[..., 1:2]) / pk * 8, 0, 1) * out * (1 - sky); c = c - wh * paint
+    cv = (z > 3.5) * 1.; part = blur(np.minimum(c, 4) * cv, 90 * k)[h // 6::h // 3, w // 8::w // 4]; wt = np.clip(blur(cv, 90 * k)[h // 6::h // 3, w // 8::w // 4] * 4, 0, 1)
+    avg = (part / (part.max(-1, keepdims=True) + 1e-5) * wt).sum((0, 1)); neutral = max(avg.min() / avg.max(), .05)
+    paint = s['paint'] * (1 - smooth(.38, .68, wh / pk / neutral)) * (1 - smooth(1.5, 4, pk)) * np.clip((pk - c[..., 1:2]) / pk * 8, 0, 1) * out * (1 - sky); c = c - wh * paint; paint = paint * smooth(.03, .09, wh / pk)
     base = blur(np.log2(np.maximum(lum(c), 1e-5)), 60 * k); cover = (z > 3.5) * 1.
     air = blur(np.minimum(c, 4) * cover, 90 * k) / np.maximum(blur(cover, 90 * k), .05)
     pk = c.max(-1, keepdims=True); src = c * np.maximum(pk - s['glowfrom'], 0) / np.maximum(pk, 1e-4) * np.minimum(1, 50 / np.maximum(pk, 1e-4)) * (z > 2.5)

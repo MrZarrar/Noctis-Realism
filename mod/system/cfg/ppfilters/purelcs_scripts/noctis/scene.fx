@@ -56,8 +56,19 @@ float4 main(PS_IN pin) {
   // pale colours have far more of all three channels and are left alone, greens too
   float peak = max(c.r, max(c.g, c.b)) + 1e-7;
   float white = min(c.r, min(c.g, c.b));
-  float paint = gLand.y * (1 - smoothstep(0.22, 0.42, white / peak)) * saturate((peak - c.g) / peak * 8) * outside * (1 - sky);
+  // Under orange tunnel lamps every wall lacks blue, so a surface is compared with the average colour of the whole view, where
+  // each part counts the same however bright it is. Lamps are left out
+  float3 light = 0;
+  [unroll]
+  for (int i = 0; i < 12; ++i) {
+    float4 part = txAir.SampleLevel(samLinearClamp, float2((i % 4) * 0.25 + 0.125, (i / 4) / 3. + 0.1667), 0);
+    light += part.rgb / (max(part.r, max(part.g, part.b)) + 1e-5) * saturate(part.a * 4);
+  }
+  float neutral = min(light.r, min(light.g, light.b)) / max(max(light.r, max(light.g, light.b)), 1e-6);
+  float paint = gLand.y * (1 - smoothstep(0.38, 0.68, white / peak / max(neutral, 0.05))) * (1 - smoothstep(1.5, 4, peak))
+    * saturate((peak - c.g) / peak * 8) * outside * (1 - sky);
   c -= white * paint;
+  paint *= smoothstep(0.03, 0.09, white / peak); // below has to act only where there was shine to remove
 
   // Air: distance fades into the light around it, which separates near from far
   float3 dir = normalize(__nr_viewDir(pin.Tex, gView));
