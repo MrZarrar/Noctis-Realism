@@ -35,6 +35,8 @@ NoctisScene = {
   air = vec4(0, 0, 1, 0),         -- amount of haze, 1 / distance, its brightness, strength of glow
   cityLow = vec4(0, 0, 0, 0),     -- light of the city at the horizon and higher up
   cityHigh = vec4(0, 0, 0, 0),
+  sun = 0,                        -- strength of light spread around the sun
+  sunset = 0,                     -- 1 when it is orange
   glowFrom = 2,                   -- brightness where glow starts
 }
 
@@ -112,9 +114,9 @@ local function updateScene()
   -- These were tuned on frames captured in the game with tools/preview_frame.py. Pure leaves dusk and rain very dark, so the world
   -- needs light there. Mood above 1 takes it away again
   local darker = 1.3 * (get('Mood') - 1)
-  s.land:set(amount * (byTime(-0.08, 0.42, 0) + 0.15 * mood.overcast) - darker, math.min(0.95, 0.85 * get('Paint colour') * byTime(0.2, 0.75, 0.75)), 0,
+  s.land:set(amount * (byTime(-0.28, 0.42, 0) + 0.56 * mood.overcast) - darker, math.min(0.95, 0.85 * get('Paint colour') * byTime(0.2, 0.75, 0.75)), 0,
     math.min(1, 0.45 * get('Paint colour')))
-  s.sky:set(amount * (byTime(-0.12, 0.4, 0) - 0.1 * mood.overcast) - 0.5 * darker, 1 + amount * byTime(0.28, 0.4, 0.2),
+  s.sky:set(amount * (byTime(-0.12, 0.18, 0) - 0.1 * mood.overcast) - 0.5 * darker, 1 + amount * byTime(0.28, 0.4, 0.2),
     get('Colour') * (1 + amount * byTime(0.1, 0.45, 0.1)), byTime(1.03, 1.08, 1.3))
 
   -- Wet look: damp asphalt with puddles in any weather, more of them once it rains, when it goes on top of the water RainFX draws
@@ -128,9 +130,11 @@ local function updateScene()
   s.air:set(math.min(0.9, haze * (byTime(0.34, 0.34, 0.26) + 0.05 * mood.overcast + 0.25 * mood.haze)),
     1 / lerp(byTime(1500, 1200, 700), 350, mood.haze), byTime(0.95, 1.05, 1.1), get('Lamp glow') ^ 1.5 * byTime(0.008, 0.011, 0.012))
   s.glowFrom = byTime(14, 10, 10)
+  s.sun = get('Sun glow') * amount * invSat(pure.stellar.getSunDirection().y, -0.06, 0.02) * (1 - mood.overcast) * (1 - 0.8 * mood.haze) * byTime(0.55, 1, 0)
+  s.sunset = mood.twilight
   local city = 1.05 * get('City glow') * amount * mood.night * (0.75 + 0.5 * math.max(mood.haze, saturate(pure.world.getOvercast())))
-  s.cityLow:set(0.062 * city, 0.034 * city, 0.022 * city, 0)
-  s.cityHigh:set(0.0085 * city, 0.0072 * city, 0.0165 * city, 0)
+  s.cityLow:set(0.054 * city, 0.033 * city, 0.0165 * city, 0)
+  s.cityHigh:set(0.0072 * city, 0.0078 * city, 0.0135 * city, 0)
 end
 
 -- Relative values: sliders in Pure Config keep working on top of these. Pure's base look sets other keys, those are left to it
@@ -150,7 +154,7 @@ local function updatePure()
   set('cloudsRM.contrast', byTime(1.12, 1.15, 1.05))
   set('cloudsRM.backlit', byTime(1.1, 1.4, 1))
   set('cloudsRM.saturation', byTime(1, 1.12, 0.85))
-  set('reflections.level', lerp(byTime(1, 1.05, 1.12), 1.15, mood.wet))
+  set('reflections.level', lerp(byTime(1.05, 1.12, 1.3), 1.35, mood.wet))
   set('reflections.saturation', byTime(1, 1.06, 1.08))
   -- Even light from everywhere takes the shade from under cars and makes them float, so there is no general lift of the night here
   set('nlp.level', byTime(1, 1, 1.15))
@@ -197,12 +201,12 @@ local function updateAir(dt)
   pure.script.ui.setString('Running', status)
   if status ~= lastStatus then
     lastStatus = status
-    ac.log('Noctis Realism 1.0: ' .. status)
+    ac.log('Noctis Realism 1.0.1: ' .. status)
   end
 end
 
 function init_pure_script()
-  pure.script.setVersion(1.0)
+  pure.script.setVersion(1.011)
   pure.script.setAuthor('MrZarrar')
   pure.script.resetSettingsWithNewVersion()
   if pure.system.isHDR() then pure.pp.forceYEBISBypass() end
@@ -230,6 +234,7 @@ function init_pure_script()
   add.addSliderFloat('Road reflections', 1, 0, 2, 'Lamps and tail lights on dry and damp roads at night. 0 also saves GPU time')
   add.addSliderFloat('Headlight reach', 1.1, 0.5, 1.5, 'Range of dynamic lights')
   add.addSliderFloat('Headlight beams', 1, 0, 2, 'Light in the air in front of lamps, needs the CSP engine')
+  add.addSliderFloat('Sun glow', 1, 0, 3, 'Light spread around the sun, orange when it is low')
   add.addSliderFloat('Sun shafts', 1, 0, 2, 'Sunlight in the air, needs the CSP engine')
   add.addCheckbox('Capture frame for tuning', false, 'Each click saves the current picture with real light and depth on this PC, about 15 MB')
   add.addCheckbox('Clouds in clear weather', true, 'Photographed clouds in place of an empty sky. Takes effect after a restart of the session')

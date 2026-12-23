@@ -27,6 +27,7 @@ float4 main(PS_IN pin) {
   float t = 0.12, before = 0;
   float2 uv = pin.Tex;
   float3 colour = -1;
+  bool under = false;
   [loop]
   for (int i = 0; i < 46; ++i) {
     float3 p = pos + dir * t;
@@ -45,6 +46,8 @@ float4 main(PS_IN pin) {
       if (__nr_viewZ(uv, gView, gUp) > gWet.z) colour = txInput.SampleLevel(samLinearClamp, uv, 0).rgb;
       break;
     }
+    // Close behind something thick: the underside of a car, which the screen does not show. It is dark there
+    under = under || behind > 0 && t < 2.5;
     before = t;
     t *= 1.21;
   }
@@ -53,6 +56,7 @@ float4 main(PS_IN pin) {
     float2 far = dir.z > 0.01 ? project(dir) : float2(0.5, 0);
     colour = all(far > 0.002 && far < 0.998) && __nr_viewZ(far, gView, gUp) >= 9999 ? txInput.SampleLevel(samLinearClamp, far, 0).rgb
       : txAir.SampleLevel(samLinearClamp, saturate(far), 0).rgb / max(txAir.SampleLevel(samLinearClamp, saturate(far), 0).a, 0.05) / gScale;
+    if (under) colour = min(colour, txAir.SampleLevel(samLinearClamp, pin.Tex, 0).rgb / max(txAir.SampleLevel(samLinearClamp, pin.Tex, 0).a, 0.05) / gScale) * 0.12;
   }
   return float4(clamp(colour, 0, gParams.y), 1) * road;
 }

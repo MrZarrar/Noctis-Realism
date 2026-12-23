@@ -32,7 +32,7 @@ local function create(size)
     baseRaw = ui.ExtraCanvas(small, 1, none, render.TextureFormat.R16.Float),
     base = ui.ExtraCanvas(small, 1, none, render.TextureFormat.R16.Float),
     quarter = quarter,
-    view = vec4(), up = vec4(), params = vec4(), toWorldX = vec4(), toWorldZ = vec4(), sheenValues = vec4(), glowParams = vec4(), wetParams = vec4(),
+    view = vec4(), up = vec4(), params = vec4(), toWorldX = vec4(), toWorldZ = vec4(), sheenValues = vec4(), glowParams = vec4(), wetParams = vec4(), sun = vec4(),
   }
   b.passSource = {
     async = true, cacheKey = 1,
@@ -86,7 +86,7 @@ local function create(size)
     values = {
       gView = b.view, gUp = b.up, gSheen = b.sheenValues, gScale = 1,
       gWhite = s.white, gLow = s.low, gHigh = s.high, gTone = s.tone, gLook = s.look, gLand = s.land, gSky = s.sky,
-      gAir = s.air, gCityLow = s.cityLow, gCityHigh = s.cityHigh,
+      gAir = s.air, gCityLow = s.cityLow, gCityHigh = s.cityHigh, gSun = b.sun, gSunset = 0,
       gWet = s.wet, gToWorldX = b.toWorldX, gToWorldZ = b.toWorldZ
     },
     shader = folder .. 'scene.fx'
@@ -190,6 +190,10 @@ local function draw(params, exposure, mainPass, updateExposure, size, input)
 
   b.passScene.textures.txInput = input
   b.passScene.values.gScale = s.scale
+  b.passScene.values.gSunset = s.sunset
+  local sun = pure.stellar.getSunDirection()
+  b.sun:set(sun.x * camSide.x + sun.y * camSide.y + sun.z * camSide.z, sun.x * camUp.x + sun.y * camUp.y + sun.z * camUp.z,
+    sun.x * camLook.x + sun.y * camLook.y + sun.z * camLook.z, s.sun)
   return b.output:updateWithShader(b.passScene) and b.output or input
 end
 

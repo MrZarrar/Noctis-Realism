@@ -132,9 +132,14 @@ float4 main(PS_IN pin) {
   c *= pow(clamp(luma, 0.002, 1.5) / lerp(0.18, 0.3, sky), contrast - 1);
 
   // Light of the city: an amber band above the horizon, violet sky over it. Clouds catch more of it, distant buildings stand in it
-  float catches = lerp(1, 0.55 + 1.5 * saturate(cloud / 0.014), sky);
+  float catches = lerp(1, 0.55 + 1.0 * saturate(cloud / 0.02), sky);
   float reach = lerp(1 - exp(-z / 900), 1, sky) * outside;
   c += (gCityLow.rgb * exp(-height * 7) + gCityHigh.rgb * exp(-height * 1.3)) * (catches * reach);
+
+  // Light spread around the sun. It is drawn as a plain disc otherwise, a white ball. Walls and trees in front get a trace of it
+  float sunAngle = acos(clamp(dot(dir, gSun.xyz), -1, 1));
+  float3 sunTint = lerp(float3(1, 0.93, 0.8), float3(1, 0.68, 0.34), gSunset);
+  c += (2.2 * exp(-sunAngle * 45) + 0.5 * exp(-sunAngle * 11) + 0.16 * exp(-sunAngle * 3.2)) * gSun.w * lerp(0.22, 1, sky) * outside * sunTint;
 
   // Foliage: game greens are far too emerald, real leaves reflect plenty of red. Bright greens such as lamps are left alone
   luma = dot(c, LUMA);
@@ -174,6 +179,8 @@ float4 main(PS_IN pin) {
   peak = max(c.r, max(c.g, c.b));
   float room = gSky.w - gSheen.y;
   float soft = peak > gSheen.y ? gSky.w - room * exp((gSheen.y - peak) / room) : peak;
+  // The sun has to stay far brighter than clouds: as bright as them it is a white ball, and glare of the game does not see it
+  soft = lerp(soft, max(soft, min(peak, 4.5)), sky * smoothstep(3, 12, peak));
   c *= lerp(1, soft / peak, gHigh.w);
   c = lerp(c, max(c.r, max(c.g, c.b)), 0.35 * smoothstep(5, 50, peak));
 

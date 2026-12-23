@@ -38,7 +38,7 @@ pure = {
       setString = function (n, v) assert(STRINGS[n]) STRINGS[n] = v end, addSliderFloat = slider, addCheckbox = function (n, v) UI[n] = v end,
       getValue = function (n) assert(UI[n] ~= nil, 'no setting ' .. n) return UI[n] end}},
   system = {isHDR = function () return false end, isVR = function () return false end},
-  stellar = {getSunDirection = function () return {y = world.y} end},
+  stellar = {getSunDirection = function () return {x = 0, y = world.y, z = 0.5} end},
   exposure = {getValue = getter 'exposure'},
   mod = {twilight = function (v) return math.lerp(v, 1, math.lerpInvSat(world.y, -0.15, 0.15)) end},
   world = {getOvercast = getter 'overcast', getFog = getter 'fog', getRainFX_Intensity = getter 'rain', getRainFX_Wetness = getter 'wet', getRainFX_Water = getter 'water',
