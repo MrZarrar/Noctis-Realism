@@ -21,6 +21,8 @@ NoctisScene = {
   scale = 1,                      -- from raw scene values to values with middle grey around 0.18
   sheen = 0,                      -- strength of reflections on a road
   roughness = 0.07,
+  shoulder = 0.5,                 -- brightness where highlights start to be compressed
+  capture = false,                -- save the next frame for tuning
   white = vec4(1, 1, 1, 0),
   low = vec4(1, 1, 1, 0),         -- tint of shade
   high = vec4(1, 1, 1, 0),        -- tint of light, w: strength of the film shoulder
@@ -37,7 +39,7 @@ NoctisScene = {
 local mood = { night = 0, twilight = 0, overcast = 0, wet = 0, rain = 0, haze = 0 }
 local cspEngine = ac.INIConfig.cspModule(ac.CSPModuleID.WeatherFX):get('PP_ENGINE', 'ENGINE', 2) == 2
 local mediumOffset = vec3()
-local lastStatus
+local lastStatus, lastButton
 
 local lerp, saturate, invSat = math.lerp, math.saturateN, math.lerpInvSat
 
@@ -59,9 +61,9 @@ local function updateMood()
 end
 
 -- Tints for day, overcast, twilight and night
-local whites = { { 1, 1, 1 }, { 1, 1, 1.01 }, { 1.01, 1, 1 }, { 0.99, 0.985, 1.06 } }
-local lows = { { 0.90, 1, 1.13 }, { 0.93, 1, 1.09 }, { 0.98, 1, 1.04 }, { 0.80, 0.97, 1.30 } }
-local highs = { { 1.045, 1, 0.92 }, { 1.03, 1, 0.95 }, { 1.10, 0.985, 0.85 }, { 1.08, 0.98, 0.89 } }
+local whites = { { 1, 1, 1 }, { 1, 1, 1.01 }, { 1.01, 1, 1 }, { 1, 0.99, 1.03 } }
+local lows = { { 0.96, 1, 1.05 }, { 0.96, 1, 1.05 }, { 0.98, 1, 1.04 }, { 0.92, 0.99, 1.10 } }
+local highs = { { 1.025, 1, 0.96 }, { 1.01, 1, 0.985 }, { 1.06, 0.99, 0.91 }, { 1.03, 0.99, 0.96 } }
 
 -- Mixes a tint and keeps its luminance at 1, so tinting never changes exposure
 local function setTint(out, tints, amount, warmth)
@@ -86,8 +88,8 @@ local function updateScene()
   -- Pure multiplies linear values by 45, applies the sRGB curve and then exposure. In linear light it is exposure ^ 2.4
   s.scale = 0.45 / 0.01 * math.clampN(pure.exposure.getValue(), 0.005, 2) ^ 2.4
 
-  -- By day a lamp's streak would be lost under the sky anyway. On a wet road SSLR of CSP takes over
-  s.sheen = get('Road reflections') * byTime(0, 0.3, 0.85) * (1 - 0.4 * mood.wet)
+  -- Dry asphalt is matte: only a trace of strong lamps, near the horizon. On a wet road SSLR of CSP does most of the work
+  s.sheen = get('Road reflections') * byTime(0, 0.05, 0.13) * (1 + 0.8 * mood.wet)
   if s.sheen < 0.02 then s.sheen = 0 end -- not worth the time
   s.roughness = lerp(0.07, 0.03, mood.wet)
 
@@ -95,24 +97,26 @@ local function updateScene()
   setTint(s.low, lows, amount, 0)
   setTint(s.high, highs, amount, 0)
   s.high.w = math.min(1, 1.3 * get('Soft highlights'))
+  -- By day sunlit surfaces need the room. At night lamps have to be the brightest thing in the picture, or everything looks flat
+  s.shoulder = byTime(0.5, 0.6, 0.8)
   s.tone:set(
-    get('Contrast') + amount * (byTime(0.20, 0.20, 0.08) + 0.05 * mood.overcast),
+    get('Contrast') + amount * (byTime(0.14, 0.16, 0.10) + 0.04 * mood.overcast),
     0.35 * get('Local contrast'),
-    get('Colour') * (1 + amount * byTime(0.24, 0.18, 0.16)),
-    get('Cabin light') * byTime(1.4, 1.4, 1))
-  s.look:set(get('Natural foliage') * (1 - 0.7 * mood.night), math.min(1, amount) * byTime(0.25, 0.85, 0.05), 0.2 * amount * mood.night, 0)
+    get('Colour') * (1 + amount * byTime(0.04, 0.08, -0.08)),
+    get('Cabin light') * byTime(1.4, 1.2, 0.6))
+  s.look:set(get('Natural foliage') * (1 - 0.7 * mood.night), math.min(1, amount) * byTime(0.4, 0.8, 0.15), 0.35 * amount * mood.night, 0)
 
   -- Dark world under a dramatic sky, like the hour after sunset in photographs. Rain and overcast get part of it, clear noon hardly any
   local depth = get('Mood') * amount
-  s.land:set(-depth * (byTime(0.3, 0.85, -0.25) + 0.45 * mood.overcast + 0.2 * mood.wet * (1 - mood.night)), byTime(0.12, 0.25, 0.28) * get('Paint colour'), 0,
-    math.min(1, 0.7 * get('Paint colour')))
-  s.sky:set(-depth * (byTime(0.45, 0.15, 0) + 0.2 * mood.overcast), 1 + depth * (byTime(0.35, 0.45, 0.25) + 0.2 * mood.overcast),
-    get('Colour') * (1 + amount * byTime(0.45, 0.55, 0.3)))
+  s.land:set(-depth * (byTime(0.2, 0.7, 0.05) + 0.35 * mood.overcast + 0.2 * mood.wet * (1 - mood.night)), 0.05 * get('Paint colour'), 0,
+    math.min(1, 0.35 * get('Paint colour')))
+  s.sky:set(-depth * (byTime(0.3, 0.15, 0) + 0.2 * mood.overcast), 1 + depth * (byTime(0.35, 0.45, 0.25) + 0.2 * mood.overcast),
+    get('Colour') * (1 + amount * byTime(0.15, 0.3, 0.1)), byTime(1.03, 1.08, 1.3))
 
   -- Haze thickens with weather. By day it carries the blue of the sky, at night the light of the city and traffic
   local haze = get('Atmosphere') * math.min(1, amount)
-  s.air:set(math.min(0.9, haze * (byTime(0.26, 0.42, 0.32) + 0.15 * mood.overcast + 0.25 * mood.haze)),
-    1 / lerp(byTime(2600, 1300, 700), 350, mood.haze), byTime(0.9, 0.95, 1.1), get('Lamp glow') * byTime(0.1, 0.22, 0.28))
+  s.air:set(math.min(0.9, haze * (byTime(0.2, 0.34, 0.24) + 0.15 * mood.overcast + 0.25 * mood.haze)),
+    1 / lerp(byTime(2600, 1300, 700), 350, mood.haze), byTime(0.9, 0.95, 1.1), get('Lamp glow') * byTime(0.06, 0.16, 0.2))
   s.glowFrom = byTime(14, 6, 3.5)
   local city = get('City glow') * amount * mood.night * (0.75 + 0.5 * math.max(mood.haze, saturate(pure.world.getOvercast())))
   s.cityLow:set(0.062 * city, 0.034 * city, 0.022 * city, 0)
@@ -126,8 +130,8 @@ local function updatePure()
     pure.config.set(key, 1 + (value - 1) * amount, true)
   end
   local clear = 1 - mood.overcast
-  set('light.sun.saturation', byTime(1.12, 1.15, 1))
-  set('light.sky.saturation', byTime(1.25, 1.2, 0.9))
+  set('light.sun.saturation', byTime(1.02, 1.1, 1))
+  set('light.sky.saturation', byTime(1.08, 1.15, 0.9))
   set('light.directional_ambient.saturation', byTime(1, 1.2, 1))
   set('clouds_render.shadows_strength', lerp(1, 1.15, clear))
   set('cloudsRM.contrast', byTime(1.12, 1.15, 1.05))
@@ -135,11 +139,9 @@ local function updatePure()
   set('cloudsRM.saturation', byTime(1, 1.12, 0.85))
   set('reflections.level', lerp(byTime(1, 1.05, 1.12), 1.15, mood.wet))
   set('reflections.saturation', byTime(1, 1.06, 1.08))
-  -- A city never lets the night go black: more light from its sky, on roads and on the dark side of cars
-  set('nlp.level', byTime(1, 1.1, 1.8))
-  set('nlp.density', byTime(1, 1, 1.3))
-  set('nlp.lowest_ambient', byTime(1, 1.2, 2.5))
-  set('light.ambient.minimum', byTime(1, 1.2, 2.5))
+  -- Even light from everywhere takes the shade from under cars and makes them float, so there is no general lift of the night here
+  set('nlp.level', byTime(1, 1, 1.15))
+  set('vao.amount', 1.15)
   set('csp_lights.emissive', byTime(1, 1, 0.92))
   set('csp_lights.displays', byTime(1, 1, 0.8))
   pure.config.set('csp_lights.range', get('Headlight reach'), true)
@@ -176,12 +178,12 @@ local function updateAir(dt)
   pure.script.ui.setString('Running', status)
   if status ~= lastStatus then
     lastStatus = status
-    ac.log('Noctis Realism 0.6: ' .. status)
+    ac.log('Noctis Realism 0.7: ' .. status)
   end
 end
 
 function init_pure_script()
-  pure.script.setVersion(0.6)
+  pure.script.setVersion(0.7)
   pure.script.setAuthor('MrZarrar')
   pure.script.resetSettingsWithNewVersion()
   if pure.system.isHDR() then pure.pp.forceYEBISBypass() end
@@ -208,6 +210,7 @@ function init_pure_script()
   add.addSliderFloat('Headlight reach', 1.1, 0.5, 1.5, 'Range of dynamic lights')
   add.addSliderFloat('Headlight beams', 1, 0, 2, 'Light in the air in front of lamps, needs the CSP engine')
   add.addSliderFloat('Sun shafts', 1, 0, 2, 'Sunlight in the air, needs the CSP engine')
+  add.addCheckbox('Capture frame for tuning', false, 'Each click saves the current picture with real light and depth on this PC, about 15 MB')
   add.addCheckbox('Match virtual mirror', true, 'Virtual mirror goes through the same processing as the road. Off: separate mirror shader of Pure')
 
   if hasBaseLook then
@@ -231,6 +234,10 @@ function update_pure_script(dt)
   pure.config.set('reflections.sky.gamma', 1 + 0.4 * day ^ 2, true)
 
   updateMood()
+  NoctisScene.mood = mood
+  local button = get('Capture frame for tuning')
+  if lastButton ~= nil and button ~= lastButton then NoctisScene.capture = true end
+  lastButton = button
   updateScene()
   updatePure()
   updateAir(dt)

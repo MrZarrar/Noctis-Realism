@@ -121,7 +121,8 @@ float4 main(PS_IN pin) {
   // Highlights: film shoulder. Sunlit concrete, clouds and paint in headlights keep texture and colour in place of burning out to white,
   // and white stays comfortable in a dark room. Only real light sources get a white core
   peak = max(c.r, max(c.g, c.b));
-  float soft = peak > 0.45 ? 1.03 - 0.58 * exp((0.45 - peak) / 0.58) : peak;
+  float room = gSky.w - gSheen.y;
+  float soft = peak > gSheen.y ? gSky.w - room * exp((gSheen.y - peak) / room) : peak;
   c *= lerp(1, soft / peak, gHigh.w);
   c = lerp(c, max(c.r, max(c.g, c.b)), 0.35 * smoothstep(5, 50, peak));
 

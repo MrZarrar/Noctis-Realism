@@ -23,6 +23,7 @@ Open the Pure PP app, page Noctis. The line "Running" shows which CSP parts are 
 | Headlight reach | 1.1 | 0.5 to 1.5 | Range of dynamic lights |
 | Headlight beams | 1 | 0 to 2 | Light in the air in front of lamps. Needs the CSP engine |
 | Sun shafts | 1 | 0 to 2 | Sunlight in the air. Needs the CSP engine |
+| Capture frame for tuning | off | click | Each click saves the current picture with real light and depth to `Documents\Assetto Corsa\cfg\extension\state\noctis_realism`. Nothing is sent anywhere |
 | Match virtual mirror | on | on or off | The virtual mirror goes through the same processing as the road. Off uses Pure's separate mirror shader |
 
 At "Noctis look" 0 Pure's base look stays, and so do headlight reach, beams, sun shafts, fog blur, heat shimmer, the brighter reflected sky by day and the mirror choice. Road reflections are off.
@@ -38,14 +39,14 @@ Balanced is the default. All profiles set 2560x1440 and screen space reflections
 | Setting | Balanced | Quality | Performance | DLAA |
 |---|---|---|---|---|
 | Antialiasing | 4x MSAA, CMAA extra sharp | Same as balanced | Same as balanced | DLAA, no MSAA, CMAA extra sharp |
-| Ambient occlusion | HBAO | LSAO, 16 directions | HBAO | CORTAO |
-| Screen space reflections | 40 steps, 75% resolution | 64 steps, full resolution | 28 steps, 50% resolution | 40 steps, 75% resolution |
+| Ambient occlusion | LSAO, 12 directions | LSAO, 16 directions | HBAO | CORTAO |
+| Screen space reflections | 40 steps, full resolution | 64 steps, full resolution | 28 steps, 50% resolution | 40 steps, full resolution |
 | Cubemap size and faces per frame | 512, 1 | 1024, 2 | 512, 1 | 512, 1 |
 | Main cubemap resolution in Reflections FX | 512 | 1024 | 512 | 512 |
 | Shadow maps and distance | 4096, 200 m | 4096, 250 m | 2048, 150 m, no distant shadows | 4096, 200 m |
 | Mirrors | 2048, one per frame | 2048, all every frame, full colour | 1024, one per frame | 2048, one per frame |
 | Cars with lights | 8 | 12 | 5 | 8 |
-| Cars casting headlight shadows | 1 | 2 | none | 1 |
+| Cars casting headlight shadows | 2 | 3 | none | 2 |
 | Screen space lighting | on | on | off | on |
 | Dynamic lights in reflections and on trees | on | on | off | on |
 | Rain maps | medium | high | medium | medium |

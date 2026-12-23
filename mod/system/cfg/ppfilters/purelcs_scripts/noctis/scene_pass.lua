@@ -79,6 +79,31 @@ local function create(size)
   return b
 end
 
+-- Saves the untouched HDR picture with distance in alpha, plus what is needed to repeat all of Noctis and Pure on it offline. This is
+-- for tuning on real light in place of screenshots. Stays on this PC: Documents/Assetto Corsa/cfg/extension/state/noctis_realism
+local function capture(params, input)
+  local n, f = params.cameraNearPlane, params.cameraFarPlane
+  local canvas = ui.ExtraCanvas(vec2(1280, 720), 1, render.AntialiasingMode.None, render.TextureFormat.R32G32B32A32.Float)
+  canvas:updateWithShader({
+    textures = { txInput = input, ['txDepth.1'] = 'dynamic::pp::depth' },
+    values = { gNear = n, gFar = f },
+    shader = [[float4 main(PS_IN pin) {
+      float d = txDepth.SampleLevel(samPointClamp, pin.Tex, 0);
+      return float4(txInput.SampleLevel(samLinearClamp, pin.Tex, 0).rgb, d >= 1 ? 1e6 : gNear * gFar / (gFar - d * (gFar - gNear)));
+    }]]
+  })
+  local data = canvas:encode()
+  canvas:dispose()
+  if not data then return ac.log('Noctis Realism: frame was not captured') end
+  local dir = ac.getFolder(ac.FolderID.ExtCfgState) .. '\\noctis_realism'
+  io.createDir(dir)
+  local name = dir .. '\\frame_' .. os.time()
+  io.save(name .. '.dds', data)
+  io.save(name .. '.json', JSON.stringify({ fov = params.cameraVerticalFOVRad, up = { camSide.y, camUp.y, camLook.y },
+    exposure = pure.exposure.getValue(), gamma = ac.getPpTonemapGamma(), mood = NoctisScene.mood }))
+  ac.log('Noctis Realism: frame captured')
+end
+
 ---@param params ac.PostProcessingParameters
 ---@param size vec2
 local function draw(params, exposure, mainPass, updateExposure, size, input)
@@ -102,6 +127,12 @@ local function draw(params, exposure, mainPass, updateExposure, size, input)
   b.view:set(tanY * size.x / size.y, tanY, near * far, far - near)
   b.up:set(camSide.y, camUp.y, camLook.y, far)
 
+  if s.capture then
+    s.capture = false
+    local ok, err = pcall(capture, params, input)
+    if not ok then ac.log('Noctis Realism: capture failed, ' .. tostring(err)) end
+  end
+
   local sheenReady = false
   if s.sheen > 0 then
     -- Rows turning a view space position into world X and Z. Wrapped, so there is enough precision far from origin
@@ -115,7 +146,7 @@ local function draw(params, exposure, mainPass, updateExposure, size, input)
     sheenReady = b.sheen:updateWithShader(b.passBlur) and sheenReady
     if sheenReady then b.sheenWide:gaussianBlurFrom(b.sheen, 35) end
   end
-  b.sheenValues:set(sheenReady and s.sheen or 0, 0, b.quarter.x, b.quarter.y)
+  b.sheenValues:set(sheenReady and s.sheen or 0, s.shoulder, b.quarter.x, b.quarter.y)
 
   -- Until shaders are compiled Pure's own picture stays on the screen
   b.passBase.textures.txInput = input
