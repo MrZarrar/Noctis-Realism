@@ -1,5 +1,5 @@
-#include "noctis_road.hlsl"
-// Shader cache does not notice changes in included files, so change this line with any change of noctis_road.hlsl: r1
+#include "road.hlsl"
+// Shader cache does not notice changes in included files, so change this line with any change of road.hlsl: r1
 
 // Road sheen, quarter resolution. Night asphalt is never fully matte: at grazing angles it mirrors lamps, tail lights and walls as
 // tall streaks. For each road pixel this gathers light from everything above it in its screen column, weighted by how many facets

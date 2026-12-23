@@ -1,0 +1,109 @@
+--------
+-- Noctis Realism: scene pass, registered in Pure as a custom HDR filter. Road sheen, local contrast and colour are done here, in
+-- linear HDR and before Pure's exposure and film curve. `NoctisScene` is filled by Noctis_Realism.lua every frame.
+--------
+
+local folder = NoctisScene.folder
+local buffers = {}
+local camUp, camSide, camLook, camPos = vec3(), vec3(), vec3(), vec3()
+
+local function create(size)
+  local hdr, none = render.TextureFormat.R16G16B16A16.Float, render.AntialiasingMode.None
+  local quarter = vec2(math.ceil(size.x / 4), math.ceil(size.y / 4))
+  local small = vec2(math.ceil(size.x / 16), math.ceil(size.y / 16))
+  local quarterTexel = vec4(1 / quarter.x, 1 / quarter.y, 0, 0)
+  local s = NoctisScene
+  local b = {
+    output = ui.ExtraCanvas(size, 1, none, hdr),
+    source = ui.ExtraCanvas(quarter, 1, none, hdr),
+    sheenRaw = ui.ExtraCanvas(quarter, 1, none, hdr),
+    sheen = ui.ExtraCanvas(quarter, 1, none, hdr),
+    baseRaw = ui.ExtraCanvas(small, 1, none, render.TextureFormat.R16.Float),
+    base = ui.ExtraCanvas(small, 1, none, render.TextureFormat.R16.Float),
+    quarter = quarter,
+    view = vec4(), up = vec4(), params = vec4(), toWorldX = vec4(), toWorldZ = vec4(), sheenValues = vec4(),
+  }
+  b.passSource = {
+    async = true, cacheKey = 1,
+    textures = { txInput = 'dynamic::pp::hdr', ['txDepth.1'] = 'dynamic::pp::depth' },
+    values = { gView = b.view, gUp = b.up, gParams = b.params, gTexel = quarterTexel },
+    shader = folder .. 'source.fx'
+  }
+  b.passSheen = {
+    async = true, cacheKey = 1,
+    textures = { txInput = b.source, ['txDepth.1'] = 'dynamic::pp::depth', txNoise3D = folder .. 'noise3D.dds' },
+    values = { gView = b.view, gUp = b.up, gParams = b.params, gTexel = quarterTexel, gToWorldX = b.toWorldX, gToWorldZ = b.toWorldZ },
+    shader = folder .. 'sheen.fx'
+  }
+  b.passBlur = {
+    async = true, cacheKey = 1,
+    textures = { txInput = b.sheenRaw },
+    shader = folder .. 'sheen_blur.fx'
+  }
+  b.passBase = {
+    async = true, cacheKey = 1,
+    textures = { txInput = 'dynamic::pp::hdr' },
+    values = { gTexel = vec4(1 / small.x, 1 / small.y, 0, 0), gScale = 1 },
+    shader = folder .. 'base.fx'
+  }
+  b.passScene = {
+    async = true, cacheKey = 1,
+    textures = { txInput = 'dynamic::pp::hdr', ['txDepth.1'] = 'dynamic::pp::depth', txSheen = b.sheen, ['txBase.1'] = b.base },
+    values = {
+      gView = b.view, gUp = b.up, gSheen = b.sheenValues, gScale = 1,
+      gWhite = s.white, gLow = s.low, gHigh = s.high, gTone = s.tone, gLook = s.look
+    },
+    shader = folder .. 'scene.fx'
+  }
+  return b
+end
+
+---@param params ac.PostProcessingParameters
+---@param size vec2
+local function draw(params, exposure, mainPass, updateExposure, size, input)
+  -- Secondary views stay plain Pure: they are small, and depth belongs to the main one
+  if not mainPass then return input end
+
+  local key = size.x * 10000 + size.y
+  local b = buffers[key]
+  if not b then
+    buffers = {}
+    b = create(size)
+    buffers[key] = b
+  end
+
+  local s = NoctisScene
+  local near, far = params.cameraNearPlane, params.cameraFarPlane
+  local tanY = math.tan(params.cameraVerticalFOVRad / 2)
+  ac.getCameraUpTo(camUp)
+  ac.getCameraSideTo(camSide)
+  ac.getCameraForwardTo(camLook)
+  b.view:set(tanY * size.x / size.y, tanY, near * far, far - near)
+  b.up:set(camSide.y, camUp.y, camLook.y, far)
+
+  local sheenReady = false
+  if s.sheen > 0 then
+    -- Rows turning a view space position into world X and Z. Wrapped, so there is enough precision far from origin
+    ac.getCameraPositionTo(camPos)
+    b.toWorldX:set(camSide.x, camUp.x, camLook.x, camPos.x % 414)
+    b.toWorldZ:set(camSide.z, camUp.z, camLook.z, camPos.z % 414)
+    b.params:set(s.roughness, 40 / s.scale, 0, 0)
+    b.passSource.textures.txInput = input
+    sheenReady = b.source:updateWithShader(b.passSource)
+    sheenReady = b.sheenRaw:updateWithShader(b.passSheen) and sheenReady
+    sheenReady = b.sheen:updateWithShader(b.passBlur) and sheenReady
+  end
+  b.sheenValues:set(sheenReady and s.sheen or 0, 0, b.quarter.x, b.quarter.y)
+
+  -- Until shaders are compiled Pure's own picture stays on the screen
+  b.passBase.textures.txInput = input
+  b.passBase.values.gScale = s.scale
+  if not b.baseRaw:updateWithShader(b.passBase) then return input end
+  b.base:gaussianBlurFrom(b.baseRaw, 23)
+
+  b.passScene.textures.txInput = input
+  b.passScene.values.gScale = s.scale
+  return b.output:updateWithShader(b.passScene) and b.output or input
+end
+
+SPICE_HDR__addFilter('NoctisScene', draw, function () end, function () return NoctisScene.active end)

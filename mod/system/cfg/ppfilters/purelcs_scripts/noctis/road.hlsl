@@ -1,4 +1,4 @@
-// Finds asphalt using nothing but depth. Used per screen pixel by the final pass and per texel by road sheen.
+// Finds asphalt using nothing but depth. Used per screen pixel by scene.fx and per texel by road sheen.
 // Needs txDepth. View: tan of half FOV by X and Y, near * far, far - near. Up: world up in view space, far plane.
 
 float __nr_viewZ(float2 uv, float4 view, float4 up) {
