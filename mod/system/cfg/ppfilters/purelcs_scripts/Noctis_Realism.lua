@@ -105,21 +105,21 @@ local function updateScene()
   s.tone:set(
     get('Contrast') + amount * byTime(0.18, 0.18, 0.16),
     0.6 * get('Local contrast'),
-    get('Colour') * (1 + amount * byTime(0.12, 0.18, 0.08)),
+    get('Colour') * (1 + amount * byTime(0.06, 0.18, 0.08)),
     get('Cabin light') * byTime(2.7, 2.7, 0.5))
   s.look:set(get('Natural foliage') * (1 - 0.7 * mood.night), math.min(1, amount) * byTime(0.15, 0.3, 0.1), 0.35 * amount * mood.night, 0)
 
   -- These were tuned on frames captured in the game with tools/preview_frame.py. Pure leaves dusk and rain very dark, so the world
   -- needs light there. Mood above 1 takes it away again
   local darker = 1.3 * (get('Mood') - 1)
-  s.land:set(amount * (byTime(-0.08, 0.42, 0) + 0.15 * mood.overcast) - darker, math.min(0.95, 0.85 * get('Paint colour') * byTime(0.4, 0.9, 1)), 0,
+  s.land:set(amount * (byTime(-0.08, 0.42, 0) + 0.15 * mood.overcast) - darker, math.min(0.95, 0.85 * get('Paint colour') * byTime(0.2, 0.75, 0.75)), 0,
     math.min(1, 0.45 * get('Paint colour')))
-  s.sky:set(amount * (byTime(-0.28, 0.4, 0) - 0.1 * mood.overcast) - 0.5 * darker, 1 + amount * byTime(0.35, 0.4, 0.3),
-    get('Colour') * (1 + amount * byTime(0.22, 0.45, 0.1)), byTime(1.03, 1.08, 1.3))
+  s.sky:set(amount * (byTime(-0.12, 0.4, 0) - 0.1 * mood.overcast) - 0.5 * darker, 1 + amount * byTime(0.28, 0.4, 0.2),
+    get('Colour') * (1 + amount * byTime(0.1, 0.45, 0.1)), byTime(1.03, 1.08, 1.3))
 
   -- Wet look: damp asphalt with puddles in any weather, more of them once it rains, when it goes on top of the water RainFX draws
   local wish = get('Wet look')
-  s.wet:set(wish > 0 and saturate(lerp(byTime(0.22, 0.38, 0.5), 0.85, mood.wet) * wish) or 0, math.min(1.6, 0.4 + 0.7 * wish),
+  s.wet:set(wish > 0 and saturate(lerp(byTime(0.1, 0.42, 0.62), 0.85, mood.wet) * wish) or 0, math.min(1.6, 0.4 + 0.7 * wish) * lerp(byTime(0.6, 1, 1), 1, math.max(mood.wet, mood.overcast)),
     ac.isInteriorView() and 3.5 or 1.2, 0)
   s.ripples = 0.012 + 0.03 * mood.rain
 

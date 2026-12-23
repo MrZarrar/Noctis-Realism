@@ -1,9 +1,12 @@
 // Finds asphalt using nothing but depth. Used per screen pixel by scene.fx and per texel by road sheen.
 // Needs txDepth and gWet.z, the distance where the world starts: 3.5 m in a cabin, less in outside views. View: tan of half FOV by X and Y, near * far, far - near. Up: world up in view space, far plane.
 
+// Photographed clouds are drawn a hair in front of the far plane: they are sky as well
+static const float SKY_DEPTH = 0.9999995;
+
 float __nr_viewZ(float2 uv, float4 view, float4 up) {
   float d = txDepth.SampleLevel(samPointClamp, uv, 0);
-  return d >= 1 ? 1e4 : min(view.z / (up.w - d * view.w), 1e4);
+  return d >= SKY_DEPTH ? 1e4 : min(view.z / (up.w - d * view.w), 1e4);
 }
 
 float3 __nr_viewDir(float2 uv, float4 view) {

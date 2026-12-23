@@ -104,7 +104,7 @@ local function capture(params, input)
     values = { gNear = n, gFar = f },
     shader = [[float4 main(PS_IN pin) {
       float d = txDepth.SampleLevel(samPointClamp, pin.Tex, 0);
-      return float4(txInput.SampleLevel(samLinearClamp, pin.Tex, 0).rgb, d >= 1 ? 1e6 : gNear * gFar / (gFar - d * (gFar - gNear)));
+      return float4(txInput.SampleLevel(samLinearClamp, pin.Tex, 0).rgb, d >= 0.9999995 ? 1e6 : gNear * gFar / (gFar - d * (gFar - gNear)));
     }]]
   })
   local data = canvas:encode()
@@ -114,7 +114,7 @@ local function capture(params, input)
   io.createDir(dir)
   local name = dir .. '\\frame_' .. os.time()
   io.save(name .. '.dds', data)
-  io.save(name .. '.json', JSON.stringify({ fov = params.cameraVerticalFOVRad, up = { camSide.y, camUp.y, camLook.y },
+  io.save(name .. '.json', JSON.stringify({ near = n, far = f, fov = params.cameraVerticalFOVRad, up = { camSide.y, camUp.y, camLook.y },
     exposure = pure.exposure.getValue(), gamma = ac.getPpTonemapGamma(), mood = NoctisScene.mood }))
   ac.log('Noctis Realism: frame captured')
 end
