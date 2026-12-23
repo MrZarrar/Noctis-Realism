@@ -1,53 +1,61 @@
-# Noctis Realism A/B test checklist
+# Test drive
 
-## Setup
+Nothing visual and no frame rate has been verified in the game for 0.5.0. This is the first check. Drive offline with the balanced profile, so you control time and weather.
 
-- Test offline. Online weather is set by the server, so you cannot control it.
-- Use the same car, route, camera and time of day for each comparison.
-- Use the cockpit camera. Keep traffic and track settings the same.
-- Open the Noctis Realism app. Set the weather style to Noctis Realism.
-- Drive the same spot twice. Toggle Before/after for the second look.
-- Before/after compares against a neutral tonemap, not your old setup.
+## First start
 
-## Conditions
+1. Install, start a session and open the Pure PP app.
+2. It should show the Noctis Realism script. On page Noctis the line should read "Running: CSP engine, sun shafts, headlight beams".
+3. The first load compiles shaders. Until they are ready you see Pure's own picture.
 
-| Condition | Look at | OK | Notes |
-|---|---|---|---|
-| Day, clear | Sky and road brightness. No grey haze. Shadows readable. Foliage looks natural. | [ ] | |
-| Overcast | Clouds have shape. The picture still has depth. | [ ] | |
-| Dusk | Warm sky, cooler road. Sun and highlights keep colour. | [ ] | |
-| Night | Road is readable. Headlights and street lights do not bloom too much. Blacks are not crushed. | [ ] | |
-| Wet | Reflections follow the lights. Road is not a mirror. Little shimmer or noise. | [ ] | |
-| Tunnel entry | You can still see the road. Exposure changes smoothly. | [ ] | |
-| Tunnel exit | No long white flash. No pumping. | [ ] | |
-| Cockpit mirrors | Sharp. Updates smoothly. Lights and shadows match the main view. | [ ] | |
-| Instruments | Readable in sun, in tunnels and at night. No glare over them. | [ ] | |
+If the page is missing or the line reads something else, note it and go to "When something is wrong".
+
+## Drive
+
+| Check | Look at | OK |
+|---|---|---|
+| Day | Sky and road brightness, readable shadows, natural foliage, sun shafts | [ ] |
+| Sunset | Warm light, cooler shade, highlights keep their colour | [ ] |
+| Night, cockpit | Readable road and instruments, black cabin not crushed, lamps and beams not too strong, road reflections only on the road | [ ] |
+| Tunnel | Road visible on entry, no long white exit, no pumping | [ ] |
+| Wet | Reflections follow the lamps, little shimmer, road is not a mirror, no blur over drops | [ ] |
+| Mirrors, virtual mirror on | Same colour and brightness as the road, not stretched | [ ] |
+| Mirrors, virtual mirror off | Cockpit mirrors sharp and smooth | [ ] |
+
+## A/B comparison
+
+Stop at one spot, set "Noctis look" to 0, then back to 1. At 0 the scene pass is off and Pure's settings are not moved. Pure's base look and the CSP air effects stay on. Take a screenshot of both.
 
 ## Performance
 
-For each profile, open the Status tab and press Clear window.
-Keep the tab or app open and drive the same section for at least 10 seconds.
-Note the numbers right at the end. They cover the last 10 seconds only.
-Restart the game after changing profile.
-VRAM is for the whole GPU, so close other heavy programs.
+1. Open CSP's frame time app and check real FPS, CPU time, GPU time and VRAM.
+2. Drive No Hesi traffic by day, at night and in rain for at least a minute each. The goal is at least 60 real FPS at 2560x1440.
+3. If it falls short, try "Road reflections" 0, then the performance profile. Restart the game after changing profile.
 
-| Profile | Condition | Average ms | 1% low ms | CPU ms | GPU ms | VRAM MB |
-|---|---|---|---|---|---|---|
-| Balanced | Day | | | | | |
-| Balanced | Night, wet | | | | | |
-| Quality | Day | | | | | |
-| Quality | Night, wet | | | | | |
-| Performance | Day | | | | | |
-| Performance | Night, wet | | | | | |
+| Profile | Condition | Real FPS | CPU ms | GPU ms | VRAM |
+|---|---|---|---|---|---|
+| | | | | | |
 
-Target is 60 fps. That is 16.7 ms. The 1% low ms shows spikes. Lower is better.
+## What to report
 
-## Sending feedback
+One item per problem:
 
-Send one item per problem.
+- a screenshot
+- time of day and weather
+- map and car
+- profile and any slider values you changed
+- the "Running" line
+- one sentence on what is wrong and what you expected
 
-1. A screenshot. Add a second one with Before/after on.
-2. A screenshot of the Status tab.
-3. Slider values from the Look and Light tabs, if you changed any.
-4. Car, track, weather, time of day and profile.
-5. One sentence on what is wrong and what you expected.
+## When something is wrong
+
+Try these in order and note which step changes the result.
+
+1. In Content Manager, open Settings, Custom Shaders Patch, Weather FX and set the post-processing engine to YEBIS. Native sun shafts and headlight beams switch off.
+2. Set "Noctis look" to 0.
+3. Set "Road reflections" to 0.
+4. Close the game and Content Manager, then uninstall:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File ".\uninstall.ps1"
+```

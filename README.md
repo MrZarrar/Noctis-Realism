@@ -1,24 +1,45 @@
-# Noctis Realism 0.4.0 alpha
+# Noctis Realism 0.5.0 alpha
 
-A graphics mod for Assetto Corsa that adds volumetric clouds, a linear light film grade and reflections on the road. It is a complete WeatherFX style for Custom Shaders Patch, with its own film renderer, a matching PP filter, an in-game control app and three performance profiles.
+A night and day look for Assetto Corsa, built as a PP filter with a script for Pure 3.59 LCS on Custom Shaders Patch. Pure does the sky, clouds, weather, light and exposure. Noctis adds reflections of lamps on dry and damp roads, colour and depth, and drives light in the air.
 
-Requirement: Assetto Corsa with Custom Shaders Patch 0.3.1. Other CSP versions may change the WeatherFX API.
+Nothing visual and no frame rate has been verified in the game for 0.5.0. The author's target is at least 60 real FPS in No Hesi traffic on an RTX 5070 12 GB at 2560x1440, 180 Hz.
 
-This is an alpha, tuned on one PC (RTX 5070, 2560x1440). Versions 0.3.0 and 0.4.0 have not been confirmed in the game yet. Frame rate has not been measured, see `docs/TESTING.md`.
+## Requirements
 
-It is a fork of the public domain base WeatherFX, [acc-weatherfx-base](https://github.com/ac-custom-shaders-patch/acc-weatherfx-base) (Unlicense).
-
-Exposure and contrast are calibrated on true HDR values sampled in the game (No Hesi 110, noon to night, cockpit and chase).
+- Assetto Corsa with Custom Shaders Patch 0.3.2-preview67 (build 4372) or newer. The code was checked against preview67.
+- Your own copy of Pure 3.59, a paid mod by Peter Boese. It takes about 5 GB of disk space when installed. It is not included here, and its licence forbids sharing it.
+- A 2560x1440 screen. Every profile sets this resolution.
 
 ## Install
 
 Clone the repository, close Assetto Corsa and Content Manager, then run in PowerShell from the repository folder:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File ".\install.ps1"
+powershell -ExecutionPolicy Bypass -File ".\install.ps1" -PureZip "<path to your Pure zip>"
 ```
 
-Add `-Profile quality` or `-Profile performance` for the other two profiles. Running it again switches profile. In the game, open the Noctis Realism app from the app bar.
+Leave out `-PureZip` if Pure 3.59 is already installed.
+
+| Parameter | Effect |
+|---|---|
+| `-Profile balanced\|quality\|performance\|dlaa` | Picks a profile. Default is balanced |
+| `-PureZip <path>` | Installs Pure from your own zip |
+| `-AllowOtherCsp` | Continues with an older or unreadable CSP version |
+| `-FilesOnly` | Copies files and leaves game settings alone |
+| `-WhatIf` | Shows what would happen without changing anything |
+
+In the game, open the Pure PP app, page Noctis.
+
+## Profiles
+
+| Profile | For |
+|---|---|
+| balanced | Default: 4x MSAA, LSAO |
+| quality | Sharper reflections and clouds, more lit cars |
+| performance | Cheaper reflections, clouds, lights and occlusion |
+| dlaa | Optional comparison with DLAA in place of MSAA, softer in motion |
+
+Run the installer again to switch. Details are in [docs/SETTINGS.md](docs/SETTINGS.md).
 
 ## Uninstall
 
@@ -26,77 +47,49 @@ Add `-Profile quality` or `-Profile performance` for the other two profiles. Run
 powershell -ExecutionPolicy Bypass -File ".\uninstall.ps1"
 ```
 
-Settings go back to what they were before the first install. A setting you changed yourself after installing is kept and listed. Full copies of the edited files stay in `backups\`.
+Settings go back to what they were before the install. A setting or mod file you changed yourself is kept and listed. `-Force` restores and removes those too. Pure stays installed unless you add `-RemovePure`, which removes the Pure files this installer added. `-WhatIf` works here as well. Backups stay in `backups\`.
 
-To compare with your old look without uninstalling, choose Default as the weather style and the PP filter you used before in Content Manager. Neither filter is modified.
+## Rollback to 0.4.0
+
+The old standalone weather style is on branch `archive/standalone-0.4` and tag `v0.4.0-alpha`. It was written for CSP 0.3.1.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File ".\uninstall.ps1"
+git checkout v0.4.0-alpha
+powershell -ExecutionPolicy Bypass -File ".\install.ps1"
+```
 
 ## How it works
 
-| Part | Location under the game folder | Job |
-|---|---|---|
-| Weather style | `extension\weather\noctis_realism` | Sun, sky, clouds, ambient light, fog, eye adaptation |
-| Film renderer | `shaders\noctis_grade.hlsl`, `shaders\pp_final.fx` in the style | Replaces YEBIS with one full-resolution pass |
-| Look state | `src\noctis_state.lua` in the style | Saved settings, scene mood, grade values |
-| PP filter | `system\cfg\ppfilters\Noctis_Realism.ini` | Base exposure, everything else neutral |
-| App | `apps\lua\NoctisRealism` | Live sliders, before/after, frame statistics |
+Pure lights the scene, the Noctis scene pass works on the HDR picture, Pure applies exposure and its film curve, and the CSP post-processing engine finishes the frame. The script also moves Pure's settings by time and weather and sets native sun shafts, headlight beams, fog blur and heat shimmer. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
-The style is a fork of the public domain base WeatherFX (Unlicense). The first commit holds the unmodified import, so `git diff b6b5901 -- mod/extension` shows every original change.
-
-### Light
-
-- Eye adaptation follows measured light around the camera and is smoothed in stops: 0.4 s towards bright, 1.1 s towards dark. Tunnels open up by at most about 2.8 EV, so they stay darker than daylight and the exit does not stay white.
-- Clouds keep catching the sun after it has set for the road. Their undersides take the colour of the horizon while cores stay grey. This is the main step towards the look this mod aims for.
-- In overcast weather, part of the ambient light is moved to come from above, which gives cars and barriers shape.
-- The night sky is slate, with less of the stock blue.
-
-### Sky
-
-Clouds are volumetric: raymarched through an original 3D noise volume, with light absorbed on its way from the sun and scattered more than once. They are computed into a panorama, one slice per frame, so the cost per frame is small. The main view, reflections on cars and mirrors share that panorama. Amount of clouds follows the weather type, the Clouds slider shifts it. At night they glow from the city below.
-
-### Dusk and dawn
-
-Stock sky goes dark almost as soon as the sun touches the horizon. `src/noctis_dusk.lua` replaces it with colours keyed by height of the sun: gold, orange, then a red afterglow with lit cloud undersides and blue above. The same colours light the clouds and the ground, so roads stay readable and cool under a warm horizon. The Twilight slider sets its strength.
-
-### Scene effects
-
-These are rendering passes built on depth and HDR colour, in `src/noctis_effects.lua`:
-
-- Road sheen: each road pixel gathers light from the screen column above it, weighted by roughness of asphalt, so lamps, tail lights, signs and walls reflect in it as tall streaks. Works on dry roads too, stronger when wet. Only what is on screen can be reflected.
-- Air: distance fades into light of the city around it, so signs and lamps tint the haze.
-- Halos: only around things bright enough to be light sources. Dark areas get no veil.
-- Local contrast, limited to avoid outlines along the cabin.
-
-Before/after in the app switches all of them together with the grade.
-
-### Film grade
-
-AC materials carry brightness factors made for gamma-space lighting. In linear mode a No Hesi road reflects about 0.5% of light and a cabin sits 13 stops below the sky, while car paint is normal. The first step of the grade therefore compresses scene contrast (material response, 0.56), and the look is built on top.
-
-Everything is computed in linear light before the display curve: white balance, night vision, foliage, sky, cool shade with warm light, shadow lift, contrast around middle grey. The curve is mostly per channel with some ratio preservation, so orange skies do not turn yellow and brake lights do not turn neon. Tints are normalised, so changing colour never changes exposure. There is no vignette, chromatic aberration, motion blur, depth of field or sharpening.
-
-Greens move towards olive in daylight only. Green paint on cars is affected a little too. The Foliage slider controls it.
-
-### Weather and servers
-
-The weather controller is not touched. Time, weather, rain and wetness come from the game or the server, and the mod only draws them. No physics, networking, controller, NeckFX or audio setting is changed.
+Time, weather, rain and wetness come from the game or the server. Profiles contain no physics keys, and networking, controller, NeckFX and audio are not changed.
 
 ## Limits of this alpha
 
-- Shadows of clouds on the ground still come from the stock cloud system and do not match shapes in the sky.
-- Reflections of objects outside the screen come from the cubemap. Screen-space reflections cannot show them. CSP has no ray tracing.
-- Puddles and rain on the road depend on RainFX support in the track.
-- `Reflections` scales reflections made by the game. Road sheen is separate. There is no separate roughness control in the API.
-- The look needs the Noctis film renderer option on (default) and the Noctis_Realism filter. Other filters work, but were made for other exposure values.
-- Built for CSP 0.3.1. A future CSP may change the WeatherFX API.
-- The Dream Realism Patreon gallery could not be opened without a browser session. The look was matched to two reference photos (not in this repository), the 7.3 showcase video and the Shutoko rain clip.
+- Not yet confirmed in the running game, including how Pure and the CSP post-processing engine work together. If the picture is wrong, set the engine to YEBIS in Content Manager: Settings, Custom Shaders Patch, Weather FX.
+- With YEBIS, in VR or on triple screens, native sun shafts and headlight beams are not available. Pure's own rays remain.
+- Road sheen can only reflect what is on screen.
+- The scene pass applies to the main view only.
+- CSP has no frame generation. See the Smooth Motion notes in [docs/SETTINGS.md](docs/SETTINGS.md).
 
 ## Development
 
-`python tools\check_static.py` compiles the shaders, parses the Lua, checks API names against the installed SDK, runs the look state in a Lua VM and verifies the film curve. `tools\Test-Install.ps1` tests install and rollback on temporary folders.
+`python tools\check_static.py [folder with Pure]` compiles the shaders, runs the script in a Lua VM with a mocked Pure, and checks CSP calls, Pure calls and profile keys. It needs the Windows SDK, Node.js and an installed CSP. `tools\Test-Install.ps1` tests install and rollback on temporary folders.
 
-See `docs\SETTINGS.md` for profiles, `docs\TESTING.md` for the test drive and `docs\CONTRACT.md` for the app and renderer channel.
+The test drive is in [docs/TESTING.md](docs/TESTING.md).
 
 ## Changelog
+
+### 0.5.0 alpha, 23 December 2026
+
+- New architecture: a PP filter and script for Pure 3.59 LCS on CSP 0.3.2-preview67, in place of the own weather style.
+- Sky, clouds, weather, light, exposure and film curve come from Pure. Bloom and post-processing come from the CSP engine.
+- Road sheen, local contrast and colour work are kept, now as a scene pass before Pure's exposure.
+- Pure's settings move with time and weather. Native sun shafts, headlight beams, fog blur and heat shimmer follow the weather.
+- The in-game app is gone. Settings are in the Pure PP app.
+- The installer can install Pure from your own zip. New dlaa profile.
+- Not yet verified in the game.
 
 ### 0.4.0 alpha, 23 December 2026
 
