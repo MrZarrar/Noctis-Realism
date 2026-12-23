@@ -1,6 +1,7 @@
 #include "pp_tonemapping.hlsl"
 #include "noctis_grade.hlsl"
-// Shader cache does not notice changes in included files, so change this line with any change of noctis_grade.hlsl: r4
+#include "noctis_road.hlsl"
+// Shader cache does not notice changes in included files, so change this line with any change of noctis_grade.hlsl or noctis_road.hlsl: r5
 
 float __wfxfn_noise(float t) {
   return txNoise.SampleLevel(samLinear, float2(t, 0) / 32, 0).x;
@@ -89,8 +90,8 @@ float3 __wfxfn_toSrgb(float3 linearRGB) {
 	return lerp(higher, lower, cutoff ? 1 : 0);
 }
 
-// Upscales road sheen from a quarter of resolution. Uses only texels at a similar distance, so that nothing leaks onto cars
-// standing on the road or onto the bonnet
+// Upscales road sheen from a quarter of resolution. Prefers texels at a similar distance. Edges come from the road mask, which is
+// computed for each screen pixel, so nothing gets blocky and nothing leaks onto cars
 float3 __nr_sheen(float2 uv, float z) {
   float2 p = uv * gNrSheen.zw - 0.5;
   int2 base = (int2)floor(p);
@@ -101,11 +102,11 @@ float3 __nr_sheen(float2 uv, float z) {
   for (int i = 0; i < 4; ++i) {
     int2 o = int2(i & 1, i >> 1);
     float4 c = txSheen.Load(int3(clamp(base + o, 0, (int2)gNrSheen.zw - 1), 0));
-    float w = (o.x ? f.x : 1 - f.x) * (o.y ? f.y : 1 - f.y) * (c.w > 0 && abs(c.w - z) < 0.08 * z + 0.15 ? 1 : 0);
+    float w = (o.x ? f.x : 1 - f.x) * (o.y ? f.y : 1 - f.y) * (c.w > 0 ? (abs(c.w - z) < 0.1 * z + 0.3 ? 1 : 0.01) : 0);
     sum += c.rgb * w;
     weights += w;
   }
-  return sum / max(weights, 0.4);
+  return sum / max(weights, 1e-4);
 }
 
 float4 main(PS_IN pin){
@@ -139,7 +140,11 @@ float4 main(PS_IN pin){
     cabin = outside ? 0 : 1;
 
     [branch]
-    if (outside && z < 420) col.rgb += __nr_sheen(pin.Tex, z) * gNrSheen.x;
+    if (outside && z < 280) {
+      float road = __nr_roadMask(pin.Tex, 0.25 / gNrSheen.zw, __nr_viewDir(pin.Tex, gNrView) * z, gNrView, gNrUp);
+      [branch]
+      if (road > 0.01) col.rgb += __nr_sheen(pin.Tex, z) * (road * gNrSheen.x);
+    }
 
     // Air catches light of everything around it: distance fades into glow of the city instead of black
     float4 air = txAir.SampleLevel(samLinearClamp, pin.Tex, 0);

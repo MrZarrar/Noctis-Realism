@@ -55,7 +55,7 @@ function NoctisCreateEffects(size)
     shader = 'shaders/noctis_source.fx'
   }
   e.passSheen = {
-    async = true, cacheKey = 1,
+    async = true, cacheKey = 2,
     textures = { txInput = tostring(e.source), ['txDepth.1'] = 'dynamic::pp::depth' },
     values = { gView = e.view, gUp = e.up, gParams = e.sheenParams, gTexel = quarterTexel },
     shader = 'shaders/noctis_sheen.fx'
@@ -99,9 +99,9 @@ function NoctisUpdateEffects(e, params, size)
 
   local wet = NoctisMood.wet
   -- Day values are low because sky is about a thousand times brighter than what lamps put on a road at night
-  u.gNrSheen:set(look.wetRoad * mood(0.02, 0.1, 1.25) * (1 + 0.6 * wet), 0.12, e.quarter.x, e.quarter.y)
+  u.gNrSheen:set(look.wetRoad * mood(0.02, 0.1, 1) * (1 + 0.6 * wet), 0.12, e.quarter.x, e.quarter.y)
   u.gNrAir:set(math.min(0.95, look.haze * mood(0.25, 0.38, 0.42)), 1 / mood(3000, 1300, 600), mood(1, 0.85, 0.6), 0.2)
-  e.sheenParams:set(math.lerp(0.042, 0.019, wet), 60 * toRaw, 0, 0)
+  e.sheenParams:set(math.lerp(0.042, 0.019, wet), 30 * toRaw, 0, 0)
   e.airParams:set(45, mood(30, 16, 12) * toRaw, 0, 0)
 
   local ready = e.source:updateWithShader(e.passSource)

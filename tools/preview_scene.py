@@ -28,7 +28,31 @@ def resize(a, h, w):
 def fetch(a, u, v):
     h, w = a.shape[:2]; return a[np.clip((v * h).astype(int), 0, h - 1), np.clip((u * w).astype(int), 0, w - 1)]
 
-CAP, ROUGH = 60., .042
+CAP, ROUGH = 30., .042
+
+def geometry(z, d, size=None):
+    """View directions, positions and up vector for a depth buffer, or for a subsampled one."""
+    h, w = z.shape; t = np.tan(d['fov'] / 2)
+    u, v = np.meshgrid((np.arange(w) + .5) / w, (np.arange(h) + .5) / h)
+    V = np.stack([(u * 2 - 1) * t * w / h, (1 - v * 2) * t, np.ones_like(u)], -1)
+    return V, V * np.minimum(z, 1e4)[..., None], np.array([d['side'][1], d['up'][1], d['look'][1]])
+
+def road_mask(z, d):
+    """Per pixel test for asphalt. Level, truly flat (all four neighbours in one plane, which drops outlines of objects) and not
+    raised: around a car roof or a barrier the ground next to it is lower, around a road it is not."""
+    h, w = z.shape; V, P, up = geometry(z, d); t = np.tan(d['fov'] / 2)
+    l, r_, t_, b = np.roll(P, 1, 1), np.roll(P, -1, 1), np.roll(P, 1, 0), np.roll(P, -1, 0)
+    n = np.cross(r_ - l, b - t_); n /= np.maximum(np.linalg.norm(n, axis=-1, keepdims=True), 1e-12)
+    n = n * np.where(n @ up < 0, -1, 1)[..., None]
+    bend = np.maximum.reduce([np.abs(((q - P) * n).sum(-1)) for q in (l, r_, t_, b)])
+    m = smooth(.95, .99, np.abs(n @ up)) * (z > 3.5) * (1 - smooth(140, 280, z)) * (P @ up < .06 * z - .5) * ((P * n).sum(-1) < -.2) * (1 - sat((bend - .05 - .003 * z) / (.05 + .003 * z)))
+    side = np.array([1., 0, 0]) - up * up[0]; side /= np.linalg.norm(side); back = -(np.array([0, 0, 1.]) - up * up[2]); back /= np.linalg.norm(back)
+    for o in (side * 1.2, side * -1.2, side * 2.6, side * -2.6, back * 1.2, back * 2.6):
+        q = P + o; zz = np.maximum(q[..., 2], .1); u = q[..., 0] / (zz * t * w / h) * .5 + .5; v = .5 - q[..., 1] / (zz * t) * .5
+        ok = (u > 0) & (u < 1) & (v > 0) & (v < 1) & (q[..., 2] > 1); sz = fetch(z, u, v); ok &= sz > 3.5
+        S = np.stack([(u * 2 - 1) * t * w / h, (1 - v * 2) * t, np.ones_like(u)], -1) * np.minimum(sz, 1e4)[..., None]
+        m = m * np.where(ok, 1 - sat((((P - S) * n).sum(-1) - .25 - .004 * z) / .2), 1)
+    return m
 
 def sheen(c, z, d, wet=0):
     """Light gathered along the screen column above each road pixel, weighted with the slope an asphalt facet needs to mirror it
@@ -42,34 +66,34 @@ def sheen(c, z, d, wet=0):
     V = np.stack([(u * 2 - 1) * t * asp, (1 - v * 2) * t, np.ones_like(u)], -1)
     P = V * np.minimum(zr, 1e4)[..., None]; Q = V * np.minimum(sz, 3000)[..., None]
     up = np.array([d['side'][1], d['up'][1], d['look'][1]])
-    def diff(ax):
-        f = np.roll(P, -1, ax) - P; b = P - np.roll(P, 1, ax)
-        return np.where((np.abs(f[..., 2]) < np.abs(b[..., 2]))[..., None], f, b)
-    n = np.cross(diff(0), diff(1)); n /= np.maximum(np.linalg.norm(n, axis=-1, keepdims=True), 1e-12)
-    mask = smooth(.95, .99, np.abs(n @ up)) * (zr > 3.5) * (P @ up < -.5) * (zr < 400)
+    full = road_mask(z, d); mask = np.maximum.reduce([full[a::2, b_::2] for a in (0, 1) for b_ in (0, 1)])
     view = V / np.linalg.norm(V, axis=-1, keepdims=True)
-    fres = .03 + .97 * (1 - sat(-(view @ up))) ** 5
-    fwd = view - (view @ up)[..., None] * up; fwd /= np.linalg.norm(fwd, axis=-1, keepdims=True)
+    # Real slope of the road, from a wide baseline to keep streaks steady
+    nn = np.cross(np.roll(P, -1, 1) - np.roll(P, 1, 1), np.roll(P, -1, 0) - np.roll(P, 1, 0)); nn /= np.maximum(np.linalg.norm(nn, axis=-1, keepdims=True), 1e-12)
+    nn *= np.where(nn @ up < 0, -1, 1)[..., None]; nn = np.where((nn @ up > .97)[..., None], nn, up)
+    vn = (view * nn).sum(-1); fres = .03 + .97 * (1 - sat(-vn)) ** 5
+    fwd = view - vn[..., None] * nn; fwd /= np.linalg.norm(fwd, axis=-1, keepdims=True)
     rough = ROUGH * (1 - .55 * wet); out = np.zeros_like(src)
-    ys, xs = np.nonzero(mask > .01); acc = np.zeros((len(ys), 3))
+    ys, xs = np.nonzero(mask > .01); acc = np.zeros((len(ys), 3)); N = nn[ys, xs]
     for k in range(1, h):
         yy = ys - k; ok = yy >= 0; yy = np.maximum(yy, 0)
         L = Q[yy, xs] - P[ys, xs]; L /= np.maximum(np.linalg.norm(L, axis=-1, keepdims=True), 1e-6)
-        half_ = L - view[ys, xs]; hu = half_ @ up
+        half_ = L - view[ys, xs]; hu = (half_ * N).sum(-1)
         slope = (half_ * fwd[ys, xs]).sum(-1) / np.maximum(hu, 1e-4)
-        ok &= (sz[yy, xs] > 3.5) & (hu > 1e-3) & (L @ up > 0)
+        ok &= (sz[yy, xs] > 3.5) & (hu > 1e-3) & ((L * N).sum(-1) > 0)
         # How much of slope one row covers, for an object at that depth
         L2 = Q[yy, xs] + np.array([0, 2 * t / h, 0]) * np.minimum(sz[yy, xs], 3000)[:, None] - P[ys, xs]; L2 /= np.maximum(np.linalg.norm(L2, axis=-1, keepdims=True), 1e-6)
-        h2 = L2 - view[ys, xs]; step = np.minimum(np.abs((h2 * fwd[ys, xs]).sum(-1) / np.maximum(h2 @ up, 1e-4) - slope), rough)
+        h2 = L2 - view[ys, xs]; step = np.minimum(np.abs((h2 * fwd[ys, xs]).sum(-1) / np.maximum((h2 * N).sum(-1), 1e-4) - slope), rough)
         acc += src[yy, xs] * (np.exp(-.5 * (slope / rough) ** 2) * step * ok / (rough * 2.5066))[:, None]
-    out[ys, xs] = acc * (mask * fres)[ys, xs][:, None]
+    out[ys, xs] = acc * fres[ys, xs][:, None]
     k = np.exp(-.5 * (np.arange(-8, 9) / 2.1) ** 2)                        # asphalt scatters sideways as well, just less
-    m = mask * 1.; num = sum(w_ * np.roll(out, i - 8, 1) for i, w_ in enumerate(k)); den = sum(w_ * np.roll(m, i - 8, 1) for i, w_ in enumerate(k))
+    m = (mask > .01) * 1.; num = sum(w_ * np.roll(out, i - 8, 1) for i, w_ in enumerate(k)); den = sum(w_ * np.roll(m, i - 8, 1) for i, w_ in enumerate(k))
     return num / np.maximum(den, 1e-3)[..., None] * m[..., None], mask
 
 def effects(c, z, d, p):
     h, w = z.shape; night, tw = d['night'], d['twilight']
-    s, mask = sheen(c, z, d); c = c + resize(s, h, w) * p['sheen']
+    s, mask = sheen(c, z, d); weight = resize((mask > .01)[..., None] * 1., h, w)
+    c = c + resize(s, h, w) / np.maximum(weight, .1) * road_mask(z, d)[..., None] * p['sheen']
     # Halos: only what is brighter than a lit surface could be
     T = p['threshold']; lum = (c @ LUMA)[..., None]; src = np.minimum(c, 400) * sat(1 - T / np.maximum(lum, 1e-6))
     lev, glow, a = [], 0, half(half(src))
@@ -85,7 +109,7 @@ def effects(c, z, d, p):
     L = np.log2((c @ LUMA)[..., None] + 1e-3); B = resize(blur(half(half(L)), 9), h, w)
     return c * 2 ** (np.clip(L - B, -1.5, 1.5) * p['local'])
 
-SHEEN = float(os.environ.get('SHEEN', 1.25))
+SHEEN = float(os.environ.get('SHEEN', 1.0))
 def mood(d, day, tw, night): return lerp(lerp(day, night, d['night'] ** 2), tw, d['twilight'])
 def params(d): return dict(sheen=mood(d, .02, .1, SHEEN), threshold=2 ** mood(d, 4.6, 2.6, .58), haze=mood(d, 3000., 1300., 600.),
     air=mood(d, .25, .38, .42), scatter=mood(d, 1, .85, .6), glow=mood(d, .0008, .003, .0045), cabin=.12, local=.2)
