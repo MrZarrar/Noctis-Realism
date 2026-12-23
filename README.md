@@ -1,8 +1,8 @@
-# Noctis Realism 0.9.1 alpha
+# Noctis Realism 1.0.0 beta
 
 A night and day look for Assetto Corsa, built as a PP filter with a script for Pure 3.59 LCS on Custom Shaders Patch. Pure does the sky, clouds, weather, light and exposure. Noctis adds reflections of lamps on dry and damp roads, colour and depth, and drives light in the air.
 
-0.5.1 held 60 FPS in the author's No Hesi night drives with the balanced profile. 0.8.2 was checked live in the game at night, in tunnels and at dawn. The fixes of 0.9.0 come from that drive and were checked on captured frames only. The author's target is at least 60 real FPS in No Hesi traffic on an RTX 5070 12 GB at 2560x1440, 180 Hz.
+0.5.1 held 60 FPS in the author's No Hesi night drives with the balanced profile. 0.8.2 was checked live in the game at night, in tunnels and at dawn. 1.0.0 is a large step on top of that. Its wet roads and colours were checked on captured frames, the photographed skies and motion blur have not been seen in the game yet. The author's target is at least 60 real FPS in No Hesi traffic on an RTX 5070 12 GB at 2560x1440, 180 Hz.
 
 ## Requirements
 
@@ -80,6 +80,15 @@ Time, weather, rain and wetness come from the game or the server. Profiles conta
 The test drive is in [docs/TESTING.md](docs/TESTING.md).
 
 ## Changelog
+
+### 1.0.0 beta, 23 December 2026
+
+- Wet look: damp asphalt with puddles that mirror cars, lamps, buildings and sky, in any weather and more in rain. It is a picture effect, grip does not change. New slider.
+- Photographed skies of Pure in place of calculated clouds. Clear weather gets clouds too, with their own sunset, twilight and night versions.
+- Bolder film look: golden light, cool shade, deeper contrast and sky.
+- Motion blur at a moderate strength. The cabin stays sharp.
+- Sliders have a much wider range and a stronger effect.
+- In outside views the road right in front of the camera is treated as road, not as cabin.
 
 ### 0.9.1 alpha, 23 December 2026
 

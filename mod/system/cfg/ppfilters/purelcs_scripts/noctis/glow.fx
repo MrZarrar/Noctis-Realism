@@ -12,7 +12,7 @@ float4 main(PS_IN pin) {
       float peak = max(c.r, max(c.g, c.b));
       c *= max(peak - gParams.x, 0) / max(peak, 1e-4);
       c *= min(1, 50 / max(peak, 1e-4));
-      sum += c * (d >= 1 || gView.z / (gUp.w - d * gView.w) > 2.5 ? 1 : 0);
+      sum += c * (d >= 1 || gView.z / (gUp.w - d * gView.w) > gWet.z * 0.7 ? 1 : 0);
     }
   }
   return float4(sum / 16, 1);

@@ -8,7 +8,7 @@ float4 main(PS_IN pin) {
       float2 uv = pin.Tex + (float2(x, y) - 1.5) * 0.25 * gTexel.xy;
       float d = txDepth.SampleLevel(samPointClamp, uv, 0);
       float3 c = max(txInput.SampleLevel(samLinearClamp, uv, 0).rgb, 0) * gScale;
-      sum += float4(min(c, 4), 1) * (d >= 1 || gView.z / (gUp.w - d * gView.w) > 3.5 ? 1 : 0);
+      sum += float4(min(c, 4), 1) * (d >= 1 || gView.z / (gUp.w - d * gView.w) > gWet.z ? 1 : 0);
     }
   }
   return sum / 16;

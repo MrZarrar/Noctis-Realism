@@ -6,14 +6,15 @@ Open the Pure PP app, page Noctis. The line "Running" shows which CSP parts are 
 
 | Name | Default | Range | What it does |
 |---|---|---|---|
-| Noctis look | 1 | 0 to 1.5 | Strength of Noctis colour and depth over Pure. At 0 the scene pass is off and Pure's settings are not moved. Above 1 only the tints and colour get stronger |
-| Mood | 1 | 0 to 1.6 | Higher is darker and more dramatic, lower shows more |
-| Atmosphere | 1 | 0 to 2 | Haze that separates near from far and carries light |
-| City glow | 1 | 0 to 2.5 | Amber horizon and violet night sky. 0 for tracks in the wild |
-| Lamp glow | 1 | 0 to 2.5 | Halos around street lamps, headlights and tail lights |
-| Contrast | 1 | 0.8 to 1.2 | Contrast around middle grey |
-| Local contrast | 0.4 | 0 to 1.5 | Depth of asphalt, concrete and clouds |
-| Colour | 1 | 0.6 to 1.4 | Saturation. Vivid colours are changed less |
+| Noctis look | 1 | 0 to 2 | Strength of Noctis colour and depth over Pure. At 0 the scene pass is off and Pure's settings are not moved. Above 1 only the tints and colour get stronger |
+| Wet look | 1 | 0 to 2 | Damp asphalt with puddles that mirror cars, lamps and sky. Only looks, grip does not change. 0 is a dry road |
+| Mood | 1 | 0 to 2 | Higher is darker and more dramatic, lower shows more |
+| Atmosphere | 1 | 0 to 2.6 | Haze that separates near from far and carries light |
+| City glow | 1 | 0 to 5 | Amber horizon and violet night sky. 0 for tracks in the wild |
+| Lamp glow | 1 | 0 to 6 | Halos around street lamps, headlights and tail lights |
+| Contrast | 1 | 0.6 to 1.6 | Contrast around middle grey |
+| Local contrast | 0.5 | 0 to 3 | Depth of asphalt, concrete and clouds |
+| Colour | 1 | 0 to 2 | Saturation. Vivid colours are changed less |
 | Paint colour | 1 | 0 to 1.4 | Takes white shine off car paint under lamps, so yellow stays yellow. 0 is how the game draws it |
 | Warmth | 0 | -1 to 1 | White balance, cool to warm |
 | Natural foliage | 0.5 | 0 to 1 | Moves emerald greens towards olive, less at night |
@@ -25,6 +26,7 @@ Open the Pure PP app, page Noctis. The line "Running" shows which CSP parts are 
 | Headlight beams | 1 | 0 to 2 | Light in the air in front of lamps. Needs the CSP engine |
 | Sun shafts | 1 | 0 to 2 | Sunlight in the air. Needs the CSP engine |
 | Capture frame for tuning | off | click | Each click saves the current picture with real light and depth to `Documents\Assetto Corsa\cfg\extension\state\noctis_realism`. Nothing is sent anywhere |
+| Clouds in clear weather | on | on or off | Photographed clouds in place of an empty sky. Takes effect after a restart of the session |
 | Match virtual mirror | on | on or off | The virtual mirror goes through the same processing as the road. Off uses Pure's separate mirror shader |
 
 At "Noctis look" 0 Pure's base look stays, and so do headlight reach, beams, sun shafts, fog blur, heat shimmer, the brighter reflected sky by day and the mirror choice. Road reflections are off.
@@ -35,7 +37,7 @@ At "Noctis look" 0 Pure's base look stays, and so do headlight reach, beams, sun
 powershell -ExecutionPolicy Bypass -File ".\install.ps1" -Profile balanced
 ```
 
-Balanced is the default. All profiles set 2560x1440 and screen space reflections, and keep SSGI, TAA, motion blur, depth of field and DLSS neural rendering off.
+Balanced is the default. All profiles set 2560x1440 and screen space reflections, and keep SSGI, TAA, depth of field and DLSS neural rendering off.
 
 | Setting | Balanced | Quality | Performance | DLAA |
 |---|---|---|---|---|
@@ -56,7 +58,13 @@ Balanced is the default. All profiles set 2560x1440 and screen space reflections
 | Pure economic cloud definitions | off | off | on | off |
 | Pure ground fog | off | on | off | off |
 
+## Motion blur
+
+All profiles turn on motion blur of Extra FX at 35%. To turn it off: Content Manager, Settings, Custom Shaders Patch, Extra FX, Motion blur. Running the installer again turns it back on.
+
 ## Pure's cloud quality
+
+Since 1.0.0 the photographed skies are used and the settings below only matter if you choose raymarched clouds in Pure Config again.
 
 Cloud quality belongs to Pure and is changed in the Pure Config app, in Pure's cloud settings. The starting values come from `config\pure\<profile>.ini`, which the installer copies to `Noctis_Realism_PPconfig.ini` next to the script.
 

@@ -1,5 +1,5 @@
 #include "road.hlsl"
-// Shader cache does not notice changes in included files, so change this line with any change of road.hlsl: r1
+// Shader cache does not notice changes in included files, so change this line with any change of road.hlsl: r2
 
 // Road sheen, quarter resolution. Night asphalt is never fully matte: at grazing angles it mirrors lamps, tail lights and walls as
 // tall streaks. For each road pixel this gathers light from everything above it in its screen column, weighted by how many facets
@@ -55,7 +55,7 @@ float4 main(PS_IN pin) {
     light = normalize(light);
     h = light - view;
     float hN = dot(h, n);
-    if (source.w < 3.5 || hN < 0.001 || dot(light, n) <= 0) continue;
+    if (source.w < gWet.z || hN < 0.001 || dot(light, n) <= 0) continue;
     slope = dot(h, forward) / hN;
     h = lightNext - view;
     // Range of slopes covered by one row at this depth

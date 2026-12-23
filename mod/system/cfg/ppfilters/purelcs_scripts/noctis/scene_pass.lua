@@ -9,6 +9,7 @@ local camUp, camSide, camLook, camPos = vec3(), vec3(), vec3(), vec3()
 
 local function create(size)
   local hdr, none = render.TextureFormat.R16G16B16A16.Float, render.AntialiasingMode.None
+  local half = vec2(math.ceil(size.x / 2), math.ceil(size.y / 2))
   local quarter = vec2(math.ceil(size.x / 4), math.ceil(size.y / 4))
   local small = vec2(math.ceil(size.x / 16), math.ceil(size.y / 16))
   local eighth = vec2(math.ceil(size.x / 8), math.ceil(size.y / 8))
@@ -26,10 +27,12 @@ local function create(size)
     glow = ui.ExtraCanvas(eighth, 1, none, hdr),
     glowWide = ui.ExtraCanvas(eighth, 1, none, hdr),
     glowTemp = ui.ExtraCanvas(eighth, 1, none, hdr),
+    wet = ui.ExtraCanvas(half, 1, none, hdr),
+    wetSoft = ui.ExtraCanvas(half, 1, none, hdr),
     baseRaw = ui.ExtraCanvas(small, 1, none, render.TextureFormat.R16.Float),
     base = ui.ExtraCanvas(small, 1, none, render.TextureFormat.R16.Float),
     quarter = quarter,
-    view = vec4(), up = vec4(), params = vec4(), toWorldX = vec4(), toWorldZ = vec4(), sheenValues = vec4(), glowParams = vec4(),
+    view = vec4(), up = vec4(), params = vec4(), toWorldX = vec4(), toWorldZ = vec4(), sheenValues = vec4(), glowParams = vec4(), wetParams = vec4(),
   }
   b.passSource = {
     async = true, cacheKey = 1,
@@ -40,7 +43,7 @@ local function create(size)
   b.passSheen = {
     async = true, cacheKey = 1,
     textures = { txInput = b.source, ['txDepth.1'] = 'dynamic::pp::depth', txNoise3D = folder .. 'noise3D.dds' },
-    values = { gView = b.view, gUp = b.up, gParams = b.params, gTexel = quarterTexel, gToWorldX = b.toWorldX, gToWorldZ = b.toWorldZ },
+    values = { gView = b.view, gUp = b.up, gParams = b.params, gTexel = quarterTexel, gToWorldX = b.toWorldX, gToWorldZ = b.toWorldZ, gWet = s.wet },
     shader = folder .. 'sheen.fx'
   }
   b.passBlur = {
@@ -57,23 +60,34 @@ local function create(size)
   b.passAir = {
     async = true, cacheKey = 1,
     textures = { txInput = 'dynamic::pp::hdr', ['txDepth.1'] = 'dynamic::pp::depth' },
-    values = { gView = b.view, gUp = b.up, gTexel = vec4(1 / small.x, 1 / small.y, 0, 0), gScale = 1 },
+    values = { gView = b.view, gUp = b.up, gTexel = vec4(1 / small.x, 1 / small.y, 0, 0), gScale = 1, gWet = s.wet },
     shader = folder .. 'air.fx'
   }
   b.passGlow = {
     async = true, cacheKey = 1,
     textures = { txInput = 'dynamic::pp::hdr', ['txDepth.1'] = 'dynamic::pp::depth' },
-    values = { gView = b.view, gUp = b.up, gParams = b.glowParams, gTexel = vec4(1 / eighth.x, 1 / eighth.y, 0, 0), gScale = 1 },
+    values = { gView = b.view, gUp = b.up, gParams = b.glowParams, gTexel = vec4(1 / eighth.x, 1 / eighth.y, 0, 0), gScale = 1, gWet = s.wet },
     shader = folder .. 'glow.fx'
+  }
+  b.passWet = {
+    async = true, cacheKey = 1,
+    textures = { txInput = 'dynamic::pp::hdr', ['txDepth.1'] = 'dynamic::pp::depth', txAir = b.air, txNoise3D = folder .. 'noise3D.dds' },
+    values = {
+      gView = b.view, gUp = b.up, gParams = b.wetParams, gTexel = vec4(1 / half.x, 1 / half.y, 0, 0), gScale = 1, gWet = s.wet,
+      gToWorldX = b.toWorldX, gToWorldZ = b.toWorldZ
+    },
+    shader = folder .. 'wet.fx'
   }
   b.passScene = {
     async = true, cacheKey = 1,
     textures = { txInput = 'dynamic::pp::hdr', ['txDepth.1'] = 'dynamic::pp::depth', txSheen = b.sheen, ['txBase.1'] = b.base,
-      txSheenWide = b.sheenWide, txAir = b.air, txGlow = b.glow, txGlowWide = b.glowWide },
+      txSheenWide = b.sheenWide, txAir = b.air, txGlow = b.glow, txGlowWide = b.glowWide,
+      txWet = b.wet, txWetSoft = b.wetSoft, txNoise3D = folder .. 'noise3D.dds' },
     values = {
       gView = b.view, gUp = b.up, gSheen = b.sheenValues, gScale = 1,
       gWhite = s.white, gLow = s.low, gHigh = s.high, gTone = s.tone, gLook = s.look, gLand = s.land, gSky = s.sky,
-      gAir = s.air, gCityLow = s.cityLow, gCityHigh = s.cityHigh
+      gAir = s.air, gCityLow = s.cityLow, gCityHigh = s.cityHigh,
+      gWet = s.wet, gToWorldX = b.toWorldX, gToWorldZ = b.toWorldZ
     },
     shader = folder .. 'scene.fx'
   }
@@ -134,12 +148,13 @@ local function draw(params, exposure, mainPass, updateExposure, size, input)
     if not ok then ac.log('Noctis Realism: capture failed, ' .. tostring(err)) end
   end
 
+  -- Rows turning a view space position into world X and Z. Wrapped where all patterns repeat, so there is enough precision far from origin
+  ac.getCameraPositionTo(camPos)
+  b.toWorldX:set(camSide.x, camUp.x, camLook.x, camPos.x % 9522)
+  b.toWorldZ:set(camSide.z, camUp.z, camLook.z, camPos.z % 9522)
+
   local sheenReady = false
   if s.sheen > 0 then
-    -- Rows turning a view space position into world X and Z. Wrapped, so there is enough precision far from origin
-    ac.getCameraPositionTo(camPos)
-    b.toWorldX:set(camSide.x, camUp.x, camLook.x, camPos.x % 414)
-    b.toWorldZ:set(camSide.z, camUp.z, camLook.z, camPos.z % 414)
     b.params:set(s.roughness, 40 / s.scale, 0, 0)
     b.passSource.textures.txInput = input
     sheenReady = b.source:updateWithShader(b.passSource)
@@ -164,6 +179,14 @@ local function draw(params, exposure, mainPass, updateExposure, size, input)
   -- Twice, or edges of the kernel show up as straight lines in the sky
   b.glowTemp:gaussianBlurFrom(b.glowRaw, 63)
   b.glowWide:gaussianBlurFrom(b.glowTemp, 63)
+
+  if s.wet.x > 0 then
+    b.wetParams:set(s.ripples, 60 / s.scale, 0, 0)
+    b.passWet.textures.txInput = input
+    b.passWet.values.gScale = s.scale
+    if not b.wet:updateWithShader(b.passWet) then return input end
+    b.wetSoft:gaussianBlurFrom(b.wet, 23)
+  end
 
   b.passScene.textures.txInput = input
   b.passScene.values.gScale = s.scale

@@ -21,6 +21,8 @@ NoctisScene = {
   scale = 1,                      -- from raw scene values to values with middle grey around 0.18
   sheen = 0,                      -- strength of reflections on a road
   roughness = 0.07,
+  wet = vec4(0, 0, 3.5, 0),       -- how wet the road looks, strength of its mirror image, distance where the world starts
+  ripples = 0.02,
   shoulder = 0.5,                 -- brightness where highlights start to be compressed
   capture = false,                -- save the next frame for tuning
   white = vec4(1, 1, 1, 0),
@@ -63,8 +65,8 @@ end
 
 -- Tints for day, overcast, twilight and night
 local whites = { { 1, 1, 1 }, { 1, 1, 1.01 }, { 1.01, 1, 1 }, { 1, 0.99, 1.03 } }
-local lows = { { 0.92, 1, 1.11 }, { 0.94, 1, 1.08 }, { 0.93, 1, 1.10 }, { 0.90, 0.99, 1.13 } }
-local highs = { { 1.045, 1, 0.915 }, { 1.02, 1, 0.96 }, { 1.08, 0.99, 0.89 }, { 1.03, 0.99, 0.96 } }
+local lows = { { 0.89, 1, 1.14 }, { 0.92, 1, 1.10 }, { 0.88, 0.99, 1.18 }, { 0.85, 0.99, 1.19 } }
+local highs = { { 1.085, 1, 0.82 }, { 1.03, 1, 0.94 }, { 1.14, 0.98, 0.78 }, { 1.05, 0.985, 0.92 } }
 
 -- Mixes a tint and keeps its luminance at 1, so tinting never changes exposure
 local function setTint(out, tints, amount, warmth)
@@ -73,7 +75,7 @@ local function setTint(out, tints, amount, warmth)
     local v = lerp(tints[1][i], tints[2][i], mood.overcast)
     c[i] = 1 + (lerp(lerp(v, tints[4][i], mood.night), tints[3][i], mood.twilight) - 1) * amount
   end
-  local r, g, b = c[1] * (1 + 0.1 * warmth), c[2], c[3] * (1 - 0.14 * warmth)
+  local r, g, b = c[1] * (1 + 0.22 * warmth), c[2], c[3] * (1 - 0.3 * warmth)
   local n = 1 / (0.2126 * r + 0.7152 * g + 0.0722 * b)
   out.x, out.y, out.z = r * n, g * n, b * n
 end
@@ -90,7 +92,7 @@ local function updateScene()
   s.scale = 0.45 / 0.01 * math.clampN(pure.exposure.getValue(), 0.005, 2) ^ 2.4
 
   -- Dry asphalt is matte: only a trace of strong lamps, near the horizon. On a wet road SSLR of CSP does most of the work
-  s.sheen = get('Road reflections') * byTime(0, 0.05, 0.13) * (1 + 0.8 * mood.wet)
+  s.sheen = get('Road reflections') * byTime(0, 0.1, 0.24) * (1 + 0.8 * mood.wet)
   if s.sheen < 0.02 then s.sheen = 0 end -- not worth the time
   s.roughness = lerp(0.07, 0.03, mood.wet)
 
@@ -101,24 +103,30 @@ local function updateScene()
   -- By day sunlit surfaces need the room. At night lamps have to be the brightest thing in the picture, or everything looks flat
   s.shoulder = byTime(0.5, 0.6, 0.8)
   s.tone:set(
-    get('Contrast') + amount * byTime(0.08, 0.10, 0.07),
-    0.5 * get('Local contrast'),
-    get('Colour') * (1 + amount * byTime(-0.02, 0.02, 0)),
+    get('Contrast') + amount * byTime(0.18, 0.18, 0.16),
+    0.6 * get('Local contrast'),
+    get('Colour') * (1 + amount * byTime(0.12, 0.18, 0.08)),
     get('Cabin light') * byTime(2.7, 2.7, 0.5))
   s.look:set(get('Natural foliage') * (1 - 0.7 * mood.night), math.min(1, amount) * byTime(0.15, 0.3, 0.1), 0.35 * amount * mood.night, 0)
 
   -- These were tuned on frames captured in the game with tools/preview_frame.py. Pure leaves dusk and rain very dark, so the world
   -- needs light there. Mood above 1 takes it away again
-  local darker = 0.5 * (get('Mood') - 1)
-  s.land:set(amount * (byTime(0.05, 0.62, 0.12) + 0.25 * mood.overcast) - darker, math.min(0.95, 0.85 * get('Paint colour') * byTime(0.4, 0.9, 1)), 0,
+  local darker = 1.3 * (get('Mood') - 1)
+  s.land:set(amount * (byTime(-0.08, 0.42, 0) + 0.15 * mood.overcast) - darker, math.min(0.95, 0.85 * get('Paint colour') * byTime(0.4, 0.9, 1)), 0,
     math.min(1, 0.45 * get('Paint colour')))
-  s.sky:set(amount * (byTime(-0.12, 0.6, 0) + 0.1 * mood.overcast) - 0.5 * darker, 1 + amount * byTime(0.22, 0.25, 0.2),
-    get('Colour') * (1 + amount * byTime(0.05, 0.3, 0)), byTime(1.03, 1.08, 1.3))
+  s.sky:set(amount * (byTime(-0.28, 0.4, 0) - 0.1 * mood.overcast) - 0.5 * darker, 1 + amount * byTime(0.35, 0.4, 0.3),
+    get('Colour') * (1 + amount * byTime(0.22, 0.45, 0.1)), byTime(1.03, 1.08, 1.3))
+
+  -- Wet look: damp asphalt with puddles in any weather, more of them once it rains, when it goes on top of the water RainFX draws
+  local wish = get('Wet look')
+  s.wet:set(wish > 0 and saturate(lerp(byTime(0.22, 0.38, 0.5), 0.85, mood.wet) * wish) or 0, math.min(1.6, 0.4 + 0.7 * wish),
+    ac.isInteriorView() and 3.5 or 1.2, 0)
+  s.ripples = 0.012 + 0.03 * mood.rain
 
   -- Haze thickens with weather. By day it carries the blue of the sky, at night the light of the city and traffic
   local haze = get('Atmosphere') * math.min(1, amount)
   s.air:set(math.min(0.9, haze * (byTime(0.34, 0.34, 0.26) + 0.05 * mood.overcast + 0.25 * mood.haze)),
-    1 / lerp(byTime(1500, 1200, 700), 350, mood.haze), byTime(0.95, 1.05, 1.1), get('Lamp glow') * byTime(0.008, 0.009, 0.009))
+    1 / lerp(byTime(1500, 1200, 700), 350, mood.haze), byTime(0.95, 1.05, 1.1), get('Lamp glow') ^ 1.5 * byTime(0.008, 0.011, 0.012))
   s.glowFrom = byTime(14, 10, 10)
   local city = 1.05 * get('City glow') * amount * mood.night * (0.75 + 0.5 * math.max(mood.haze, saturate(pure.world.getOvercast())))
   s.cityLow:set(0.062 * city, 0.034 * city, 0.022 * city, 0)
@@ -136,6 +144,9 @@ local function updatePure()
   set('light.sky.saturation', byTime(1.08, 1.15, 0.9))
   set('light.directional_ambient.saturation', byTime(1, 1.2, 1))
   set('clouds_render.shadows_strength', lerp(1, 1.15, clear))
+  -- Photographs of skies: Pure's base look calms them down, here they get their full depth back
+  set('clouds2D.contrast', byTime(1.18, 1.22, 1.1))
+  set('clouds2D.brightness', byTime(1.0, 1.1, 1.15))
   set('cloudsRM.contrast', byTime(1.12, 1.15, 1.05))
   set('cloudsRM.backlit', byTime(1.1, 1.4, 1))
   set('cloudsRM.saturation', byTime(1, 1.12, 0.85))
@@ -186,12 +197,12 @@ local function updateAir(dt)
   pure.script.ui.setString('Running', status)
   if status ~= lastStatus then
     lastStatus = status
-    ac.log('Noctis Realism 0.9: ' .. status)
+    ac.log('Noctis Realism 1.0: ' .. status)
   end
 end
 
 function init_pure_script()
-  pure.script.setVersion(0.91)
+  pure.script.setVersion(1.0)
   pure.script.setAuthor('MrZarrar')
   pure.script.resetSettingsWithNewVersion()
   if pure.system.isHDR() then pure.pp.forceYEBISBypass() end
@@ -200,14 +211,15 @@ function init_pure_script()
   add.addPage('Noctis')
   add.addStateString('Running', 'CSP engine, sun shafts, headlight beams')
   if not hasBaseLook then add.addText('Pure base look was not found, install Pure 3.59 again') end
-  add.addSliderFloat('Noctis look', 1, 0, 1.5, 'Colour and depth of Noctis over Pure. 0 turns these off for comparison')
-  add.addSliderFloat('Mood', 1, 0, 1.6, 'Higher is darker and more dramatic, lower shows more')
-  add.addSliderFloat('Atmosphere', 1, 0, 2, 'Haze that separates near from far and carries light')
-  add.addSliderFloat('City glow', 1, 0, 2.5, 'Amber horizon and violet night sky. 0 for tracks in the wild')
-  add.addSliderFloat('Lamp glow', 1, 0, 2.5, 'Halos around street lamps, headlights and tail lights')
-  add.addSliderFloat('Contrast', 1, 0.8, 1.2, 'Contrast around middle grey')
-  add.addSliderFloat('Local contrast', 0.4, 0, 1.5, 'Depth of asphalt, concrete and clouds')
-  add.addSliderFloat('Colour', 1, 0.6, 1.4, 'Vivid colours are changed less')
+  add.addSliderFloat('Noctis look', 1, 0, 2, 'Colour and depth of Noctis over Pure. 0 turns these off for comparison')
+  add.addSliderFloat('Wet look', 1, 0, 2, 'Damp asphalt with puddles that mirror cars, lamps and sky. Only looks, grip does not change. 0 is a dry road')
+  add.addSliderFloat('Mood', 1, 0, 2, 'Higher is darker and more dramatic, lower shows more')
+  add.addSliderFloat('Atmosphere', 1, 0, 2.6, 'Haze that separates near from far and carries light')
+  add.addSliderFloat('City glow', 1, 0, 5, 'Amber horizon and violet night sky. 0 for tracks in the wild')
+  add.addSliderFloat('Lamp glow', 1, 0, 6, 'Halos around street lamps, headlights and tail lights')
+  add.addSliderFloat('Contrast', 1, 0.6, 1.6, 'Contrast around middle grey')
+  add.addSliderFloat('Local contrast', 0.5, 0, 3, 'Depth of asphalt, concrete and clouds')
+  add.addSliderFloat('Colour', 1, 0, 2, 'Vivid colours are changed less')
   add.addSliderFloat('Paint colour', 1, 0, 1.4, 'Takes white shine off car paint under lamps, so yellow stays yellow. 0 is how the game draws it')
   add.addSliderFloat('Warmth', 0, -1, 1, 'White balance')
   add.addSliderFloat('Natural foliage', 0.5, 0, 1, 'Moves emerald greens towards olive')
@@ -220,6 +232,7 @@ function init_pure_script()
   add.addSliderFloat('Headlight beams', 1, 0, 2, 'Light in the air in front of lamps, needs the CSP engine')
   add.addSliderFloat('Sun shafts', 1, 0, 2, 'Sunlight in the air, needs the CSP engine')
   add.addCheckbox('Capture frame for tuning', false, 'Each click saves the current picture with real light and depth on this PC, about 15 MB')
+  add.addCheckbox('Clouds in clear weather', true, 'Photographed clouds in place of an empty sky. Takes effect after a restart of the session')
   add.addCheckbox('Match virtual mirror', true, 'Virtual mirror goes through the same processing as the road. Off: separate mirror shader of Pure')
 
   if hasBaseLook then
@@ -239,10 +252,30 @@ end
 -- its AgX part takes colour from paint
 local curve = { custom_tonemapping = { values = { c = 0, gain = 0, agx_mix = 0 } } }
 
+-- Most servers run Clear or LightRain weather, and Pure's sky for Clear is nearly empty. It gets the photographs of scattered clouds,
+-- with their own sunset, twilight and night versions. Only the sky changes, light and weather stay as the server wants them
+local skiesReady = false
+local function assignSkies()
+  if skiesReady or not PURE__2DCLOUDS_get_weather or not PURE__2DCLOUDS_duplicate_weather then return end
+  local from, to = PURE__2DCLOUDS_get_weather('ScatteredClouds'), PURE__2DCLOUDS_get_weather('Clear')
+  if not from or not from.sections or #from.sections == 0 or not to or not to.sections then return end
+  skiesReady = true
+  if not get('Clouds in clear weather') then return end
+  table.clear(to.sections)
+  PURE__2DCLOUDS_duplicate_weather('ScatteredClouds', 'Clear')
+  if PURE__2DCLOUDS_doInstantFade then PURE__2DCLOUDS_doInstantFade() end
+  ac.log('Noctis Realism: photographed clouds in clear weather')
+end
+
 function update_pure_script(dt)
+  local ok, err = pcall(assignSkies)
+  if not ok then
+    skiesReady = true
+    ac.log('Noctis Realism: skies were not assigned, ' .. tostring(err))
+  end
   if hasBaseLook then
     local v, amount = curve.custom_tonemapping.values, math.min(get('Noctis look'), 1)
-    v.c = byTime(-0.55, -0.5, -0.35) * (ac.isInteriorView() and 0.55 or 1) * amount
+    v.c = byTime(-0.45, -0.42, -0.25) * (ac.isInteriorView() and 0.55 or 1) * amount
     v.gain = 0.05 * amount
     v.agx_mix = byTime(-0.25, -0.25, -0.35) * amount
     pureLCS__update(dt, curve)

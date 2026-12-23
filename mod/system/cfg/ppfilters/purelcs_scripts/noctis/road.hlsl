@@ -1,5 +1,5 @@
 // Finds asphalt using nothing but depth. Used per screen pixel by scene.fx and per texel by road sheen.
-// Needs txDepth. View: tan of half FOV by X and Y, near * far, far - near. Up: world up in view space, far plane.
+// Needs txDepth and gWet.z, the distance where the world starts: 3.5 m in a cabin, less in outside views. View: tan of half FOV by X and Y, near * far, far - near. Up: world up in view space, far plane.
 
 float __nr_viewZ(float2 uv, float4 view, float4 up) {
   float d = txDepth.SampleLevel(samPointClamp, uv, 0);
@@ -21,13 +21,13 @@ float __nr_notRaised(float3 pos, float3 normal, float3 offset, float4 view, floa
   float2 uv = float2(p.x / (p.z * view.x) * 0.5 + 0.5, 0.5 - p.y / (p.z * view.y) * 0.5);
   if (any(uv <= 0 || uv >= 1)) return 1;
   float3 s = __nr_viewPos(uv, view, up);
-  if (s.z < 3.5) return 1;
+  if (s.z < gWet.z) return 1;
   return 1 - saturate((dot(pos - s, normal) - 0.25 - 0.004 * pos.z) / 0.2);
 }
 
 float __nr_roadMask(float2 uv, float2 texel, float3 pos, float4 view, float4 up) {
   [branch]
-  if (pos.z < 3.5 || pos.z > 280 || dot(pos, up.xyz) > 0.06 * pos.z - 0.5) return 0;
+  if (pos.z < gWet.z || pos.z > 280 || dot(pos, up.xyz) > 0.06 * pos.z - 0.5) return 0;
 
   float3 l = __nr_viewPos(uv - float2(texel.x, 0), view, up);
   float3 r = __nr_viewPos(uv + float2(texel.x, 0), view, up);

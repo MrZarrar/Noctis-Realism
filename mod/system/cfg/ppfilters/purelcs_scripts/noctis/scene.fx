@@ -1,5 +1,5 @@
 #include "road.hlsl"
-// Shader cache does not notice changes in included files, so change this line with any change of road.hlsl: p1
+// Shader cache does not notice changes in included files, so change this line with any change of road.hlsl: p2
 
 // Noctis scene pass. Works on the linear HDR picture before Pure exposes and tonemaps it. Values are scaled by gScale first, which
 // puts middle grey of the final picture near 0.18, and are scaled back at the end. Exposure and film curve stay with Pure.
@@ -33,17 +33,41 @@ float4 main(PS_IN pin) {
   float3 c = max(txInput.SampleLevel(samPointClamp, pin.Tex, 0).rgb, 0);
   float depth = txDepth.SampleLevel(samPointClamp, pin.Tex, 0);
   float z = depth >= 1 ? 1e6 : gView.z / (gUp.w - depth * gView.w);
-  float outside = smoothstep(2.5, 4, z);
+  float outside = smoothstep(gWet.z * 0.7, gWet.z * 1.15, z);
   float sky = depth >= 1 ? 1 : 0;
 
+  float road = 0;
   [branch]
-  if (gSheen.x > 0 && outside >= 1 && z < 280) {
-    float road = __nr_roadMask(pin.Tex, 0.25 / gSheen.zw, __nr_viewDir(pin.Tex, gView) * z, gView, gUp);
+  if (outside > 0 && z < 280) {
+    float3 pos = __nr_viewDir(pin.Tex, gView) * z;
+    road = __nr_roadMask(pin.Tex, 0.25 / gSheen.zw, pos, gView, gUp);
     [branch]
     if (road > 0.01) {
-      // Grain of the asphalt breaks reflections up. They fade towards the camera, where the view gets too steep to mirror anything
-      float grain = dot(c, LUMA) * gScale / exp2(txBase.SampleLevel(samLinearClamp, pin.Tex, 0));
-      c += sheenAt(pin.Tex, z) * (road * gSheen.x * smoothstep(3.5, 11, z) * (0.45 + 0.55 * pow(clamp(grain, 0.2, 3), 0.8)));
+      // Grain of the asphalt breaks soft reflections up. They fade towards the camera, where the view gets too steep to mirror anything
+      float grain = pow(clamp(dot(c, LUMA) * gScale / exp2(txBase.SampleLevel(samLinearClamp, pin.Tex, 0)), 0.2, 3), 0.8);
+      if (gSheen.x > 0) c += sheenAt(pin.Tex, z) * (road * gSheen.x * smoothstep(3.5, 11, z) * (0.45 + 0.55 * grain));
+
+      // Wet asphalt. Water darkens the stone and mirrors the world by Fresnel: hardly anything straight down, nearly all of it far
+      // ahead. Puddles are smooth, the damp surface between them blurs the image. Their shapes are fixed to the ground
+      [branch]
+      if (gWet.x > 0) {
+        float2 world = float2(dot(pos, gToWorldX.xyz) + gToWorldX.w, dot(pos, gToWorldZ.xyz) + gToWorldZ.w);
+        float shape = txNoise3D.SampleLevel(samLinearSimple, float3(world.x / 46, 0.3, world.y / 46), 0).w * 0.66
+          + txNoise3D.SampleLevel(samLinearSimple, float3(world.x / 9, 0.6, world.y / 9), 0).x * 0.25
+          + txNoise3D.SampleLevel(samLinearSimple, float3(world.x / 2.3, 0.1, world.y / 2.3), 0).y * 0.09;
+        float level = lerp(0.769, 0.500, saturate(gWet.x));
+        float puddle = smoothstep(level - 0.02, level + 0.09, shape);
+        float damp = saturate(gWet.x * 1.6) * lerp(0.75, 1, smoothstep(level - 0.2, level, shape));
+
+        float4 sharp = txWet.SampleLevel(samLinearClamp, pin.Tex, 0);
+        float4 soft = txWetSoft.SampleLevel(samLinearClamp, pin.Tex, 0);
+        float3 mirror = lerp(soft.rgb / max(soft.a, 1e-3), sharp.a > 0.02 ? sharp.rgb / sharp.a : soft.rgb / max(soft.a, 1e-3), puddle);
+        float facing = saturate(-dot(normalize(pos), gUp.xyz));
+        float fresnel = 0.02 + 0.98 * pow(1 - facing, 5);
+        float amount = saturate(road * fresnel * max(puddle, damp * 0.62 * (0.5 + 0.5 * grain)) * gWet.y * saturate(soft.a * 20));
+        c *= lerp(1, 0.55, road * max(puddle * 0.9, saturate(gWet.x * 1.6) * 0.8) * saturate(gWet.y));
+        c = lerp(c, mirror, amount);
+      }
     }
   }
 
@@ -68,8 +92,7 @@ float4 main(PS_IN pin) {
   float paint = gLand.y * (1 - smoothstep(0.38, 0.68, white / peak / max(neutral, 0.05))) * (1 - smoothstep(1.5, 4, peak))
     * saturate((peak - c.g) / peak * 8) * outside * (1 - sky);
   // Tail lights shining on asphalt look just like red paint. A road never is, so flat ground is left alone
-  [branch]
-  if (paint > 0.01 && z < 280) paint *= 1 - __nr_roadMask(pin.Tex, 0.25 / gSheen.zw, __nr_viewDir(pin.Tex, gView) * z, gView, gUp);
+  paint *= 1 - road;
   c -= white * paint;
   paint *= smoothstep(0.03, 0.09, white / peak); // below has to act only where there was shine to remove
 

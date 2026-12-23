@@ -1,0 +1,58 @@
+#include "road.hlsl"
+// Shader cache does not notice changes in included files, so change this line with any change of road.hlsl: p2
+
+// Mirror image in wet asphalt, half resolution. Each road pixel sends a ray along the mirrored view direction through the depth of the
+// scene and takes the colour of what it hits: cars, lamps, walls, buildings. Rays that hit nothing see the sky. Result is
+// premultiplied by the road mask, so it can be blurred without mixing in anything that is not road.
+// gParams: x tilt by ripples, y brightest colour allowed
+float2 project(float3 p) {
+  return float2(p.x / (p.z * gView.x) * 0.5 + 0.5, 0.5 - p.y / (p.z * gView.y) * 0.5);
+}
+
+float4 main(PS_IN pin) {
+  float3 pos = __nr_viewPos(pin.Tex, gView, gUp);
+  [branch]
+  if (pos.z < gWet.z || pos.z > 280) return 0;
+  float road = __nr_roadMask(pin.Tex, gTexel.xy * 0.5, pos, gView, gUp);
+  [branch]
+  if (road < 0.01) return 0;
+
+  float3 view = normalize(pos);
+  float2 world = float2(dot(pos, gToWorldX.xyz) + gToWorldX.w, dot(pos, gToWorldZ.xyz) + gToWorldZ.w);
+  float2 ripple = txNoise3D.SampleLevel(samLinearSimple, float3(world.x / 2.3, 0.4, world.y / 2.3), 0).xy - 0.5;
+  float3 side = normalize(float3(1, 0, 0) - gUp.xyz * gUp.x);
+  float3 n = normalize(gUp.xyz + side * (ripple.x * gParams.x) + cross(side, gUp.xyz) * (ripple.y * gParams.x * 0.5));
+  float3 dir = reflect(view, n);
+
+  float t = 0.12, before = 0;
+  float2 uv = pin.Tex;
+  float3 colour = -1;
+  [loop]
+  for (int i = 0; i < 46; ++i) {
+    float3 p = pos + dir * t;
+    uv = project(p);
+    if (p.z < 0.5 || any(uv < 0.002 || uv > 0.998)) break;
+    float behind = p.z - __nr_viewZ(uv, gView, gUp);
+    if (behind > 0 && behind < 0.35 + (t - before) * 1.2) {
+      float a = before, b = t;
+      [unroll]
+      for (int j = 0; j < 5; ++j) {
+        float m = (a + b) * 0.5;
+        p = pos + dir * m;
+        uv = project(p);
+        if (p.z > __nr_viewZ(uv, gView, gUp)) b = m; else a = m;
+      }
+      if (__nr_viewZ(uv, gView, gUp) > gWet.z) colour = txInput.SampleLevel(samLinearClamp, uv, 0).rgb;
+      break;
+    }
+    before = t;
+    t *= 1.21;
+  }
+  if (colour.r < 0) {
+    // Sky, or something outside of the screen: average light from around the edge the ray left through
+    float2 far = dir.z > 0.01 ? project(dir) : float2(0.5, 0);
+    colour = all(far > 0.002 && far < 0.998) && __nr_viewZ(far, gView, gUp) >= 9999 ? txInput.SampleLevel(samLinearClamp, far, 0).rgb
+      : txAir.SampleLevel(samLinearClamp, saturate(far), 0).rgb / max(txAir.SampleLevel(samLinearClamp, saturate(far), 0).a, 0.05) / gScale;
+  }
+  return float4(clamp(colour, 0, gParams.y), 1) * road;
+}

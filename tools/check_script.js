@@ -24,6 +24,10 @@ end
 vec2, vec3, vec4 = vec, vec, vec
 rgb = function () return {set = function (s, r, g, b) assert(r >= 0 and r == r) s.r = r return s end} end
 world = {y = 0.7, overcast = 0, fog = 0, rain = 0, wet = 0, exposure = 0.03, native = true, engine = 2}
+SKY = {ScatteredClouds = {sections = {1, 2, 3}}, Clear = {sections = {9}}}
+function table.clear(t) for k in pairs(t) do t[k] = nil end end
+function PURE__2DCLOUDS_get_weather(n) return SKY[n] end
+function PURE__2DCLOUDS_duplicate_weather(a, b) for i, v in ipairs(SKY[a].sections) do SKY[b].sections[i] = v end end
 UI, CONFIG, CALLS, STRINGS = {}, {}, {}, {}
 local function getter(k) return function () return world[k] or 0 end end
 local function slider(name, value, min, max) assert(UI[name] == nil, 'duplicate ' .. name) assert(value >= min and value <= max, name) UI[name] = value end
@@ -77,10 +81,11 @@ function check(name, w)
   TONES = {s.tone.x, s.tone.y, s.tone.w, s.low.w, s.high.w}
 end
 check('day', {y = 0.7}) assert(CALLS.spill < 0.02 and NoctisScene.sheen < 0.05 and not CALLS.mirror)
+assert(#SKY.Clear.sections == 3, 'clear sky has clouds')
 check('overcast', {overcast = 1, shadow = 1}) assert(CALLS.sun[1] == 0, 'no shafts under clouds')
 check('sunset', {y = 0.05, overcast = 0, shadow = 0, exposure = 0.08})
-check('night', {y = -0.5, exposure = 0.3}) assert(NoctisScene.sheen > 0.05 and NoctisScene.sheen < 0.3 and CALLS.sun[1] == 0)
-check('wet night', {rain = 0.6, wet = 1}) assert(NoctisScene.sheen < 0.4 and CALLS.fogBlur[1] < 0.01)
+check('night', {y = -0.5, exposure = 0.3}) assert(NoctisScene.sheen > 0.05 and NoctisScene.sheen < 0.5 and CALLS.sun[1] == 0)
+check('wet night', {rain = 0.6, wet = 1}) assert(NoctisScene.sheen < 0.6 and CALLS.fogBlur[1] < 0.01)
 UI['Noctis look'] = 0 check('off', {}) assert(not NoctisScene.active and CONFIG['cloudsRM.contrast'] == 1, 'off means plain Pure')
 UI['Noctis look'] = 1 world.native = false check('no native', {}) assert(CONFIG['pp.godrays'] == 1)
 world.native = true check('night', {rain = 0, wet = 0})

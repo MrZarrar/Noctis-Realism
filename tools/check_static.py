@@ -22,7 +22,7 @@ STUB = '''
 SamplerState samLinear, samLinearSimple, samLinearClamp, samPointClamp;
 struct PS_IN { float4 PosH : SV_POSITION; float2 Tex : TEXCOORD0; };
 cbuffer cb : register(b0) {
-  float4 gView, gUp, gParams, gTexel, gToWorldX, gToWorldZ, gSheen, gWhite, gLow, gHigh, gTone, gLook, gLand, gSky, gAir, gCityLow, gCityHigh; float gScale;
+  float4 gView, gUp, gParams, gTexel, gToWorldX, gToWorldZ, gSheen, gWhite, gLow, gHigh, gTone, gLook, gLand, gSky, gAir, gCityLow, gCityHigh, gWet; float gScale;
 }
 '''
 TEX = {
@@ -32,7 +32,8 @@ TEX = {
     'base.fx': 'Texture2D txInput;',
     'air.fx': 'Texture2D txInput; Texture2D<float> txDepth;',
     'glow.fx': 'Texture2D txInput; Texture2D<float> txDepth;',
-    'scene.fx': 'Texture2D txInput, txSheen, txSheenWide, txAir, txGlow, txGlowWide; Texture2D<float> txDepth, txBase;',
+    'wet.fx': 'Texture2D txInput, txAir; Texture2D<float> txDepth; Texture3D txNoise3D;',
+    'scene.fx': 'Texture3D txNoise3D; Texture2D txWet, txWetSoft, txInput, txSheen, txSheenWide, txAir, txGlow, txGlowWide; Texture2D<float> txDepth, txBase;',
 }
 fxcs = sorted(glob.glob(r'C:\Program Files (x86)\Windows Kits\10\bin\*\x64\fxc.exe'))
 report('fxc present', bool(fxcs), 'Windows SDK not found, shaders were not compiled')

@@ -22,34 +22,81 @@ def blur(c, sigma):
     g = np.exp(-2 * (np.pi * sigma) ** 2 * (np.fft.fftfreq(H)[:, None] ** 2 + np.fft.rfftfreq(W)[None] ** 2))
     return np.stack([np.fft.irfft2(np.fft.rfft2(c[..., i]) * g, (H, W)) for i in range(c.shape[-1])], -1)[p:p + h, p:p + w]
 
-def settings(m):
+def settings(m, inside=False):
     n, t, o, wet, hz = (m[k] for k in ('night', 'twilight', 'overcast', 'wet', 'haze'))
     by = lambda d, tw, ni: lerp(lerp(d, ni, n), tw, t)
     def tint(day, over, tw, ni):
         c = lerp(lerp(lerp(np.array(day), np.array(over), o), np.array(ni), n), np.array(tw), t); return c / (c * LUMA).sum()
+    near = 3.5 if inside else 1.2
     return dict(
-        white=tint((1, 1, 1), (1, 1, 1.01), (1.01, 1, 1), (1, .99, 1.03)), low=tint((.92, 1, 1.11), (.94, 1, 1.08), (.93, 1, 1.10), (.90, .99, 1.13)),
-        high=tint((1.045, 1, .915), (1.02, 1, .96), (1.08, .99, .89), (1.03, .99, .96)), shoulder=by(.5, .6, .8), top=by(1.03, 1.08, 1.3),
-        contrast=1 + by(.08, .10, .07), local=.2, colour=1 + by(-.02, .02, 0), cabin=.6 * by(2.7, 2.7, .5),
-        foliage=.5 * (1 - .7 * n), calm=by(.15, .3, .1), nightvision=.35 * n, land=by(.05, .62, .12) + .25 * o, paint=.85 * by(.4, .9, 1), keep=.45,
-        sky=by(-.12, .6, 0) + .1 * o, skycontrast=1 + by(.22, .25, .2), skycolour=1 + by(.05, .3, 0),
-        air=min(.9, by(.34, .34, .26) + .05 * o + .25 * hz), dist=lerp(by(1500, 1200, 700), 350, hz), airgain=by(.95, 1.05, 1.1), glow=by(.008, .009, .009), glowfrom=by(14, 10, 10),
-        city=n * 1.05 * (.75 + .5 * max(hz, o)), curve=dict(toe=by(-.55, -.5, -.35), gain=.05, mix=by(-.25, -.25, -.35)))
+        white=tint((1, 1, 1), (1, 1, 1.01), (1.01, 1, 1), (1, .99, 1.03)), low=tint((.89, 1, 1.14), (.92, 1, 1.10), (.88, .99, 1.18), (.85, .99, 1.19)),
+        high=tint((1.085, 1, .82), (1.03, 1, .94), (1.14, .98, .78), (1.05, .985, .92)), shoulder=by(.5, .6, .8), top=by(1.03, 1.08, 1.3),
+        contrast=1 + by(.18, .18, .16), local=.3, colour=1 + by(.12, .18, .08), cabin=.6 * by(2.7, 2.7, .5), near=near,
+        foliage=.5 * (1 - .7 * n), calm=by(.15, .3, .1), nightvision=.35 * n, land=by(-.08, .42, 0) + .15 * o, paint=.85 * by(.4, .9, 1), keep=.45,
+        sky=by(-.28, .4, 0) - .1 * o, skycontrast=1 + by(.35, .4, .3), skycolour=1 + by(.22, .45, .1), wet=lerp(by(.22, .38, .5), .85, wet), mirror=1.1,
+        air=min(.9, by(.34, .34, .26) + .05 * o + .25 * hz), dist=lerp(by(1500, 1200, 700), 350, hz), airgain=by(.95, 1.05, 1.1), glow=by(.008, .011, .012), glowfrom=by(14, 10, 10),
+        city=n * 1.05 * (.75 + .5 * max(hz, o)), curve=dict(toe=by(-.45, -.42, -.25), gain=.05, mix=by(-.25, -.25, -.35)))
+
+def noise(x, y, z, channel, _cache={}):
+    if 'v' not in _cache:
+        raw = open(__file__.replace('\\', '/').rsplit('/tools/', 1)[0] + '/mod/system/cfg/ppfilters/purelcs_scripts/noctis/noise3D.dds', 'rb').read()
+        d, h, w = struct.unpack_from('<I', raw, 24)[0], *struct.unpack_from('<2I', raw, 12)
+        _cache['v'] = np.frombuffer(raw[(148 if raw[84:88] == b'DX10' else 128):][:w * h * d * 4], 'u1').reshape(d, h, w, 4) / 255.
+    v = _cache['v']; s = v.shape[0]
+    x, y, z = x * s - .5, y * s - .5, z * s - .5; k = int(round(z)) % s
+    i, j = np.floor(x).astype(int), np.floor(y).astype(int); u, w = x - i, y - j; q = v[..., channel]
+    g = lambda a, b: q[b % s, k, a % s]      # texture coordinate y is the fixed one in the shaders, world z goes along depth
+    return (g(i, j) * (1 - u) + g(i + 1, j) * u) * (1 - w) + (g(i, j + 1) * (1 - u) + g(i + 1, j + 1) * u) * w
+
+def wet_road(c, z, d, up, s, tan, base):
+    """wet.fx and the wet part of scene.fx. Puddles sit at other places than in the game, position of the camera is not captured."""
+    h, w = z.shape[:2]; Z = np.minimum(z[..., 0], 1e4); P = d / d[..., 2:] * Z[..., None]
+    n = np.cross(np.gradient(P, axis=1), np.gradient(P, axis=0)); n /= np.linalg.norm(n, axis=-1, keepdims=True) + 1e-9
+    hgt = P @ up; ground = np.median(hgt[(Z < 40) & (np.abs(n @ up) > .98) & (hgt < -.5)]) if ((Z < 40) & (np.abs(n @ up) > .98) & (hgt < -.5)).any() else -1.2
+    road = smooth(.95, .99, np.abs(n @ up)) * (1 - smooth(140, 280, Z)) * (Z > s['near']) * (np.abs(hgt - ground) < .25 + .03 * Z)
+    side = np.array([1., 0, 0]) - up * up[0]; side /= np.linalg.norm(side); fw = np.cross(side, up)
+    wx, wz = P @ side, P @ np.cross(up, side)
+    V = P / np.linalg.norm(P, axis=-1, keepdims=True)
+    tilt = side * ((noise(wx / 2.3, wz / 2.3, .4, 0) - .5) * .012)[..., None] + fw * ((noise(wx / 2.3, wz / 2.3, .4, 1) - .5) * .006)[..., None]
+    N = up + tilt; N /= np.linalg.norm(N, axis=-1, keepdims=True); D = V - 2 * (V * N).sum(-1, keepdims=True) * N
+    ys, xs = np.nonzero(road > .01); p0, dr = P[ys, xs], D[ys, xs]; out = np.full((len(ys), 3), -1.); live = np.ones(len(ys), bool); t0 = 0; tt = .12
+    def proj(q):
+        zz = np.maximum(q[:, 2], 1e-3); return ((q[:, 0] / (zz * tan * w / h) * .5 + .5) * w), ((.5 - q[:, 1] / (zz * tan) * .5) * h)
+    pick = lambda a, x, y: a[np.clip(y.astype(int), 0, h - 1), np.clip(x.astype(int), 0, w - 1)]
+    for _ in range(46):
+        q = p0 + dr * tt; x, y = proj(q); live &= (q[:, 2] > .5) & (x > 2) & (x < w - 2) & (y > 2) & (y < h - 2)
+        behind = q[:, 2] - pick(Z, x, y); hit = live & (behind > 0) & (behind < .35 + (tt - t0) * 1.2)
+        if hit.any():
+            i = np.nonzero(hit)[0]; a, b_ = np.full(len(i), float(t0)), np.full(len(i), tt)
+            for _ in range(5):
+                m = (a + b_) / 2; qq = p0[i] + dr[i] * m[:, None]; x, y = proj(qq); far = qq[:, 2] > pick(Z, x, y); b_ = np.where(far, m, b_); a = np.where(far, a, m)
+            ok = pick(Z, x, y) > s['near']; out[i[ok]] = pick(c, x, y)[ok]; live[i] = False
+        t0 = tt; tt *= 1.21
+    miss = out[:, 0] < 0; x, y = proj(np.where(dr[:, 2:] > .01, dr, [0, 1, .01])); cover = (z > s['near']) * 1.
+    air = blur(np.minimum(c, 4) * cover, 45) / np.maximum(blur(cover, 45), .05); on = (x > 2) & (x < w - 2) & (y > 2) & (y < h - 2) & (pick(Z, x, y) >= 9999) & (dr[:, 2] > .01)
+    out[miss] = np.where(on[:, None], pick(c, x, y), pick(air, x, y))[miss]
+    mir = np.zeros_like(c); mir[ys, xs] = np.minimum(out, 60) * road[ys, xs][:, None]; al = road[..., None].copy()
+    soft = blur(mir, 10) / np.maximum(blur(al, 10), 1e-3); sharp = np.where(al > .02, mir / np.maximum(al, 1e-3), soft)
+    grain = np.clip(lum(c)[..., 0] / 2 ** base[..., 0], .2, 3) ** .8; shape = noise(wx / 46, wz / 46, .3, 3) * .66 + noise(wx / 9, wz / 9, .6, 0) * .25 + noise(wx / 2.3, wz / 2.3, .1, 1) * .09
+    W = np.clip(s['wet'], 0, 1); level = lerp(.769, .500, W); pud = smooth(level - .02, level + .09, shape); damp = min(1, W * 1.6) * lerp(.75, 1, smooth(level - .2, level, shape))
+    fr = .02 + .98 * (1 - np.clip(-(V @ up), 0, 1)) ** 5; am = np.clip(road * fr * np.maximum(pud, damp * .62 * (.5 + .5 * grain)) * s['mirror'], 0, 1)[..., None]
+    c = c * lerp(1, .55, road * np.maximum(pud * .9, min(1, W * 1.6) * .8) * min(1, s['mirror']))[..., None]
+    return lerp(c, lerp(soft, sharp, pud[..., None]), am), road[..., None]
 
 def scene(frame, meta, s):
     up = np.array(meta['up']); h, w = frame.shape[:2]
     c = np.maximum(frame[..., :3], 0) * 45 * meta['exposure'] ** 2.4; z = frame[..., 3:]
     tan = np.tan(meta['fov'] / 2); y, x = np.mgrid[0:h, 0:w]
     d = np.stack([((x + .5) / w * 2 - 1) * tan * w / h, (1 - (y + .5) / h * 2) * tan, np.ones((h, w))], -1); d /= np.linalg.norm(d, axis=-1, keepdims=True)
-    height = np.maximum(d @ up, 0)[..., None]; sky = (z >= 9e5) * 1.; out = smooth(2.5, 4, z); k = h / 1440
+    height = np.maximum(d @ up, 0)[..., None]; sky = (z >= 9e5) * 1.; out = smooth(s['near'] * .7, s['near'] * 1.15, z); k = h / 1440
+    c, road = wet_road(c, z, d, up, s, tan, blur(np.log2(np.maximum(lum(c), 1e-5)), 60 * k)) if s['wet'] > 0 else (c, 0)
     pk = c.max(-1, keepdims=True) + 1e-7; wh = c.min(-1, keepdims=True)
     cv = (z > 3.5) * 1.; part = blur(np.minimum(c, 4) * cv, 90 * k)[h // 6::h // 3, w // 8::w // 4]; wt = np.clip(blur(cv, 90 * k)[h // 6::h // 3, w // 8::w // 4] * 4, 0, 1)
     avg = (part / (part.max(-1, keepdims=True) + 1e-5) * wt).sum((0, 1)); neutral = max(avg.min() / avg.max(), .05)
     paint = s['paint'] * (1 - smooth(.38, .68, wh / pk / neutral)) * (1 - smooth(1.5, 4, pk)) * np.clip((pk - c[..., 1:2]) / pk * 8, 0, 1) * out * (1 - sky);
-    P = d / d[..., 2:] * np.minimum(z, 1e4); dx = np.gradient(P, axis=1); dy = np.gradient(P, axis=0); nn = np.cross(dx, dy); nn /= np.linalg.norm(nn, axis=-1, keepdims=True) + 1e-9
-    paint = paint * (1 - smooth(.95, .99, np.abs(nn @ up))[..., None] * ((P @ up)[..., None] < -.5))
+    paint = paint * (1 - road)
     c = c - wh * paint; paint = paint * smooth(.03, .09, wh / pk)
-    base = blur(np.log2(np.maximum(lum(c), 1e-5)), 60 * k); cover = (z > 3.5) * 1.
+    base = blur(np.log2(np.maximum(lum(c), 1e-5)), 60 * k); cover = (z > s['near']) * 1.
     air = blur(np.minimum(c, 4) * cover, 90 * k) / np.maximum(blur(cover, 90 * k), .05)
     pk = c.max(-1, keepdims=True); src = c * np.maximum(pk - s['glowfrom'], 0) / np.maximum(pk, 1e-4) * np.minimum(1, 50 / np.maximum(pk, 1e-4)) * (z > 2.5)
     c = lerp(c, air * s['airgain'], s['air'] * (1 - np.exp(-z / s['dist'])) * lerp(1, np.exp(-height * 9), sky) * out)
@@ -104,7 +151,7 @@ def film(c, exposure, gamma, day=1., inside=False, toe=0., gain=0., mix=0.):
     return np.clip(lum(y) + .936 * (y - lum(y)), 0, 1)
 
 if __name__ == '__main__':
-    frame, meta = load(sys.argv[1]); s = settings(meta['mood']); f = {}
+    frame, meta = load(sys.argv[1]); s = settings(meta['mood'], 'inside=1' in sys.argv); f = {}
     for a in sys.argv[3:]:
         k, v = a.split('=')
         (f if k in ('toe', 'gain', 'mix', 'inside') else s)[k] = np.array([float(q) for q in v.split(',')]) if ',' in v else float(v)
