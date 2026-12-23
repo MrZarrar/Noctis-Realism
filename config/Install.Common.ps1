@@ -19,17 +19,42 @@ function Join-InstallPath($Root, $Relative) {
     $path = $Root
     foreach ($part in ($Relative -split '[\\/]')) {
         if (!$part -or $part.TrimEnd(' ', '.') -cne $part -or
-            $part.IndexOfAny([IO.Path]::GetInvalidFileNameChars()) -ge 0) {
+            $part.IndexOfAny([IO.Path]::GetInvalidFileNameChars()) -ge 0 -or
+            $part -match '^(CON|PRN|AUX|NUL|CONIN\$|CONOUT\$|(?:COM|LPT)[1-9\u00b9\u00b2\u00b3]) *(?:\.|$)') {
             throw "Invalid relative install path: $Relative"
         }
+        if ([IO.File]::Exists($path)) { throw "Expected a directory, found a file: $path" }
         $path = [IO.Path]::Combine($path, $part)
-        if ([IO.File]::Exists($path) -or [IO.Directory]::Exists($path)) {
-            if ([IO.File]::GetAttributes($path) -band [IO.FileAttributes]::ReparsePoint) {
-                throw "Install paths cannot traverse a link: $path"
-            }
+        try { $attributes = [IO.File]::GetAttributes($path) }
+        catch [IO.FileNotFoundException], [IO.DirectoryNotFoundException] { continue }
+        if ($attributes -band [IO.FileAttributes]::ReparsePoint) {
+            throw "Install paths cannot traverse a link: $path"
         }
     }
     return $path
+}
+
+$installSeedPath = 'system\cfg\ppfilters\purelcs_scripts\Noctis_Realism_PPconfig.ini'
+
+function Get-IniValue($Ini, $Section, $Key) {
+    Find-IniKey $Ini $Section $Key | Select-Object -Last 1 -ExpandProperty Value
+}
+
+function Assert-CspVersion($AcRoot, [bool]$AllowOtherCsp) {
+    $manifest = Join-InstallPath $AcRoot 'extension/config/data_manifest.ini'
+    $version = $null
+    $build = 0
+    try {
+        $ini = Read-Ini (Read-InstallBytes $manifest)
+        $version = Get-IniValue $ini 'VERSION' 'SHADERS_PATCH'
+        $buildText = Get-IniValue $ini 'VERSION' 'SHADERS_PATCH_BUILD'
+        $readable = $version -match '^\d+\.\d+\.\d+(?:-[\w.-]+)?$' -and [int]::TryParse($buildText, [ref]$build)
+    } catch { $readable = $false }
+    if ($readable -and $build -ge 4372) { return }
+    $found = if ($readable) { "Found CSP $version (build $build)." } else { 'Could not read the CSP version and build.' }
+    $message = "$found Noctis Realism requires CSP 0.3.2-preview67 (build 4372) or newer. Check '$manifest' or pass -AllowOtherCsp."
+    if (!$AllowOtherCsp) { throw $message }
+    Write-Warning $message
 }
 
 function Enter-InstallLock($Path) {
@@ -51,6 +76,9 @@ function Read-InstallState($Path) {
     $state = [IO.File]::ReadAllText($Path) | ConvertFrom-Json
     if ($state.Version -ne 1 -or !$state.AcRoot -or !$state.CfgRoot) {
         throw "Unrecognised install state: $Path"
+    }
+    if (!$state.PSObject.Properties['Seed']) {
+        $state | Add-Member -NotePropertyName Seed -NotePropertyValue $null
     }
     return $state
 }
@@ -252,8 +280,8 @@ function Get-PayloadFiles($Directory) {
     }
 }
 
-function Save-ConfigBackups($Project, $CfgRoot, $Changes) {
-    if (!$Changes.Count) { return $null }
+function Save-InstallBackups($Project, $CfgRoot, $Changes, $SeedChange) {
+    if (!$Changes.Count -and ($null -eq $SeedChange -or $null -eq $SeedChange.Before)) { return $null }
     $stamp = [DateTime]::UtcNow.ToString('yyyyMMddTHHmmss.fffffffZ')
     $root = Join-InstallPath $Project "backups/$stamp"
     [void][IO.Directory]::CreateDirectory($root)
@@ -263,6 +291,11 @@ function Save-ConfigBackups($Project, $CfgRoot, $Changes) {
         $backup = Join-InstallPath $root $relative
         [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($backup))
         [IO.File]::WriteAllBytes($backup, $change.Before)
+    }
+    if ($null -ne $SeedChange -and $null -ne $SeedChange.Before) {
+        $backup = Join-InstallPath $root "Ac/$installSeedPath"
+        [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($backup))
+        [IO.File]::WriteAllBytes($backup, $SeedChange.Before)
     }
     return $root
 }

@@ -1,20 +1,25 @@
 #Requires -Version 5.1
 [CmdletBinding(SupportsShouldProcess)]
 param(
-    [ValidateSet('balanced', 'quality', 'performance')][string]$Profile = 'balanced',
+    [ValidateSet('balanced', 'quality', 'performance', 'dlaa')][string]$Profile = 'balanced',
     [string]$AcRoot = 'C:\Program Files (x86)\Steam\steamapps\common\assettocorsa',
     [string]$CfgRoot = (Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'Assetto Corsa\cfg'),
-    [switch]$FilesOnly
+    [switch]$FilesOnly,
+    [switch]$AllowOtherCsp,
+    [ValidateNotNullOrEmpty()][string]$PureZip
 )
 
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'config\Install.Common.ps1')
+. (Join-Path $PSScriptRoot 'config\Install.Pure.ps1')
 
 Assert-GameClosed
 $AcRoot = Get-InstallRoot $AcRoot
 $CfgRoot = Get-InstallRoot $CfgRoot
 $statePath = Join-InstallPath $PSScriptRoot 'state/install.json'
+$pureStatePath = Join-InstallPath $PSScriptRoot 'state/pure.json'
 $lock = Enter-InstallLock $statePath
+$zip = $null
 try {
     $state = Read-InstallState $statePath
     if ($state -and ($state.AcRoot -ne $AcRoot -or $state.CfgRoot -ne $CfgRoot)) {
@@ -23,15 +28,20 @@ try {
     if (!$state) {
         $state = [pscustomobject]@{
             Version = 1; Installed = $true; Profile = $null; AcRoot = $AcRoot; CfgRoot = $CfgRoot
-            Files = @(); Configs = @(); Dirs = @(); CreatedStateDir = $false
+            Files = @(); Configs = @(); Dirs = @(); CreatedStateDir = $false; Seed = $null
         }
     }
 
-    $manifest = Join-InstallPath $AcRoot 'extension/config/data_manifest.ini'
-    $manifestIni = Read-Ini (Read-InstallBytes $manifest)
-    $version = @(Find-IniKey $manifestIni 'VERSION' 'SHADERS_PATCH' | ForEach-Object { $_.Value }) | Select-Object -Last 1
-    if (!$version) { Write-Warning 'CSP version could not be read from extension/config/data_manifest.ini. Expected 0.3.1.' }
-    elseif ($version -ne '0.3.1') { Write-Warning "Found CSP $version. The profiles target 0.3.1." }
+    Assert-CspVersion $AcRoot $AllowOtherCsp.IsPresent
+    if (!$PureZip) { Assert-InstalledPure $AcRoot }
+    $pureState = Read-PureState $pureStatePath
+    if ($pureState -and $pureState.AcRoot -ne $AcRoot) {
+        throw 'Existing Pure install state is for a different AC root. Use that root or remove Pure from it first.'
+    }
+    $protectedPaths = [Collections.Generic.List[string]]::new()
+    $protectedPaths.Add((Join-InstallPath $AcRoot 'extension/config/data_manifest.ini'))
+    $seedPath = Join-InstallPath $AcRoot $installSeedPath
+    $protectedPaths.Add($seedPath)
 
     $modRoot = Join-InstallPath $PSScriptRoot 'mod'
     if (![IO.Directory]::Exists($modRoot)) { throw "Mod directory does not exist: $modRoot" }
@@ -42,7 +52,9 @@ try {
     $newFiles = [Collections.Generic.List[object]]::new()
     foreach ($source in $payload) {
         $relative = $source.FullName.Substring($modRoot.Length).TrimStart('\')
+        if ($relative -eq $installSeedPath) { continue }
         $destination = Join-InstallPath $AcRoot $relative
+        $protectedPaths.Add($destination)
         $before = Read-InstallBytes $destination
         $old = $oldFiles[$relative]
         if ($null -ne $before -and !$old) { throw "Refusing to overwrite a foreign file: $destination" }
@@ -58,9 +70,25 @@ try {
         $newFiles.Add([pscustomobject]@{ Path = $relative; SHA256 = $hash })
         $oldFiles.Remove($relative)
     }
+    $seedChange = $null
+    $seedSource = Join-InstallPath $PSScriptRoot "config/pure/$Profile.ini"
+    if ([IO.File]::Exists($seedSource)) {
+        $after = [IO.File]::ReadAllBytes($seedSource)
+        $hash = Get-ByteHash $after
+        $before = Read-InstallBytes $seedPath
+        if ($null -eq $before -or !$state.Seed -or $state.Seed.SourceSHA256 -cne $hash) {
+            $seedChange = [pscustomobject]@{ Path = $seedPath; Before = $before; After = $after }
+            $fileChanges.Add($seedChange)
+            $state.Seed = [pscustomobject]@{ Path = $installSeedPath; SourceSHA256 = $hash }
+        }
+        $oldFiles.Remove($installSeedPath)
+    } elseif ($state.Seed) {
+        $oldFiles.Remove($installSeedPath)
+    }
     $obsolete = 0
     foreach ($file in $oldFiles.Values) {
         $destination = Join-InstallPath $AcRoot $file.Path
+        $protectedPaths.Add($destination)
         $before = Read-InstallBytes $destination
         if ($null -eq $before) { continue }
         if ((Get-ByteHash $before) -cne $file.SHA256) {
@@ -76,7 +104,8 @@ try {
     $restoredCount = 0
     if (!$FilesOnly) {
         $profiles = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'config\profiles.json')) | ConvertFrom-Json
-        $allEdits = @($profiles.balanced) + @($profiles.quality) + @($profiles.performance)
+        $allEdits = @($profiles.PSObject.Properties | ForEach-Object { $_.Value })
+        if (!$profiles.PSObject.Properties[$Profile]) { throw "Profile '$Profile' is missing from config/profiles.json." }
         $selected = @($profiles.$Profile)
         $editCount = $selected.Count
         $configs = [ordered]@{}
@@ -84,6 +113,7 @@ try {
         $configPaths = @($configs.Keys) + @($allEdits.file)
         foreach ($relative in ($configPaths | Select-Object -Unique)) {
             $destination = Join-InstallPath $CfgRoot $relative
+            $protectedPaths.Add($destination)
             $before = Read-InstallBytes $destination
             $ini = Read-Ini $before
             $config = $configs[$relative]
@@ -134,14 +164,35 @@ try {
 
     $mode = if ($FilesOnly) { 'files only' } else { $Profile }
     $summary = "$($newFiles.Count) mod files, $obsolete obsolete files, $editCount profile keys, $restoredCount retired keys"
+    if ($seedChange) { $summary += ', 1 Pure filter config seeded' }
+    if ($PureZip) {
+        Add-Type -AssemblyName System.IO.Compression.FileSystem
+        $zipPath = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($PureZip)
+        $zip = [IO.Compression.ZipFile]::OpenRead($zipPath)
+        $purePlan = Get-PurePlan $zip $zipPath $AcRoot $protectedPaths
+        $summary += ", Pure zip with $($purePlan.Count) install entries"
+    }
     if (!$PSCmdlet.ShouldProcess("$AcRoot and $CfgRoot", "Install Noctis Realism ($mode), $summary")) { return }
-    $backup = Save-ConfigBackups $PSScriptRoot $CfgRoot $configChanges
+    $backup = Save-InstallBackups $PSScriptRoot $CfgRoot $configChanges $seedChange
     $batches = @(@{ Kind = 'Ac'; Items = $fileChanges })
     if (!$FilesOnly) { $batches += @{ Kind = 'Cfg'; Items = $configChanges } }
-    Invoke-InstallChanges $batches $statePath $state @{ Ac = $AcRoot; Cfg = $CfgRoot }
+    $pureUndo = if ($PureZip) {
+        Install-Pure $purePlan $pureStatePath $pureState $PSScriptRoot $AcRoot $state.CreatedStateDir
+    }
+    try {
+        if ($PureZip) {
+            $pureState = Read-PureState $pureStatePath
+            if ($pureState -and $pureState.CreatedStateDir) { $state.CreatedStateDir = $true }
+        }
+        Invoke-InstallChanges $batches $statePath $state @{ Ac = $AcRoot; Cfg = $CfgRoot }
+    } catch {
+        if ($pureUndo) { Undo-PureChanges $pureUndo }
+        throw
+    }
     Write-Output "Installed Noctis Realism ($mode). $summary."
-    if ($backup) { Write-Output "Config backups: $backup" }
+    if ($backup) { Write-Output "Backups: $backup" }
 } finally {
+    if ($zip) { $zip.Dispose() }
     $lock.ReleaseMutex()
     $lock.Dispose()
 }
