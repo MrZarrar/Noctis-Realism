@@ -21,6 +21,7 @@ local march = {
   values = {
     gSunDir = vec3(0, 1, 0), gSunColor = rgb(), gAmbientTop = rgb(), gAmbientBottom = rgb(),
     gGlow = vec4(), gOffset = vec4(), gCover = 0.5,
+    gDuskLow = rgb(), gDuskAway = rgb(), gDuskMid = rgb(), gDuskTop = rgb(), gDusk = vec4(0, 1, 0, 0),
   },
   shader = 'shaders/noctis_clouds.fx'
 }
@@ -43,25 +44,32 @@ end
 local function startPanorama()
   local cc, look, v = CurrentConditions, NoctisLook, march.values
   local day = 1 - NightK
-  local low = math.lerpInvSat(SunDir.y, 0.32, 0)
 
-  sunDir:set(CloudsLightDirection)
+  -- At dusk sun lights clouds from below the horizon, while light for the ground stops at it
+  local dusk = NoctisDusk
+  sunDir:set(dusk.weight > 0.02 and SunDir or CloudsLightDirection)
   ac.fixHeadingSelf(sunDir)
   v.gSunDir:set(sunDir)
 
-  -- Low sun goes through a lot of air before it reaches clouds
-  v.gSunColor:set(CloudsLightColor):adjustSaturation(1 + 0.35 * low * look.twilight)
+  v.gSunColor:set(CloudsLightColor)
   -- Main.ambientColor is triple the colour of sky above
   local sky = CloudMaterials.Main.ambientColor
   v.gAmbientTop:set(sky):scale(0.4)
   v.gAmbientBottom:set(sky):adjustSaturation(0.35):scale(0.33)
-  v.gAmbientBottom:addScaled(CloudsUnderlight, 0.5)
+  v.gSunColor:setLerp(v.gSunColor, dusk.sun, dusk.weight)
+  v.gAmbientTop:setLerp(v.gAmbientTop, dusk.ambient, dusk.weight)
+  v.gAmbientBottom:setLerp(v.gAmbientBottom, dusk.ambient, dusk.weight)
+  v.gDuskLow:set(dusk.low)
+  v.gDuskAway:set(dusk.away)
+  v.gDuskMid:set(dusk.mid)
+  v.gDuskTop:set(dusk.top)
+  v.gDusk:set(0.96 * dusk.weight, 1 + 1.1 * dusk.weight, 0, 0)
 
   -- Clouds above a city glow from below at night
   local city = NightK * math.min(1, 0.15 + LightPollutionValue * 3)
   v.gAmbientBottom:add(rgb.tmp():set(0.0058, 0.0046, 0.0039):scale(city))
   v.gAmbientTop:add(rgb.tmp():set(0.0006, 0.0005, 0.0005):scale(city))
-  v.gGlow:set(0.0023, 0.00185, 0.0016, 0.85 * city * (1 - 0.5 * FinalFog))
+  v.gGlow:set(0.0023, 0.00185, 0.0016, 0.85 * city * (1 - 0.5 * FinalFog) * (1 - dusk.weight))
 
   -- A clear day still gets some fair weather clouds. The amount follows weather type of the game or the server
   local cover = math.lerp(0.40, 0.70, cc.clouds) + 0.1 * cc.cloudsDensity + 0.06 * (1 - cc.clear)

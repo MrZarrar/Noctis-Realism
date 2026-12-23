@@ -46,6 +46,33 @@ float enter(float y, float height) {
   return EARTH * (-y + sqrt(y * y + 2 * height / EARTH));
 }
 
+// Sky at dusk: bright horizon under the sun fading to the other side, warm middle, blue above
+float3 duskSky(float3 dir) {
+  float up = dir.y;
+  float2 flat2 = normalize(gSunDir.xz);
+  float side = pow(saturate(dot(dir.xz, flat2) / sqrt(max(1 - up * up, 1e-4)) * 0.5 + 0.5), 1.6);
+  float3 low = lerp(gDuskAway, gDuskLow, side);
+  float3 mid = lerp(gDuskAway * 0.75, gDuskMid, 0.25 + 0.75 * side);
+  float3 c = lerp(gDuskTop, mid, exp(-pow(up / 0.42, 1.3)));
+  c = lerp(c, low, exp(-pow(up / 0.13, 1.2)));
+  c *= 0.55 + 0.45 * saturate(up / 0.05); // dust above the ground
+  return c + gDuskLow * (0.55 * pow(saturate(dot(dir, gSunDir)), 14));
+}
+
+// Thin streaks of ice clouds high above, a single flat layer
+float4 cirrus(float3 dir) {
+  float t = enter(max(dir.y, 0.02), 7600);
+  float2 p = dir.xz * t + gOffset.xy * 0.6;
+  float n = noise(float3(p.x / 30000, 0.13, p.y / 9000)).w * 0.6 + noise(float3(p.x / 9500, 0.57, p.y / 3100)).y * 0.28
+    + noise(float3(p.x / 3300, 0.83, p.y / 1500)).z * 0.12;
+  float alpha = pow(saturate((n - 0.6 + gCover * 0.16) / 0.26), 1.4) * 0.6 * exp(-t / 90000) * saturate(gCover * 4);
+  return float4(gSunColor * (0.62 * (0.55 + 0.8 * pow(saturate(dot(dir, gSunDir)), 5))) + gAmbientTop, alpha);
+}
+
+void cover(inout float4 base, float3 color, float alpha) {
+  base = float4(base.rgb * (1 - alpha) + color * alpha, base.w + alpha * (1 - base.w));
+}
+
 float4 main(PS_IN pin) {
   float elevation = pin.Tex.y * pin.Tex.y * PI / 2;
   float azimuth = (pin.Tex.x - 0.5) * 2 * PI;
@@ -75,7 +102,7 @@ float4 main(PS_IN pin) {
       depth += density(q, false) * s;
       s *= 1.75;
     }
-    depth *= SIGMA;
+    depth *= SIGMA * gDusk.y;
 
     // Light scattered more than once, approximated with three octaves of the same formula
     float light = 0, a = 1, b = 1, g = 1;
@@ -104,9 +131,12 @@ float4 main(PS_IN pin) {
   // Distant clouds sink into the sky
   alpha *= exp(-distance / max(weight, 1e-4) / 26000);
 
-  // City lights caught by haze above horizon
-  float glow = gGlow.w * exp(-dir.y * 7);
-  float total = alpha + glow * (1 - alpha);
-  color = (color * alpha + gGlow.rgb * glow * (1 - alpha)) / max(total, 1e-4);
-  return float4(color, total);
+  // From back to front: dusk sky, city lights caught by haze above horizon, ice clouds, clouds
+  float4 result = 0;
+  if (gDusk.x > 0) cover(result, duskSky(dir), gDusk.x);
+  cover(result, gGlow.rgb, gGlow.w * exp(-dir.y * 7));
+  float4 high = cirrus(dir);
+  cover(result, high.rgb, high.w);
+  cover(result, color, alpha);
+  return float4(result.rgb / max(result.w, 1e-4), result.w);
 }

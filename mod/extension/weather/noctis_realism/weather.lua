@@ -166,6 +166,7 @@ end
 require 'src/consts'                -- some general constant values
 require 'src/utils'                 -- helpful functions
 require 'src/noctis_state'          -- look settings, app connection and grading values
+require 'src/noctis_dusk'           -- colours of dusk and dawn
 require 'src/noctis_effects'        -- road sheen, light in the air, halos, local contrast
 require 'src/conditions_converter'  -- thing to turn conditions (esp. weather type) info something usable: a few easy to use numbers
 require 'src/weather_application'   -- most of weather stuff happens here
