@@ -23,9 +23,11 @@ NoctisScene = {
   roughness = 0.042,
   white = vec4(1, 1, 1, 0),
   low = vec4(1, 1, 1, 0),         -- tint of shade, w: strength of highlight shoulder
-  high = vec4(1, 1, 1, 8),        -- tint of light, w: where the shoulder starts
+  high = vec4(1, 1, 1, 3),        -- tint of light, w: where the shoulder starts
   tone = vec4(1, 0, 1, 0),        -- contrast, local contrast, saturation, cabin light
   look = vec4(0, 0, 0, 0),        -- foliage, calming of blue shade, night vision
+  land = vec4(0, 1, 1, 1),        -- brightness of the world in stops, colour shade is calmed towards
+  sky = vec4(0, 1, 1, 0),         -- brightness in stops, contrast, saturation
 }
 
 local mood = { night = 0, twilight = 0, overcast = 0, wet = 0, rain = 0, haze = 0 }
@@ -54,8 +56,8 @@ end
 
 -- Tints for day, overcast, twilight and night
 local whites = { { 1.01, 1, 0.985 }, { 1, 1, 1.01 }, { 1.01, 1, 1 }, { 0.97, 1, 1.06 } }
-local lows = { { 0.985, 1, 1.03 }, { 0.99, 1, 1.02 }, { 0.96, 1, 1.07 }, { 0.90, 1, 1.12 } }
-local highs = { { 1.03, 1, 0.96 }, { 1.015, 1, 0.985 }, { 1.07, 0.995, 0.91 }, { 1.05, 1, 0.92 } }
+local lows = { { 0.99, 1, 1.02 }, { 0.99, 1, 1.02 }, { 0.99, 1, 1.02 }, { 0.92, 1, 1.09 } }
+local highs = { { 1.03, 1, 0.95 }, { 1.015, 1, 0.98 }, { 1.10, 0.985, 0.85 }, { 1.05, 1, 0.92 } }
 
 -- Mixes a tint and keeps its luminance at 1, so tinting never changes exposure
 local function setTint(out, tints, amount, warmth)
@@ -81,20 +83,27 @@ local function updateScene()
   s.scale = 0.45 / 0.01 * math.clampN(pure.exposure.getValue(), 0.005, 2) ^ 2.4
 
   -- By day a lamp's streak would be lost under the sky anyway. On a wet road SSLR of CSP takes over
-  s.sheen = get('Road reflections') * byTime(0.02, 0.13, 0.9) * (1 - 0.7 * mood.wet)
+  s.sheen = get('Road reflections') * byTime(0, 0.25, 0.9) * (1 - 0.7 * mood.wet)
+  if s.sheen < 0.02 then s.sheen = 0 end -- not worth the time
   s.roughness = lerp(0.042, 0.022, mood.wet)
 
   setTint(s.white, whites, amount, get('Warmth'))
   setTint(s.low, lows, amount, 0)
   setTint(s.high, highs, amount, 0)
   s.low.w = 0.4 * get('Soft highlights')
-  s.high.w = byTime(8, 8, 6)
+  s.high.w = 3
   s.tone:set(
-    1 + (get('Contrast') - 1) + 0.06 * amount * byTime(1, 0.8, 0.7) + 0.03 * amount * mood.overcast,
+    get('Contrast') + amount * (byTime(0.16, 0.20, 0.12) + 0.05 * mood.overcast),
     0.35 * get('Local contrast'),
-    get('Colour') * (1 + 0.12 * amount * byTime(1, 1.2, 0.8)),
+    get('Colour') * (1 + amount * byTime(0.28, 0.32, 0.2)),
     get('Cabin light') * byTime(1.2, 1.4, 0.5))
-  s.look:set(get('Natural foliage') * (1 - 0.7 * mood.night), 0.4 * amount * (1 - mood.night), 0.45 * amount * mood.night, 0)
+  s.look:set(get('Natural foliage') * (1 - 0.7 * mood.night), math.min(1, amount) * byTime(0.55, 0.85, 0.3), 0.45 * amount * mood.night, 0)
+
+  -- Dark world under a dramatic sky, like the hour after sunset in photographs. Rain and overcast get part of it, clear noon hardly any
+  local depth = get('Mood') * amount
+  s.land:set(-depth * (byTime(0.15, 0.85, 0.35) + 0.45 * mood.overcast + 0.2 * mood.wet * (1 - mood.night)), 1.02, 1, 0.985)
+  s.sky:set(-depth * (byTime(0.05, 0.15, 0.3) + 0.2 * mood.overcast), 1 + depth * (byTime(0.2, 0.45, 0.15) + 0.2 * mood.overcast),
+    get('Colour') * (1 + amount * byTime(0.25, 0.55, 0.1)))
 end
 
 -- Relative values: sliders in Pure Config keep working on top of these. Pure's base look sets other keys, those are left to it
@@ -153,7 +162,7 @@ local function updateAir(dt)
 end
 
 function init_pure_script()
-  pure.script.setVersion(0.5)
+  pure.script.setVersion(0.51)
   pure.script.setAuthor('MrZarrar')
   pure.script.resetSettingsWithNewVersion()
   if pure.system.isHDR() then pure.pp.forceYEBISBypass() end
@@ -163,6 +172,7 @@ function init_pure_script()
   add.addStateString('Running', cspEngine and 'CSP engine' or 'YEBIS or minimal engine')
   if not hasBaseLook then add.addText('Pure base look was not found, install Pure 3.59 again') end
   add.addSliderFloat('Noctis look', 1, 0, 1.5, 'Colour and depth of Noctis over Pure. 0 turns these off for comparison')
+  add.addSliderFloat('Mood', 1, 0, 1.6, 'Dark road and cars under a dramatic sky, strongest at sunset. Lower it to see more')
   add.addSliderFloat('Contrast', 1, 0.8, 1.2, 'Contrast around middle grey')
   add.addSliderFloat('Local contrast', 0.6, 0, 1.5, 'Depth of asphalt, concrete and clouds')
   add.addSliderFloat('Colour', 1, 0.6, 1.4, 'Vivid colours are changed less')

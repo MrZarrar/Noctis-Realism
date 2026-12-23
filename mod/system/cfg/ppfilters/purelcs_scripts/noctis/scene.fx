@@ -3,9 +3,10 @@
 
 // Noctis scene pass. Works on the linear HDR picture before Pure exposes and tonemaps it. Values are scaled by gScale first, which
 // puts middle grey of the final picture near 0.18, and are scaled back at the end. Exposure and film curve stay with Pure.
-// Tints are neutral in luminance, so this pass changes colour, depth and highlights, never the overall brightness.
+// Tints are neutral in luminance. How much darker the world gets against the sky is a separate value, driven by the mood.
 
 static const float3 LUMA = float3(0.2126, 0.7152, 0.0722);
+static const float RESPONSE = 0.61;
 
 // Upscales road sheen from a quarter of resolution, preferring texels at a similar distance. Edges come from the road mask, which
 // is computed for each screen pixel, so nothing gets blocky and nothing leaks onto cars
@@ -40,46 +41,55 @@ float4 main(PS_IN pin) {
     if (road > 0.01) c += sheenAt(pin.Tex, z) * (road * gSheen.x);
   }
 
-  c = c * (gScale * gWhite.rgb) + 1e-7;
+  // Pure's gamma and film curve compress the scene by about this power on the way to the screen. Everything below works on values with
+  // that already applied, so a colour or a stop here means the same on the screen, and goes back at the end
+  c = 0.18 * pow(c * (gScale / 0.18) + 1e-7, RESPONSE) * gWhite.rgb;
   float luma = dot(c, LUMA);
 
   // Local contrast: gives asphalt, concrete and clouds their depth back. Limited on both sides, so there are no outlines
-  float detail = log2(luma) - txBase.SampleLevel(samLinearClamp, pin.Tex, 0);
-  c *= exp2(gTone.y * detail / (1 + abs(detail)) * lerp(0.3, 1, outside));
+  float base = (txBase.SampleLevel(samLinearClamp, pin.Tex, 0) - log2(0.18)) * RESPONSE + log2(0.18);
+  float detail = log2(luma) - base;
+  c *= exp2(gTone.y * detail / (1 + abs(detail)) * lerp(lerp(0.3, 1, outside), 1.6, sky));
+
+  // Mood: the world gets darker against the sky, and clouds get dark cores with glowing edges. gLand.x and gSky.x are in stops
+  luma = max(dot(c, LUMA), 1e-6);
+  c *= exp2(lerp(gLand.x * outside, gSky.x, sky));
+  luma *= exp2(lerp(gLand.x * outside, gSky.x, sky));
+  float contrast = lerp(lerp(1 + (gTone.x - 1) * 0.4, gTone.x, outside), gSky.y, sky);
+  c *= pow(clamp(luma, 0.002, 1.5) / lerp(0.18, 0.3, sky), contrast - 1);
 
   // Foliage: game greens are far too emerald, real leaves reflect plenty of red. Bright greens such as lamps are left alone
+  luma = dot(c, LUMA);
   float green = saturate((c.g - max(c.r, c.b)) / c.g * 3.2 - 0.08) * gLook.x * saturate(1.6 - luma);
   c.r = lerp(c.r, c.g * 0.93, green * 0.62);
   c.g *= 1 - 0.07 * green;
   c.b *= 1 - 0.12 * green;
 
-  // Cool shade, warm light. Spread over eleven stops, so there is no visible border between the two
+  // Cool shade, warm light. Spread over about seven stops, so there is no visible border between the two
   luma = dot(c, LUMA);
-  c *= lerp(gLow.rgb, gHigh.rgb, smoothstep(-7, 4, log2(luma / 0.18)));
+  c *= lerp(gLow.rgb, gHigh.rgb, smoothstep(-4.2, 3, log2(luma / 0.18)));
 
-  // Shade is lit by blue sky, but eyes adapt to that. Without this shadows on a road turn lavender
+  // Shade is lit by blue sky, but eyes adapt to that. Without this roads turn lavender under an orange sky
   luma = dot(c, LUMA);
-  float blue = saturate((c.b - c.r) / c.b * 3) * (1 - smoothstep(0.02, 0.3, luma)) * outside * (1 - sky);
-  c = lerp(c, luma, gLook.y * blue);
+  float blue = saturate((c.b - min(c.r, c.g)) / c.b * 4) * (1 - smoothstep(0.15, 0.6, luma)) * (1 - sky);
+  c = lerp(c, luma * gLand.yzw, gLook.y * blue);
 
   // Night vision: colours fade in what is barely lit, lamps and lit surfaces keep theirs
-  c = lerp(c, luma * float3(0.965, 1.0, 1.07), gLook.z * saturate(1 - luma / 0.01));
+  c = lerp(c, luma * float3(0.965, 1.0, 1.07), gLook.z * saturate(1 - luma / 0.02));
 
   // Colour. What is already vivid gets less of it, so brake lights and paint do not turn neon
   luma = dot(c, LUMA);
   float peak = max(c.r, max(c.g, c.b));
   float vivid = 1 - min(c.r, min(c.g, c.b)) / peak;
-  c = max(lerp(luma, c, 1 + (gTone.z - 1) * (1 - 0.7 * vivid)), 1e-7);
+  c = max(lerp(luma, c, 1 + (lerp(gTone.z, gSky.z, sky) - 1) * (1 - 0.6 * vivid)), 1e-6);
 
-  // Contrast around middle grey, on luminance so it would not push saturation. Range is limited: deep shade must not close up and
-  // lamps must not explode. Then some light for the cabin
-  luma = dot(c, LUMA);
-  c *= pow(clamp(luma, 0.18 / 32, 0.18 * 16) / 0.18, (gTone.x - 1) * lerp(0.4, 1, outside));
-  c *= 1 + gTone.w * (1 - outside) * 0.03 / (0.03 + luma);
+  // Some light for the cabin
+  c *= 1 + gTone.w * (1 - outside) * 0.012 / (0.012 + luma);
 
   // Highlights: film shoulder for lamps and the sun, before glare. Keeps their colour and keeps white comfortable in a dark room
   peak = max(c.r, max(c.g, c.b));
   c *= peak > gHigh.w ? pow(peak / gHigh.w, -gLow.w) : 1;
 
+  c = 0.18 * pow(c / 0.18, 1 / RESPONSE);
   return float4(c / gScale, 1);
 }

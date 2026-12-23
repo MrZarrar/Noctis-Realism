@@ -69,8 +69,8 @@ function check(name, w)
   for _, k in ipairs{'white', 'low', 'high'} do
     assert(math.abs(0.2126 * s[k].x + 0.7152 * s[k].y + 0.0722 * s[k].z - 1) < 1e-6, name .. ': ' .. k .. ' keeps exposure')
   end
-  LOG[#LOG + 1] = string.format('      %-10s scale %.4f sheen %.2f contrast %.3f colour %.2f cabin %.2f  sun %.2f lights %.2f fog blur %.2f', name, s.scale, s.sheen,
-    s.tone.x, s.tone.z, s.tone.w, CALLS.sun and CALLS.sun[1] or -1, CALLS.lights and CALLS.lights[1] or -1, CALLS.fogBlur and CALLS.fogBlur[1] or -1)
+  LOG[#LOG + 1] = string.format('      %-10s scale %.4f sheen %.2f contrast %.3f colour %.2f land %.2f  sun %.2f lights %.2f fog blur %.2f', name, s.scale, s.sheen,
+    s.tone.x, s.tone.z, s.land.x, CALLS.sun and CALLS.sun[1] or -1, CALLS.lights and CALLS.lights[1] or -1, CALLS.fogBlur and CALLS.fogBlur[1] or -1)
   TONES = {s.tone.x, s.tone.y, s.tone.w, s.low.w, s.high.w}
 end
 check('day', {y = 0.7}) assert(NoctisScene.sheen < 0.05 and not CALLS.mirror)
@@ -102,14 +102,14 @@ function run(hasBase) {
 }
 run(true); run(false)
 
-// Tones of scene.fx for grey input: contrast, cabin light and highlight shoulder have to keep the order of brightness
-for (const contrast of [0.8, 1, 1.05, 1.3]) for (const cabin of [0, 0.7, 2.8]) for (const outside of [0, 1]) {
+// Tones of scene.fx for grey input: mood, contrast, cabin light and shoulder have to keep the order of brightness
+for (const contrast of [0.8, 1, 1.25, 1.6, 1.9]) for (const cabin of [0, 0.7, 2.8]) for (const pivot of [0.18, 0.3]) for (const stops of [0, -1.6]) {
   let last = 0
   for (let ev = -16; ev < 12; ev += 1 / 16) {
-    let v = 0.18 * 2 ** ev
-    v *= (Math.min(Math.max(v, 0.18 / 32), 0.18 * 16) / 0.18) ** ((contrast - 1) * (outside || 0.4))
-    v *= 1 + cabin * (1 - outside) * 0.03 / (0.03 + v)
-    if (v > 6) v *= (v / 6) ** -0.6
+    let v = 0.18 * 2 ** (ev * 0.61 + stops)
+    v *= (Math.min(Math.max(v, 0.002), 1.5) / pivot) ** (contrast - 1)
+    v *= 1 + cabin * 0.012 / (0.012 + v)
+    if (v > 3) v *= (v / 3) ** -0.6
     if (!(v > last)) { console.error(`tones out of order: contrast ${contrast} cabin ${cabin} ev ${ev}`); process.exit(1) }
     last = v
   }

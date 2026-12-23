@@ -51,7 +51,7 @@ local function create(size)
     textures = { txInput = 'dynamic::pp::hdr', ['txDepth.1'] = 'dynamic::pp::depth', txSheen = b.sheen, ['txBase.1'] = b.base },
     values = {
       gView = b.view, gUp = b.up, gSheen = b.sheenValues, gScale = 1,
-      gWhite = s.white, gLow = s.low, gHigh = s.high, gTone = s.tone, gLook = s.look
+      gWhite = s.white, gLow = s.low, gHigh = s.high, gTone = s.tone, gLook = s.look, gLand = s.land, gSky = s.sky
     },
     shader = folder .. 'scene.fx'
   }
