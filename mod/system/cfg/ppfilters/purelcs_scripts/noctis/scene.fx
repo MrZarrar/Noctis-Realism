@@ -1,7 +1,7 @@
 #include "road.hlsl"
 #include "cars.hlsl"
 #include "sky.hlsl"
-// Shader cache does not notice changes in included files, so change this line with any change of road.hlsl, cars.hlsl, sky.hlsl or cabin.hlsl: s1
+// Shader cache does not notice changes in included files, so change this line with any change of road.hlsl, cars.hlsl, sky.hlsl or cabin.hlsl: s3
 
 // Noctis scene pass. Works on the linear HDR picture before Pure exposes and tonemaps it. Values are scaled by gScale first, which
 // puts middle grey of the final picture near 0.18, and are scaled back at the end. Exposure and film curve stay with Pure.
@@ -72,7 +72,7 @@ float3 toWorld(float3 v) { return float3(dot(v, gToWorldX.xyz), dot(v, gUp.xyz),
 // What a car mirrors of the sky at dusk and at night. The game only knows Pure's sky there
 float3 skyTowards(float3 dir) {
   float3 world = toWorld(dir);
-  return __nr_photos(float3(world.x, abs(world.y) + 0.02, world.z), toWorld(gSun.xyz), 3.5).rgb * smoothstep(-0.12, 0.08, world.y);
+  return __nr_photos(float3(world.x, abs(world.y) + 0.02, world.z), toWorld(gSun.xyz), 3.5).rgb * smoothstep(0.02, 0.34, world.y);
 }
 
 float hash2(float2 p) { return frac(sin(dot(p, float2(127.1, 311.7))) * 43758.5453); }
@@ -237,7 +237,9 @@ float4 main(PS_IN pin) {
   if (car.x > 0.01 && surface.a > 0 && gPaint * gHaze.w > 0.01) {
     float3 view = normalize(here);
     float3 mirror = 0.18 * pow(max(skyTowards(reflect(view, surface.rgb)), 1e-5) / 0.18, 1 / RESPONSE);
-    float amount = (0.035 + 0.7 * pow(1 - saturate(-dot(view, surface.rgb)), 3.6)) * saturate(1.3 - bends * 5) * car.x * gHaze.w * (1 - smoothstep(1, 3, dot(c, LUMA)));
+    float amount = (0.035 + 0.7 * pow(1 - saturate(-dot(view, surface.rgb)), 3.6)) * saturate(1.3 - bends * 9) * car.x * gHaze.w * (1 - smoothstep(1, 3, dot(c, LUMA)));
+    // Tyres, rims and grilles are darker than any paint
+    amount *= lerp(0.12, 1, saturate(dot(c, LUMA) / (0.05 * dot(mirror, LUMA) + 1e-4) - 0.15));
     c = c * (1 - 0.6 * saturate(amount)) + mirror * amount;
   }
 
