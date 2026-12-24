@@ -1,7 +1,7 @@
 #include "road.hlsl"
 #include "cars.hlsl"
 #include "sky.hlsl"
-// Shader cache does not notice changes in included files, so change this line with any change of road.hlsl, cars.hlsl, sky.hlsl or cabin.hlsl: t5
+// Shader cache does not notice changes in included files, so change this line with any change of road.hlsl, cars.hlsl, sky.hlsl or cabin.hlsl: t7
 
 // Noctis scene pass. Works on the linear HDR picture before Pure exposes and tonemaps it. Values are scaled by gScale first, which
 // puts middle grey of the final picture near 0.18, and are scaled back at the end. Exposure and film curve stay with Pure.
@@ -108,7 +108,7 @@ float covered(float3 at) {
   float r = 0;
   [unroll]
   for (int i = 0; i < 8; ++i) {
-    float d = txRoof.SampleLevel(samPointClamp, uv + float2(cos(i * 2.4), sin(i * 2.4)) * sqrt((i + 0.5) / 8) * gRoofAt.w, 0);
+    float d = txRoof.SampleLevel(samLinearClamp, uv + float2(cos(i * 2.4), sin(i * 2.4)) * sqrt((i + 0.5) / 8) * gRoofAt.w, 0);
     r += smoothstep(0.75, 1.1, (d - p.z) / (q.z - p.z)) / 8;
   }
   float2 rim = saturate(min(uv, 1 - uv) * 30);
@@ -264,7 +264,7 @@ float4 main(PS_IN pin) {
   if (white_ > 0.01) {
     float around = exp2(txBase.SampleLevel(samLinearClamp, pin.Tex, 0)), own = dot(c, LUMA);
     white_ *= 1 - smoothstep(2, 5, own);
-    float3 snow = max(max(around * 2.4, own * 1.5) * lerp(1, 0.75 + 0.5 * drift, 0.7), 0.004) * float3(0.94, 0.98, 1.06);
+    float3 snow = max(max(around * 2.4, own * 1.5) * lerp(1, 0.75 + 0.5 * drift, 0.7), 0.016) * float3(0.94, 0.98, 1.06);
     c = lerp(c, snow, white_);
   }
 

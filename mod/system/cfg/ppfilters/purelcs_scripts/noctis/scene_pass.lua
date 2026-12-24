@@ -103,7 +103,6 @@ local function updateRoof(s)
       roof.shot = ac.GeometryShot(ac.findNodes('trackRoot:yes'), vec2(1024, 1024), 1, true)
       roof.shot:setShadersType(render.ShadersType.SampleDepth)
       roof.shot:setOrthogonalParams(vec2(roofSize, roofSize), 600)
-      roof.shot:setClippingPlanes(1, 600)
       roof.shot:setGrass(false)
       roof.shot:setSky(false)
       roof.shot:setParticles(false)
@@ -116,7 +115,7 @@ local function updateRoof(s)
   local dx, dz = camPos.x - roof.at.x, camPos.z - roof.at.z
   if dx * dx + dz * dz > 2500 or math.abs(camPos.y - roof.at.y) > 60 then
     roof.at:set(camPos.x, camPos.y, camPos.z)
-    roof.from:set(camPos.x + camLook.x * 90, camPos.y + 250, camPos.z + camLook.z * 90)
+    roof.from:set(camPos.x + camLook.x * 90, camPos.y + 200, camPos.z + camLook.z * 90)
     roof.shot:update(roof.from, roof.down, roof.north, 0)
     roof.matrix:set(roof.shot:viewMatrix():mul(roof.shot:projectionMatrix()))
   end
