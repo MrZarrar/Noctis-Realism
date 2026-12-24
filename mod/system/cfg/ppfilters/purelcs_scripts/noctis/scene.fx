@@ -1,7 +1,7 @@
 #include "road.hlsl"
 #include "cars.hlsl"
 #include "sky.hlsl"
-// Shader cache does not notice changes in included files, so change this line with any change of road.hlsl, cars.hlsl, sky.hlsl or cabin.hlsl: w1
+// Shader cache does not notice changes in included files, so change this line with any change of road.hlsl, cars.hlsl, sky.hlsl or cabin.hlsl: w2
 
 // Noctis scene pass. Works on the linear HDR picture before Pure exposes and tonemaps it. Values are scaled by gScale first, which
 // puts middle grey of the final picture near 0.18, and are scaled back at the end. Exposure and film curve stay with Pure.
@@ -603,7 +603,7 @@ float4 main(PS_IN pin) {
   [branch]
   if (gCamera.x > 0) {
     float around = 0.18 * pow(max(txWhite.Load(int3(0, 0, 0)).a, 1e-5) / 0.18, RESPONSE);
-    float middle = lerp(gCamera.y, clamp(around * 1.7, gCamera.y * 0.6, gCamera.y * 1.8), 0.75);
+    float middle = lerp(gCamera.y, clamp(around * 1.7, 0.034, gCamera.y * 1.8), 0.75);
     float strength = gCamera.x * lerp(0.5, 1, outside);
     luma = max(dot(c, LUMA), 1e-6);
     float x = log2(luma / middle), harder = (gCamera.z - 1) * strength;
@@ -620,9 +620,10 @@ float4 main(PS_IN pin) {
     c = lerp(c, luma * float3(1.02, 1, 0.97), 0.55 * asphalt);
     c *= exp2(y - x);
     luma = dot(c, LUMA);
-    c = max(lerp(luma, c, 1 + 0.26 * strength * lerp(0.45, 1, saturate(gLook.z * 2.8)) * (1 - 1.3 * painted)), 1e-6);
+    c = max(lerp(luma, c, 1 + 0.26 * strength * lerp(0.45, 1, saturate(gLook.z * 2.8)) * (1 - 1.3 * painted) * smoothstep(0.05, 0.4, neutral)), 1e-6);
     float3 gold = lerp(float3(1.055, 1, 0.846), float3(1.025, 1, 0.93), saturate(gLook.z * 2.8));
-    c *= lerp(1, gold / dot(gold, LUMA), strength * smoothstep(-1.5, 2.5, log2(luma / 0.18)));
+    // Under one coloured kind of lamp everything has that colour already, more of it is neon
+    c *= lerp(1, gold / dot(gold, LUMA), strength * smoothstep(0.05, 0.4, neutral) * smoothstep(-1.5, 2.5, log2(luma / 0.18)));
 
     // A low sun mirrors itself between the lenses: a few faint spots on the other side of the picture
     [branch]

@@ -74,13 +74,17 @@ local lastStatus, lastButton, lastHue, lastLight, running = nil, nil, nil, nil, 
 
 local lerp, saturate, invSat = math.lerp, math.saturateN, math.lerpInvSat
 
--- Picks a value by time of day
+-- Picks a value by time of day. In a tunnel it is night at noon
+local tunnel = 0
 local function byTime(day, twilight, night)
-  return lerp(lerp(day, night, mood.night), twilight, mood.twilight)
+  return lerp(lerp(day, night, math.max(mood.night, tunnel)), twilight, mood.twilight * (1 - tunnel))
 end
 
 local soaked -- how wet roads are, nil until the first frame
 local function updateMood(dt)
+  local car = ac.getCar(math.max(0, ac.getSim().focusedCar))
+  local open = car and car.rawAmbientOcclusion or 1
+  tunnel = tunnel + (invSat(open, 0.3, 0.08) - tunnel) * math.min(1, dt * 1.6)
   local y = pure.stellar.getSunDirection().y
   local overcast = saturate(pure.world.getOvercast())
   local fog = saturate(pure.world.getFog())
@@ -261,7 +265,7 @@ local function updateScene()
     byTime(0.3, 0.45, 0.6) * get('Local contrast'), -- too much of this by day makes a game look like a filter
     get('Colour') * (1 + amount * byTime(0.06, 0.18, 0.08)),
     get('Cabin light') * byTime(2.7, 2.7, 0.5))
-  s.look:set(get('Natural foliage') * (1 - 0.7 * mood.night), math.min(1, amount) * byTime(0.15, 0.3, 0.1), 0.35 * amount * mood.night, get('Car shine') * math.min(1, amount) * byTime(0, 0.5, 1))
+  s.look:set(get('Natural foliage') * (1 - 0.7 * mood.night), math.min(1, amount) * byTime(0.15, 0.3, 0.1), 0.35 * amount * math.max(mood.night, tunnel), get('Car shine') * math.min(1, amount) * byTime(0, 0.5, 1))
 
   -- These were tuned on frames captured in the game with tools/preview_frame.py. Pure leaves dusk and rain very dark, so the world
   -- needs light there. Mood above 1 takes it away again

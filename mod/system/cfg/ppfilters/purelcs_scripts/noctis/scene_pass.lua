@@ -500,7 +500,7 @@ local function draw(params, exposure, mainPass, updateExposure, size, input)
   b.glowWide:gaussianBlurFrom(b.glowTemp, 63)
 
   if s.wet.x > 0 then
-    b.wetParams:set(s.ripples, 60 / s.scale, s.mood.rain, s.skyTime % 3600)
+    b.wetParams:set(s.ripples, 16 / s.scale, s.mood.rain, s.skyTime % 3600)
     b.passWet.textures.txInput = input
     b.passWet.values.gScale = s.scale
     if not b.wet:updateWithShader(b.passWet) then return input end
