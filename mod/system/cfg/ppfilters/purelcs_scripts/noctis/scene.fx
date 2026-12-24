@@ -36,7 +36,7 @@ float4 main(PS_IN pin) {
   float outside = smoothstep(gWet.z * 0.7, gWet.z * 1.15, z);
   float sky = depth >= SKY_DEPTH ? 1 : 0;
 
-  float road = 0;
+  float road = 0, mirrored = 0;
   [branch]
   if (outside > 0 && z < 280) {
     float3 pos = __nr_viewDir(pin.Tex, gView) * z;
@@ -71,6 +71,7 @@ float4 main(PS_IN pin) {
         float amount = saturate(road * fresnel * max(puddle, damp * 0.75 * (0.5 + 0.5 * grain)) * gWet.y * saturate(soft.a * 20));
         c *= lerp(1, 0.48, road * max(puddle * 0.9, saturate(gWet.x * 1.6) * 0.8) * saturate(gWet.y));
         c = lerp(c, mirror, amount);
+        mirrored = amount;
       }
     }
   }
@@ -133,8 +134,10 @@ float4 main(PS_IN pin) {
   // Mood: the world gets darker against the sky, and clouds get dark cores with glowing edges. gLand.x and gSky.x are in stops
   luma = max(dot(c, LUMA), 1e-6);
   float cloud = luma;
-  c *= exp2(lerp(gLand.x * outside, gSky.x, sky));
-  luma *= exp2(lerp(gLand.x * outside, gSky.x, sky));
+  // At night only what is dark gets lifted, roads under lamps are bright enough
+  float stops = lerp(gLand.x * outside * lerp(1, 1 - smoothstep(0.03, 0.3, luma), saturate(gLook.z * 2.8) * step(0, gLand.x)), gSky.x, sky);
+  c *= exp2(stops);
+  luma *= exp2(stops);
   float contrast = lerp(lerp(1 + (gTone.x - 1) * 0.4, gTone.x, outside), gSky.y, sky);
   // Contrast stops darkening the ground a bit above black, or black cars and wet asphalt lose all shape
   c *= pow(clamp(luma, lerp(0.04, 0.002, sky), 1.5) / lerp(0.18, 0.3, sky), contrast - 1);
@@ -149,6 +152,17 @@ float4 main(PS_IN pin) {
   float sunAngle = acos(clamp(dot(dir, gSun.xyz), -1, 1));
   float3 sunTint = lerp(float3(1, 0.93, 0.8), float3(1, 0.68, 0.34), gSunset);
   c += (2.2 * exp(-sunAngle * 45) + 0.5 * exp(-sunAngle * 11) + 0.16 * exp(-sunAngle * 3.2)) * gSun.w * lerp(0.22, 1, sky) * outside * sunTint;
+
+  // Colours of the sky: rose and gold low down and towards the sun, violet overhead, pink on lit sides of clouds and mauve in their
+  // shade, the way thin high cloud and haze scatter light at the best hours. Brightness stays as it was, so clouds keep all their detail.
+  // Haze in front of the city and wet roads take the same colours, otherwise the sky looks pasted in
+  float dream = gSkyLow.w * max(sky, max(haze * 0.7, mirrored * 0.75 * saturate(1.3 - 2 * dot(c, LUMA)))) * outside;
+  float lit = smoothstep(-1.3, 1.1, detail);
+  float3 hue = lerp(gSkyLow.rgb, gSkyHigh.rgb, smoothstep(0.02, 0.5, abs(dot(dir, gUp.xyz))));
+  hue *= lerp(gSkyShade.rgb, gSkyLit.rgb, lerp(0.5, lit, sky)) * lerp(float3(0.95, 0.97, 1.12), float3(1.12, 0.98, 0.86), saturate(dot(dir, gSun.xyz) * 0.5 + 0.5));
+  // By day the blue of the sky stays and is only tinted, at night there is hardly any colour to keep
+  float3 tinted = lerp(dot(c, LUMA), c, gSkyHigh.w * sky) * hue;
+  c = lerp(c, tinted * dot(c, LUMA) / max(dot(tinted, LUMA), 1e-6), saturate(dream));
 
   // Foliage: game greens are far too emerald, real leaves reflect plenty of red. Bright greens such as lamps are left alone
   luma = dot(c, LUMA);

@@ -22,7 +22,7 @@ STUB = '''
 SamplerState samLinear, samLinearSimple, samLinearClamp, samPointClamp;
 struct PS_IN { float4 PosH : SV_POSITION; float2 Tex : TEXCOORD0; };
 cbuffer cb : register(b0) {
-  float4 gView, gUp, gParams, gTexel, gToWorldX, gToWorldZ, gSheen, gWhite, gLow, gHigh, gTone, gLook, gLand, gSky, gAir, gCityLow, gCityHigh, gWet, gSun, gMoon; float gScale, gSunset;
+  float4 gView, gUp, gParams, gTexel, gToWorldX, gToWorldZ, gSheen, gWhite, gLow, gHigh, gTone, gLook, gLand, gSky, gAir, gCityLow, gCityHigh, gWet, gSun, gMoon, gSkyLow, gSkyHigh, gSkyLit, gSkyShade; float gScale, gSunset;
 }
 '''
 TEX = {

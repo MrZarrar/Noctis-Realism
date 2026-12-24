@@ -24,7 +24,7 @@ end
 vec2, vec3, vec4 = vec, vec, vec
 rgb = function () return {set = function (s, r, g, b) assert(r >= 0 and r == r) s.r = r return s end} end
 world = {y = 0.7, overcast = 0, fog = 0, rain = 0, wet = 0, exposure = 0.03, native = true, engine = 2}
-SKY = {ScatteredClouds = {sections = {1, 2, 3}}, Clear = {sections = {9}}}
+SKY = {ScatteredClouds = {sections = {1, 2, 3}}, Clear = {sections = {9}}, Squalls = {sections = {{sunangle = -10}, 2}}, Rain = {sections = {8}}}
 function table.clear(t) for k in pairs(t) do t[k] = nil end end
 function PURE__2DCLOUDS_get_weather(n) return SKY[n] end
 function PURE__2DCLOUDS_duplicate_weather(a, b) for i, v in ipairs(SKY[a].sections) do SKY[b].sections[i] = v end end
@@ -81,7 +81,7 @@ function check(name, w)
   TONES = {s.tone.x, s.tone.y, s.tone.w, s.low.w, s.high.w}
 end
 check('day', {y = 0.7}) assert(CALLS.spill < 0.02 and NoctisScene.sheen < 0.05 and not CALLS.mirror)
-assert(#SKY.Clear.sections == 3, 'clear sky has clouds')
+assert(#SKY.Clear.sections == 3 and #SKY.Rain.sections == 2, 'skies have clouds') assert(SKY.Rain.sections[1].staticLighting, 'night clouds are lit')
 check('overcast', {overcast = 1, shadow = 1}) assert(CALLS.sun[1] == 0, 'no shafts under clouds')
 check('sunset', {y = 0.05, overcast = 0, shadow = 0, exposure = 0.08})
 check('night', {y = -0.5, exposure = 0.3}) assert(NoctisScene.sheen > 0.05 and NoctisScene.sheen < 0.5 and CALLS.sun[1] == 0)

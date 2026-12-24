@@ -32,6 +32,10 @@ NoctisScene = {
   look = vec4(0, 0, 0, 0),        -- foliage, calming of blue shade, night vision
   land = vec4(0, 0, 0, 0),        -- brightness of the world in stops, share of white shine taken off paint, unused, kept share of real colour
   sky = vec4(0, 1, 1, 0),         -- brightness in stops, contrast, saturation
+  skyLow = vec4(1, 1, 1, 0),      -- colours of the sky near the horizon, w: how much of them
+  skyHigh = vec4(1, 1, 1, 0),     -- overhead
+  skyLit = vec4(1, 1, 1, 0),      -- on lit sides of clouds
+  skyShade = vec4(1, 1, 1, 0),    -- in their shade
   air = vec4(0, 0, 1, 0),         -- amount of haze, 1 / distance, its brightness, strength of glow
   cityLow = vec4(0, 0, 0, 0),     -- light of the city at the horizon and higher up
   cityHigh = vec4(0, 0, 0, 0),
@@ -84,6 +88,22 @@ end
 
 local get = pure.script.ui.getValue
 
+-- Colours of the sky by day, under clouds, at twilight and at night, and how much of them. Real skies get these colours at the best
+-- hours of the year, here they come every day
+local skyColours = {
+  skyLow = { { 1.55, 0.90, 0.80 }, { 1.42, 0.90, 0.90 }, { 1.80, 0.76, 0.60 }, { 1.62, 0.72, 0.98 } },
+  skyHigh = { { 0.62, 0.88, 1.75 }, { 0.88, 0.88, 1.42 }, { 1.05, 0.76, 1.50 }, { 0.92, 0.74, 1.70 } },
+  skyLit = { { 1.45, 0.95, 0.74 }, { 1.42, 0.94, 0.80 }, { 1.40, 0.90, 0.78 }, { 1.32, 0.92, 0.88 } },
+  skyShade = { { 0.72, 0.98, 1.36 }, { 0.76, 0.96, 1.34 }, { 0.80, 0.90, 1.38 }, { 0.80, 0.94, 1.26 } },
+}
+local skyAmounts = { 0.62, 0.6, 0.5, 0.66 }
+local skyKept = { 0.9, 0.5, 0.35, 0 }
+
+local function byMood(t, i)
+  local v = lerp(i and t[1][i] or t[1], i and t[2][i] or t[2], mood.overcast)
+  return lerp(lerp(v, i and t[4][i] or t[4], mood.night), i and t[3][i] or t[3], mood.twilight)
+end
+
 local function updateScene()
   local s = NoctisScene
   local amount = get('Noctis look')
@@ -118,6 +138,10 @@ local function updateScene()
     math.min(1, 0.45 * get('Paint colour')))
   s.sky:set(amount * (byTime(-0.12, 0.18, 0) - 0.1 * mood.overcast) - 0.5 * darker, 1 + amount * byTime(0.28, 0.4, 0.2),
     get('Colour') * (1 + amount * byTime(0.1, 0.45, 0.1)), byTime(1.03, 1.08, 1.3))
+
+  for key, t in pairs(skyColours) do s[key]:set(byMood(t, 1), byMood(t, 2), byMood(t, 3), 0) end
+  s.skyHigh.w = byMood(skyKept)
+  s.skyLow.w = math.min(0.95, byMood(skyAmounts) * get('Dreamy sky') * math.min(1, amount))
 
   -- Wet look: damp asphalt with puddles in any weather, more of them once it rains, when it goes on top of the water RainFX draws
   local wish = get('Wet look')
@@ -201,12 +225,12 @@ local function updateAir(dt)
   pure.script.ui.setString('Running', status)
   if status ~= lastStatus then
     lastStatus = status
-    ac.log('Noctis Realism 1.0.3: ' .. status)
+    ac.log('Noctis Realism 1.1.0: ' .. status)
   end
 end
 
 function init_pure_script()
-  pure.script.setVersion(1.02)
+  pure.script.setVersion(1.03)
   pure.script.setAuthor('MrZarrar')
   pure.script.resetSettingsWithNewVersion()
   if pure.system.isHDR() then pure.pp.forceYEBISBypass() end
@@ -215,29 +239,30 @@ function init_pure_script()
   add.addPage('Noctis')
   add.addStateString('Running', 'CSP engine, sun shafts, headlight beams')
   if not hasBaseLook then add.addText('Pure base look was not found, install Pure 3.59 again') end
-  add.addSliderFloat('Noctis look', 1, 0, 2, 'Colour and depth of Noctis over Pure. 0 turns these off for comparison')
-  add.addSliderFloat('Wet look', 1, 0, 2, 'Damp asphalt with puddles that mirror cars, lamps and sky. Only looks, grip does not change. 0 is a dry road')
-  add.addSliderFloat('Mood', 1, 0, 2, 'Higher is darker and more dramatic, lower shows more')
-  add.addSliderFloat('Atmosphere', 1, 0, 2.6, 'Haze that separates near from far and carries light')
-  add.addSliderFloat('City glow', 1, 0, 5, 'Amber horizon and violet night sky. 0 for tracks in the wild')
-  add.addSliderFloat('Lamp glow', 1, 0, 6, 'Halos around street lamps, headlights and tail lights')
-  add.addSliderFloat('Contrast', 1, 0.6, 1.6, 'Contrast around middle grey')
+  add.addSliderFloat('Noctis look', 1.23, 0, 2, 'Colour and depth of Noctis over Pure. 0 turns these off for comparison')
+  add.addSliderFloat('Wet look', 1.35, 0, 2, 'Damp asphalt with puddles that mirror cars, lamps and sky. Only looks, grip does not change. 0 is a dry road')
+  add.addSliderFloat('Mood', 1.19, 0, 2, 'Higher is darker and more dramatic, lower shows more')
+  add.addSliderFloat('Atmosphere', 1.7, 0, 2.6, 'Haze that separates near from far and carries light')
+  add.addSliderFloat('Dreamy sky', 1, 0, 1.8, 'Pinks, reds and purples in the sky and clouds at any time of day. 0 is the plain sky')
+  add.addSliderFloat('City glow', 3.2, 0, 5, 'Amber horizon and violet night sky. 0 for tracks in the wild')
+  add.addSliderFloat('Lamp glow', 1.5, 0, 6, 'Halos around street lamps, headlights and tail lights')
+  add.addSliderFloat('Contrast', 1.2, 0.6, 1.6, 'Contrast around middle grey')
   add.addSliderFloat('Local contrast', 0.5, 0, 3, 'Depth of asphalt, concrete and clouds')
   add.addSliderFloat('Colour', 1, 0, 2, 'Vivid colours are changed less')
-  add.addSliderFloat('Paint colour', 1, 0, 1.4, 'Takes white shine off car paint under lamps, so yellow stays yellow. 0 is how the game draws it')
+  add.addSliderFloat('Paint colour', 1.04, 0, 1.4, 'Takes white shine off car paint under lamps, so yellow stays yellow. 0 is how the game draws it')
   add.addSliderFloat('Warmth', 0, -1, 1, 'White balance')
   add.addSliderFloat('Natural foliage', 0.5, 0, 1, 'Moves emerald greens towards olive')
-  add.addSliderFloat('Cabin light', 0.6, 0, 2, 'Lifts dark parts of the cabin only')
-  add.addSliderFloat('Screen light in cabin', 1, 0, 3, 'How much gauges and screens light up the cabin around them')
+  add.addSliderFloat('Cabin light', 0.9, 0, 2, 'Lifts dark parts of the cabin only')
+  add.addSliderFloat('Screen light in cabin', 1.6, 0, 3, 'How much gauges and screens light up the cabin around them')
   add.addSliderFloat('Soft highlights', 0.7, 0, 1.5, 'Calms lamps, sun and their glare')
   add.addSeparator()
-  add.addSliderFloat('Road reflections', 1, 0, 2, 'Lamps and tail lights on dry and damp roads at night. 0 also saves GPU time')
-  add.addSliderFloat('Headlight reach', 1.1, 0.5, 1.5, 'Range of dynamic lights')
-  add.addSliderFloat('Headlight beams', 1, 0, 2, 'Light in the air in front of lamps, needs the CSP engine')
-  add.addSliderFloat('Sun glow', 1, 0, 3, 'Light spread around the sun, orange when it is low')
+  add.addSliderFloat('Road reflections', 1.17, 0, 2, 'Lamps and tail lights on dry and damp roads at night. 0 also saves GPU time')
+  add.addSliderFloat('Headlight reach', 1, 0.5, 1.5, 'Range of dynamic lights')
+  add.addSliderFloat('Headlight beams', 1.48, 0, 2, 'Light in the air in front of lamps, needs the CSP engine')
+  add.addSliderFloat('Sun glow', 1.75, 0, 3, 'Light spread around the sun, orange when it is low')
   add.addSliderFloat('Sun shafts', 1, 0, 2, 'Sunlight in the air, needs the CSP engine')
   add.addCheckbox('Capture frame for tuning', false, 'Each click saves the current picture with real light and depth on this PC, about 15 MB')
-  add.addCheckbox('Clouds in clear weather', true, 'Photographed clouds in place of an empty sky. Takes effect after a restart of the session')
+  add.addCheckbox('Clouds in clear weather', true, 'Photographed clouds in place of an empty or flat grey sky, also in rain. Takes effect after a restart of the session')
   add.addCheckbox('Match virtual mirror', true, 'Virtual mirror goes through the same processing as the road. Off: separate mirror shader of Pure')
 
   if hasBaseLook then
@@ -257,19 +282,40 @@ end
 -- its AgX part takes colour from paint
 local curve = { custom_tonemapping = { values = { c = 0, gain = 0, agx_mix = 0 } } }
 
--- Most servers run Clear or LightRain weather, and Pure's sky for Clear is nearly empty. It gets the photographs of scattered clouds,
--- with their own sunset, twilight and night versions. Only the sky changes, light and weather stay as the server wants them
+-- Pure's sky for Clear is nearly empty, and overcast, rain and snow share a flat grey one. They get photographs of scattered and of storm
+-- clouds, which have their own sunset, twilight and night versions. Only the sky changes, weather stays as the server wants it
 local skiesReady = false
+local betterSkies = {
+  Clear = 'ScatteredClouds', OvercastClouds = 'Squalls', Drizzle = 'Squalls', HeavyDrizzle = 'Squalls', Rain = 'Squalls', HeavyRain = 'Squalls',
+  Thunderstorm = 'Squalls', HeavyThunderstorm = 'Squalls', Snow = 'Squalls', HeavySnow = 'Squalls', Sleet = 'Squalls', HeavySleet = 'Squalls'
+}
 local function assignSkies()
   if skiesReady or not PURE__2DCLOUDS_get_weather or not PURE__2DCLOUDS_duplicate_weather then return end
-  local from, to = PURE__2DCLOUDS_get_weather('ScatteredClouds'), PURE__2DCLOUDS_get_weather('Clear')
-  if not from or not from.sections or #from.sections == 0 or not to or not to.sections then return end
+  for _, name in ipairs({ 'ScatteredClouds', 'Squalls', 'Clear' }) do
+    local w = PURE__2DCLOUDS_get_weather(name)
+    if not w or not w.sections or #w.sections == 0 then return end
+  end
   skiesReady = true
   if not get('Clouds in clear weather') then return end
-  table.clear(to.sections)
-  PURE__2DCLOUDS_duplicate_weather('ScatteredClouds', 'Clear')
+  for name, from in pairs(betterSkies) do
+    local to = PURE__2DCLOUDS_get_weather(name)
+    if to and to.sections then
+      table.clear(to.sections)
+      PURE__2DCLOUDS_duplicate_weather(from, name)
+    end
+  end
+  -- Pure lights clouds at night by the moon alone, so without one they are black. Over a city they never are
+  for _, name in ipairs({ 'Clear', 'FewClouds', 'ScatteredClouds', 'BrokenClouds', 'Windy', 'Squalls', 'LightRain', 'LightDrizzle', 'LightSnow',
+      'OvercastClouds', 'Drizzle', 'HeavyDrizzle', 'Rain', 'HeavyRain', 'Snow', 'HeavySnow', 'Thunderstorm', 'HeavyThunderstorm' }) do
+    local w = PURE__2DCLOUDS_get_weather(name)
+    for _, section in ipairs(w and w.sections or {}) do
+      if type(section) == 'table' and (section.sunangle or 0) <= -9 and (section.sunangle or 0) >= -90 then
+        section.staticLighting, section.staticLightingValue = true, 0.5
+      end
+    end
+  end
   if PURE__2DCLOUDS_doInstantFade then PURE__2DCLOUDS_doInstantFade() end
-  ac.log('Noctis Realism: photographed clouds in clear weather')
+  ac.log('Noctis Realism: photographed clouds in all weather')
 end
 
 function update_pure_script(dt)
