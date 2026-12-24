@@ -1,5 +1,6 @@
 #include "road.hlsl"
-// Shader cache does not notice changes in included files, so change this line with any change of road.hlsl: p4
+#include "cars.hlsl"
+// Shader cache does not notice changes in included files, so change this line with any change of road.hlsl or cars.hlsl: p5
 
 // Noctis scene pass. Works on the linear HDR picture before Pure exposes and tonemaps it. Values are scaled by gScale first, which
 // puts middle grey of the final picture near 0.18, and are scaled back at the end. Exposure and film curve stay with Pure.
@@ -29,6 +30,46 @@ float3 sheenAt(float2 uv, float z) {
   return lerp(sum / max(weights, 1e-4), wide.rgb, 0.6);
 }
 
+float4 cells(float2 p, float layer) { return txNoise3D.SampleLevel(samLinearSimple, float3(p.x, layer, p.y), 0); }
+
+// Grain, relief and stains of asphalt and concrete, fixed to the world, on any map. Fades where a pixel covers more than the detail.
+// Returns brightness. n: which way the surface faces, world: position in metres, ground: 1 for roads, 0 for walls
+float material(float3 world, float3 n, float ground, float z, float3 sun) {
+  bool side = abs(n.x) > abs(n.z);
+  float2 p = ground > 0.5 ? world.xz : float2(side ? world.z : world.x, world.y);
+  float2 s = ground > 0.5 ? sun.xz : float2(side ? sun.z : sun.x, sun.y);
+  float pixel = z * gView.y * gTexel.y * 2;
+  float fine = 1 - smoothstep(0.004, 0.02, pixel), coarse = 1 - smoothstep(0.02, 0.12, pixel);
+  float result = 1;
+  [branch]
+  if (coarse > 0) {
+    // Stones: height here compared to height a bit towards the sun gives light and shade
+    float a = cells(p / 0.31, 0.21).z, b = cells(p / 1.7, 0.47).z;
+    float a2 = cells((p + s * 0.006) / 0.31, 0.21).z, b2 = cells((p + s * 0.03) / 1.7, 0.47).z;
+    result *= 1 + fine * clamp((a - a2) * 1.5 + (a - 0.5) * 0.34, -0.4, 0.4) + coarse * clamp((b - b2) * 0.8 + (b - 0.5) * 0.2, -0.3, 0.3);
+  }
+  // Stains and repairs, and on walls streaks where rain runs down
+  float large = cells(p / 13, 0.7).y * 0.6 + cells(p / 37, 0.1).x * 0.4;
+  result *= 1 + (large - 0.5) * lerp(0.28, 0.34, ground);
+  float streaks = cells(p / float2(2.9, 60), 0.33).z * 0.6 + cells(p / float2(11, 90), 0.9).y * 0.4;
+  return result * (1 - 0.34 * (1 - ground) * smoothstep(0.5, 0.78, streaks) * (1 - smoothstep(0.05, 0.4, pixel)));
+}
+
+float3 photo(Texture2D tx, float2 uv) {
+  float3 v = tx.SampleLevel(samLinearSimple, uv, 5.5).rgb;
+  return v * v * v * 1.5;
+}
+
+// What a car mirrors of the sky at dusk and at night. The game only knows Pure's sky there
+float3 skyTowards(float3 dir) {
+  float up = dot(dir, gUp.xyz);
+  float az = atan2(dot(dir, gToWorldX.xyz), dot(dir, gToWorldZ.xyz)), sunAz = atan2(dot(gSun.xyz, gToWorldX.xyz), dot(gSun.xyz, gToWorldZ.xyz));
+  float turn = (az - sunAz) / 6.2831853 * gTurn.x + 0.6, free = az / 6.2831853 * gTurn.x + gTurn.y;
+  float v = clamp((90 - degrees(asin(saturate(abs(up))))) / 93, 0.02, 0.96);
+  return (photo(txDuskGold, float2(turn, v)) * gMix.x + photo(txDuskRose, float2(turn, v)) * gMix.y + photo(txNightClear, float2(free, v)) * gMix.z
+    + photo(txNightClouds, float2(free, v)) * gMix.w) * smoothstep(-0.25, 0.15, up);
+}
+
 float4 main(PS_IN pin) {
   float4 input = txInput.SampleLevel(samPointClamp, pin.Tex, 0);
   float3 c = max(input.rgb, 0);
@@ -39,6 +80,13 @@ float4 main(PS_IN pin) {
   float sky = depth >= SKY_DEPTH ? 1 : 0;
 
   float road = 0, mirrored = 0;
+  float2 car = 0;
+  float3 here = __nr_viewDir(pin.Tex, gView) * z;
+  float4 surface = z < 600 ? txSurface.SampleLevel(samLinearClamp, pin.Tex, 0) : 0;
+  surface.rgb = surface.a > 0 ? normalize(surface.rgb + 1e-5) : 0;
+  float bends = length(fwidth(surface.rgb));
+  [branch]
+  if (outside > 0 && z < 130) car = __nr_cars(here);
   [branch]
   if (outside > 0 && z < 280) {
     float3 pos = __nr_viewDir(pin.Tex, gView) * z;
@@ -50,6 +98,7 @@ float4 main(PS_IN pin) {
       float around = txWetSoft.SampleLevel(samLinearClamp, pin.Tex, 0).a;
       road = max(road, smoothstep(0.78, 0.92, around)) * smoothstep(0.42, 0.8, around);
     }
+    road *= 1 - car.x;
     [branch]
     if (road > 0.01) {
       // Grain of the asphalt breaks soft reflections up. They fade towards the camera, where the view gets too steep to mirror anything
@@ -74,7 +123,7 @@ float4 main(PS_IN pin) {
         [unroll]
         for (int k = -4; k <= 4; ++k) soft += txWetSoft.SampleLevel(samLinearClamp, pin.Tex + float2(0, k * 0.0085), 0) * (5 - abs(k)) / 25.;
         float3 streak = soft.rgb / max(soft.a, 1e-3);
-        float3 mirror = lerp(streak, sharp.a > 0.02 ? sharp.rgb / sharp.a : streak, lerp(lerp(0.3, 0.6, smoothstep(12, 60, z)), 1, puddle));
+        float3 mirror = lerp(streak, sharp.a > 0.02 ? sharp.rgb / sharp.a : streak, lerp(lerp(0.3, 0.6, smoothstep(12, 60, z)), 1, puddle) * lerp(0.25, 1, smoothstep(5, 14, z)));
         float facing = saturate(-dot(normalize(pos), gUp.xyz));
         float fresnel = 0.03 + 0.97 * pow(1 - facing, 4.4);
         float amount = saturate(road * fresnel * max(puddle, damp * 0.75 * (0.5 + 0.5 * grain)) * gWet.y * saturate(soft.a * 20));
@@ -88,6 +137,42 @@ float4 main(PS_IN pin) {
   // Pure's gamma and film curve compress the scene by about this power on the way to the screen. Everything below works on values with
   // that already applied, so a colour or a stop here means the same on the screen, and goes back at the end
   c *= gScale;
+
+  // Materials: see above. Only on what is flat, grey and no car, so paint, signs, glass, trees and grass are left alone
+  float facingUp = dot(surface.rgb, gUp.xyz);
+  [branch]
+  if (surface.a > 0 && outside > 0 && z < 160 && gMaterial.x > 0) {
+    float colour = 1 - min(c.r, min(c.g, c.b)) / (max(c.r, max(c.g, c.b)) + 1e-6);
+    float wall = 1 - smoothstep(0.12, 0.3, abs(facingUp));
+    float amount = max(road, wall) * saturate(1 - bends * 6) * (1 - car.x) * (1 - smoothstep(0.3, 0.55, colour)) * (1 - smoothstep(2, 4, dot(c, LUMA)))
+      * outside * (1 - smoothstep(90, 160, z));
+    [branch]
+    if (amount > 0.01) {
+      float3 world = float3(dot(here, gToWorldX.xyz) + gToWorldX.w, dot(here, gUp.xyz) + gMaterial.y, dot(here, gToWorldZ.xyz) + gToWorldZ.w);
+      float3 n = float3(dot(surface.rgb, gToWorldX.xyz), facingUp, dot(surface.rgb, gToWorldZ.xyz));
+      float3 sun = float3(dot(gSun.xyz, gToWorldX.xyz), dot(gSun.xyz, gUp.xyz), dot(gSun.xyz, gToWorldZ.xyz));
+      c *= lerp(1, material(world, n, road > wall ? 1 : 0, z, sun), amount * gMaterial.x * lerp(1, 0.45, saturate(gWet.x * 1.3)));
+    }
+  }
+
+  // Cars stand on the ground: they take the light of the sky from it. Traffic seems to float without this
+  c *= 1 - gMaterial.z * car.y * (1 - car.x) * smoothstep(0.7, 0.95, facingUp);
+
+  // Light bounced by what is around. How much of it a surface gives back is guessed from its colour
+  if (surface.a > 0) {
+    float3 bounced = txBounce.SampleLevel(samLinearClamp, pin.Tex, 0).rgb;
+    float3 own = (c + 0.004) / (max(c.r, max(c.g, c.b)) + 0.004);
+    c += bounced * lerp(0.3, own * 0.55, 0.75) * gMaterial.w * outside;
+  }
+
+  // Cars mirror the sky of dusk and night, most of it at flat angles
+  [branch]
+  if (car.x > 0.01 && surface.a > 0 && gPaint * gHaze.w > 0.01) {
+    float3 view = normalize(here);
+    float3 mirror = 0.18 * pow(max(skyTowards(reflect(view, surface.rgb)), 1e-5) / 0.18, 1 / RESPONSE);
+    c += mirror * (0.05 + 0.75 * pow(1 - saturate(-dot(view, surface.rgb)), 3.5)) * car.x * gHaze.w * (1 - smoothstep(1, 3, dot(c, LUMA)));
+  }
+
   float3 dir = normalize(__nr_viewDir(pin.Tex, gView));
   // A full moon at dusk burns out to a white ball. Dimmed, its seas can be seen
   c *= lerp(1, gMoon.w, sky * smoothstep(0.0125, 0.009, length(dir - gMoon.xyz))
@@ -158,6 +243,9 @@ float4 main(PS_IN pin) {
   c *= pow(clamp(luma, lerp(lerp(0.1, 0.04, saturate(gLook.z * 2.8)), 0.002, sky), lerp(1.5, 0.2, saturate(gLook.z * 2.8) * (1 - sky))) / lerp(0.18, 0.3, sky), (contrast - 1) * (1 - painted));
 
   c = lerp(c, gHaze.rgb, haze * gPaint * gHaze.w * (1 - sky));
+  // The ground takes on some of the colour of such a sky, otherwise the sky looks pasted in
+  float3 skyTint = gHaze.rgb / max(dot(gHaze.rgb, LUMA), 1e-5);
+  c = lerp(c, dot(c, LUMA) * skyTint, 0.16 * gPaint * gHaze.w * outside * (1 - sky) * (0.4 + 0.6 * saturate(facingUp)) * (1 - smoothstep(0.1, 0.6, dot(c, LUMA))));
 
   // Snow in front of a lit sky gets the glow of what is around it, otherwise it turns into black specks
   // Light of the city: an amber band above the horizon, violet sky over it. Clouds catch more of it, distant buildings stand in it

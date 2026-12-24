@@ -7,6 +7,41 @@ local folder = NoctisScene.folder
 local buffers = {}
 local camUp, camSide, camLook, camPos = vec3(), vec3(), vec3(), vec3()
 
+-- One of two photographs of each kind per session, so only four are loaded
+local skies, pick = {}, os.time()
+for i, name in ipairs({ 'dusk_gold', 'dusk_rose', 'night_clear', 'night_clouds' }) do
+  skies[i] = folder .. name .. (math.floor(pick / 2 ^ (i - 1)) % 2 == 1 and '2.dds' or '.dds')
+end
+
+-- Boxes around the eight nearest cars in view space, for cars.hlsl
+local cars, nearest = {}, {}
+for i = 0, 7 do cars[i] = { a = vec4(0, 0, 0, 0), b = vec4(0, 0, 0, 0), c = vec4(0, 0, 0, 0) } end
+local function toView(out, x, y, z, w)
+  out:set(x * camSide.x + y * camSide.y + z * camSide.z, x * camUp.x + y * camUp.y + z * camUp.z, x * camLook.x + y * camLook.y + z * camLook.z, w)
+end
+local function updateCars(interior)
+  table.clear(nearest)
+  local sim = ac.getSim()
+  for i = 0, sim.carsCount - 1 do
+    local car = ac.getCar(i)
+    if car and car.isActive and car.distanceToCamera < 120 and not (interior and i == sim.focusedCar) then nearest[#nearest + 1] = car end
+  end
+  table.sort(nearest, function (a, b) return a.distanceToCamera < b.distanceToCamera end)
+  for i = 0, 7 do
+    local car, box = nearest[i + 1], cars[i]
+    if car then
+      local p, u, l, m, h = car.position, car.up, car.look, car.aabbCenter, car.aabbSize
+      -- The box comes from the collider, which ends above the ground. Origin of a car is at the ground
+      local y = math.max(m.y + h.y / 2, 0.9) / 2
+      toView(box.a, p.x + u.x * y + l.x * m.z - camPos.x, p.y + u.y * y + l.y * m.z - camPos.y, p.z + u.z * y + l.z * m.z - camPos.z, h.x / 2)
+      toView(box.b, l.x, l.y, l.z, h.z / 2)
+      toView(box.c, u.x, u.y, u.z, y)
+    else
+      box.a.w = 0
+    end
+  end
+end
+
 local function create(size)
   local hdr, none = render.TextureFormat.R16G16B16A16.Float, render.AntialiasingMode.None
   local half = vec2(math.ceil(size.x / 2), math.ceil(size.y / 2))
@@ -32,6 +67,12 @@ local function create(size)
     wetSoft = ui.ExtraCanvas(half, 1, none, hdr),
     baseRaw = ui.ExtraCanvas(small, 1, none, render.TextureFormat.R16.Float),
     base = ui.ExtraCanvas(small, 1, none, render.TextureFormat.R16.Float),
+    surfaceRaw = ui.ExtraCanvas(half, 1, none, hdr),
+    surface = ui.ExtraCanvas(half, 1, none, hdr),
+    average = ui.ExtraCanvas(eighth, 1, none, hdr),
+    bounceRaw = ui.ExtraCanvas(half, 1, none, hdr),
+    bounceMid = ui.ExtraCanvas(half, 1, none, hdr),
+    bounce = ui.ExtraCanvas(half, 1, none, hdr),
     quarter = quarter,
     view = vec4(), up = vec4(), params = vec4(), toWorldX = vec4(), toWorldZ = vec4(), sheenValues = vec4(), glowParams = vec4(), wetParams = vec4(), sun = vec4(), moon = vec4(), skyTexel = vec4(),
   }
@@ -79,11 +120,34 @@ local function create(size)
     },
     shader = folder .. 'wet.fx'
   }
+  local halfTexel, eighthTexel = vec4(1 / half.x, 1 / half.y, 0, 0), vec4(1 / eighth.x, 1 / eighth.y, 0, 0)
+  b.passSurface = {
+    async = true, cacheKey = 1, textures = { ['txDepth.1'] = 'dynamic::pp::depth' },
+    values = { gView = b.view, gUp = b.up, gTexel = halfTexel, gWet = s.wet }, shader = folder .. 'surface.fx'
+  }
+  b.passSmooth = {
+    async = true, cacheKey = 1, textures = { txSurface = b.surfaceRaw }, values = { gView = b.view, gTexel = halfTexel }, shader = folder .. 'smooth.fx'
+  }
+  b.passAverage = {
+    async = true, cacheKey = 1, textures = { txInput = 'dynamic::pp::hdr', ['txDepth.1'] = 'dynamic::pp::depth' },
+    values = { gView = b.view, gUp = b.up, gTexel = eighthTexel, gScale = 1, gWet = s.wet }, shader = folder .. 'average.fx'
+  }
+  b.passBounce = {
+    async = true, cacheKey = 1, textures = { ['txDepth.1'] = 'dynamic::pp::depth', txSurface = b.surface, txAverage = b.average },
+    values = { gView = b.view, gUp = b.up, gTexel = halfTexel, gWet = s.wet, gParams = vec4(3, 0, 0, 0) }, shader = folder .. 'bounce.fx'
+  }
+  b.passBlur1 = {
+    async = true, cacheKey = 1, textures = { txInput = b.bounceRaw, txSurface = b.surface },
+    values = { gTexel = halfTexel, gParams = vec4(1, 0, 0, 0) }, shader = folder .. 'bounce_blur.fx'
+  }
+  b.passBlur2 = {
+    async = true, cacheKey = 1, textures = { txInput = b.bounceMid, txSurface = b.surface },
+    values = { gTexel = halfTexel, gParams = vec4(3, 0, 0, 0) }, shader = folder .. 'bounce_blur.fx'
+  }
   b.passSky = {
     async = true, cacheKey = 1,
     textures = { txInput = 'dynamic::pp::hdr', ['txDepth.1'] = 'dynamic::pp::depth', txNoise3D = folder .. 'noise3D.dds',
-      txDuskGold = folder .. 'dusk_gold.dds', txDuskRose = folder .. 'dusk_rose.dds',
-      txNightClear = folder .. 'night_clear.dds', txNightClouds = folder .. 'night_clouds.dds' },
+      txDuskGold = skies[1], txDuskRose = skies[2], txNightClear = skies[3], txNightClouds = skies[4] },
     values = { gView = b.view, gUp = b.up, gParams = s.paint, gMix = s.skyMix, gTurn = s.skyTurn, gTexel = b.skyTexel, gSun = b.sun, gToWorldX = b.toWorldX, gToWorldZ = b.toWorldZ,
       gScale = 1, gSunset = 1 },
     shader = folder .. 'sky.fx'
@@ -92,15 +156,20 @@ local function create(size)
     async = true, cacheKey = 1,
     textures = { txInput = 'dynamic::pp::hdr', ['txDepth.1'] = 'dynamic::pp::depth', txSheen = b.sheen, ['txBase.1'] = b.base,
       txSheenWide = b.sheenWide, txAir = b.air, txGlow = b.glow, txGlowWide = b.glowWide,
-      txWet = b.wet, txWetSoft = b.wetSoft, txNoise3D = folder .. 'noise3D.dds' },
+      txWet = b.wet, txWetSoft = b.wetSoft, txNoise3D = folder .. 'noise3D.dds',
+      txSurface = b.surface, txBounce = b.bounce, txDuskGold = skies[1], txDuskRose = skies[2], txNightClear = skies[3], txNightClouds = skies[4] },
     values = {
-      gView = b.view, gUp = b.up, gSheen = b.sheenValues, gScale = 1,
+      gView = b.view, gUp = b.up, gTexel = vec4(1 / size.x, 1 / size.y, 0, 0), gMaterial = s.material, gMix = s.skyMix, gTurn = s.skyTurn, gSheen = b.sheenValues, gScale = 1,
       gWhite = s.white, gLow = s.low, gHigh = s.high, gTone = s.tone, gLook = s.look, gLand = s.land, gSky = s.sky,
       gAir = s.air, gCityLow = s.cityLow, gCityHigh = s.cityHigh, gSun = b.sun, gSkyLow = s.skyLow, gSkyHigh = s.skyHigh, gSkyLit = s.skyLit, gSkyShade = s.skyShade, gMoon = b.moon, gSunset = 0, gPaint = 0, gHaze = s.skyHaze,
       gWet = s.wet, gToWorldX = b.toWorldX, gToWorldZ = b.toWorldZ
     },
     shader = folder .. 'scene.fx'
   }
+  for i = 0, 7 do
+    local v = b.passScene.values
+    v['gCarA' .. i], v['gCarB' .. i], v['gCarC' .. i] = cars[i].a, cars[i].b, cars[i].c
+  end
   return b
 end
 
@@ -179,6 +248,11 @@ local function draw(params, exposure, mainPass, updateExposure, size, input)
     if b.painted:updateWithShader(b.passSky) then input, paint = b.painted, 1 end
   end
   b.passScene.values.gPaint, b.passScene.values.gSunset = paint, s.sunset
+
+  updateCars(ac.isInteriorView())
+  b.passAverage.textures.txInput, b.passAverage.values.gScale = input, s.scale
+  if not (b.surfaceRaw:updateWithShader(b.passSurface) and b.surface:updateWithShader(b.passSmooth) and b.average:updateWithShader(b.passAverage)
+    and b.bounceRaw:updateWithShader(b.passBounce) and b.bounceMid:updateWithShader(b.passBlur1) and b.bounce:updateWithShader(b.passBlur2)) then return input end
 
   local sheenReady = false
   if s.sheen > 0 then

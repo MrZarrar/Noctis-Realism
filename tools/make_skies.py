@@ -1,7 +1,7 @@
 """Makes the dusk and night skies from public domain (CC0) photographs of Poly Haven: evening_road_01, belfast_sunset, kloppenheim_06 and
 kloppenheim_07, all "puresky", 8K HDR. Shapes, light and detail of clouds stay as photographed, colours are moved.
 Usage: python tools/make_skies.py <folder with <name>.npy, float RGB of the top 2117 rows> <out folder> [scale for a quick preview]
-Output: PNG with (value / 1.5) ^ (1 / 3), to be compressed with texconv -f BC7_UNORM -m 1. Covers -3 to 90 degrees of elevation."""
+Output: PNG with (value / 1.5) ^ (1 / 3), to be compressed with texconv -f BC7_UNORM -m 0 (cars reflect the small mips). Covers -3 to 90 degrees of elevation."""
 import sys, os, numpy as np
 from PIL import Image
 
@@ -38,6 +38,13 @@ SKIES = {
         sky=[(1.0, .62, .52), (.66, .46, .48), (.36, .32, .44), (.20, .22, .36), (.13, .16, .29)],
         lit=[(1.1, .70, .56), (.86, .60, .56), (.58, .49, .56), (.42, .39, .50), (.32, .32, .44)]),
 }
+# A second set, so evenings differ. Same colours unless noted
+SKIES['dusk_gold2'] = {**SKIES['dusk_gold'], **dict(src='scythian_tombs', sun=.599, detail=1.6, level=.25, edge=(.74, 1.12))}
+SKIES['dusk_rose2'] = {**SKIES['dusk_rose'], **dict(src='industrial_sunset', sun=.601, detail=1.6, level=.26, edge=(.50, .80),
+    lit=[(1.15, .40, .10), (1.05, .30, .16), (.80, .23, .26), (.46, .18, .32), (.22, .13, .30)])}
+SKIES['night_clear2'] = {**SKIES['night_clear'], **dict(src='qwantani_night', sun=.558, own=.2, detail=1.5, level=.050, edge=(3, 4), swap=False)}
+SKIES['night_clouds2'] = {**SKIES['night_clouds'], **dict(src='table_mountain_2', sun=.638, detail=1.25, level=.040, edge=(.55, 1.05), swap=True)}
+SKIES['night_clear']['swap'] = True
 
 def grade(name, folder, scale=1):
     k = SKIES[name]; a = np.load(os.path.join(folder, k['src'] + '.npy')).astype('f4').transpose(1, 2, 0)[::scale, ::scale]
@@ -51,7 +58,7 @@ def grade(name, folder, scale=1):
     own = a / L; own = own / np.maximum(lum(own), 1e-4); c = c * mix(1, own, k['own'])
     top = c.max(-1, keepdims=True); c = top * (c / top) ** k['deep']
     c = c * detail * k['level'] * mix(.62, 1.1, toward ** 1.5 if 'dusk' in name else .7)
-    if name == 'night_clear': # taken before sunset: the part with sun rays is covered by the opposite side, softly
+    if k.get('swap'): # taken before sunset: the part with sun rays is covered by the opposite side, softly
         d = np.abs((u - k['sun'] + .5) % 1 - .5); t = (1 - sm(.13, .24, d))[None, :, None]
         c, cloud = [mix(q, np.roll(q, w // 2 - w // 12, 1), t) for q in (c, cloud)]
     return np.clip(c, 0, 1.5), cloud
@@ -59,7 +66,7 @@ def grade(name, folder, scale=1):
 if __name__ == '__main__':
     s = int(sys.argv[3]) if len(sys.argv) > 3 else 1
     for n in SKIES:
-        c, cloud = grade(n, sys.argv[1], s); al = np.clip(cloud if n == 'night_clear' else np.maximum(cloud, sm(.7, 1.1, lum(c) / SKIES[n]['level'] / .4)), 0, 1)
+        c, cloud = grade(n, sys.argv[1], s); al = np.clip(cloud if n.startswith('night_clear') else np.maximum(cloud, sm(.7, 1.1, lum(c) / SKIES[n]['level'] / .4)), 0, 1)
         o = np.concatenate([(c / 1.5) ** (1 / 3), al], -1)
         # Channel by channel: with alpha Pillow drops colour where it is 0
         if s == 1: o = np.clip(np.stack([np.asarray(Image.fromarray(o[..., i].astype('f4')).resize((8192, 2048), Image.BICUBIC)) for i in range(4)], -1), 0, 1)

@@ -40,6 +40,7 @@ NoctisScene = {
   cityLow = vec4(0, 0, 0, 0),     -- light of the city at the horizon and higher up
   cityHigh = vec4(0, 0, 0, 0),
   paint = vec4(0, 0, 0, 0),       -- own sky: amount, unused, stars, aurora
+  material = vec4(0, 0, 0, 0),    -- grain and stains of asphalt and concrete, height of the camera, shade below cars, bounced light
   skyMix = vec4(0, 0, 0, 0),      -- brightness of each photograph: gold and rose dusk, clear and cloudy night
   skyTurn = vec4(1, 0, 0, 0),     -- side and turn, by chance, so evenings differ
   skyHaze = vec4(0, 0, 0, 0),
@@ -84,8 +85,8 @@ end
 
 -- Tints for day, overcast, twilight and night
 local whites = { { 1, 1, 1 }, { 1, 1, 1.01 }, { 1.01, 1, 1 }, { 1, 0.99, 1.03 } }
-local lows = { { 0.89, 1, 1.14 }, { 0.92, 1, 1.10 }, { 0.88, 0.99, 1.18 }, { 0.85, 0.99, 1.19 } }
-local highs = { { 1.085, 1, 0.82 }, { 1.03, 1, 0.94 }, { 1.14, 0.98, 0.78 }, { 1.05, 0.985, 0.92 } }
+local lows = { { 0.955, 1, 1.06 }, { 0.95, 1, 1.06 }, { 0.88, 0.99, 1.18 }, { 0.85, 0.99, 1.19 } }
+local highs = { { 1.03, 1, 0.93 }, { 1.01, 1, 0.98 }, { 1.14, 0.98, 0.78 }, { 1.05, 0.985, 0.92 } }
 
 -- Mixes a tint and keeps its luminance at 1, so tinting never changes exposure
 local function setTint(out, tints, amount, warmth)
@@ -100,6 +101,7 @@ local function setTint(out, tints, amount, warmth)
 end
 
 local get = pure.script.ui.getValue
+local cameraAt = vec3()
 
 -- Colour of distant haze under each photograph of the sky: gold and rose dusk, clear and cloudy night
 local hazes = { { 0.1045, 0.0290, 0.0045 }, { 0.1452, 0.0272, 0.0130 }, { 0.0205, 0.0118, 0.0133 }, { 0.0158, 0.0097, 0.0087 } }
@@ -171,8 +173,8 @@ local function updateScene()
   -- By day sunlit surfaces need the room. At night lamps have to be the brightest thing in the picture, or everything looks flat
   s.shoulder = byTime(0.5, 0.55, 0.5)
   s.tone:set(
-    get('Contrast') + amount * byTime(0.18, 0.18, 0.16),
-    0.6 * get('Local contrast'),
+    get('Contrast') + amount * byTime(0.06, 0.16, 0.16),
+    byTime(0.3, 0.45, 0.6) * get('Local contrast'), -- too much of this by day makes a game look like a filter
     get('Colour') * (1 + amount * byTime(0.06, 0.18, 0.08)),
     get('Cabin light') * byTime(2.7, 2.7, 0.5))
   s.look:set(get('Natural foliage') * (1 - 0.7 * mood.night), math.min(1, amount) * byTime(0.15, 0.3, 0.1), 0.35 * amount * mood.night, 0)
@@ -193,6 +195,8 @@ local function updateScene()
   local wish = get('Wet look')
   s.wet:set(wish > 0 and saturate(0.85 * mood.wet * wish) or 0, math.min(1.6, 0.4 + 0.7 * wish),
     ac.isInteriorView() and 3.5 or 1.2, 0)
+  ac.getCameraPositionTo(cameraAt)
+  s.material:set(get('Surface detail') * math.min(1, amount), cameraAt.y % 900, get('Shade under cars') * byTime(0.45, 0.6, 0.55), get('Bounced light') * byTime(1, 1.2, 1.4))
   s.ripples = 0.012 + 0.03 * mood.rain
 
   -- Haze thickens with weather. By day it carries the blue of the sky, at night the light of the city and traffic
@@ -271,12 +275,12 @@ local function updateAir(dt)
   pure.script.ui.setString('Running', status)
   if status ~= lastStatus then
     lastStatus = status
-    ac.log('Noctis Realism 1.3.2: ' .. status)
+    ac.log('Noctis Realism 2.0: ' .. status)
   end
 end
 
 function init_pure_script()
-  pure.script.setVersion(1.04)
+  pure.script.setVersion(2.0)
   pure.script.setAuthor('MrZarrar')
   pure.script.resetSettingsWithNewVersion()
   if pure.system.isHDR() then pure.pp.forceYEBISBypass() end
@@ -286,29 +290,32 @@ function init_pure_script()
   add.addStateString('Running', 'CSP engine, sun shafts, headlight beams')
   if not hasBaseLook then add.addText('Pure base look was not found, install Pure 3.59 again') end
   add.addSliderFloat('Noctis look', 1.41, 0, 2, 'Colour and depth of Noctis over Pure. 0 turns these off for comparison')
-  add.addSliderFloat('Wet look', 1.03, 0, 2, 'Puddles and damp asphalt in rain and until the road has dried. Only looks, grip does not change. 0 leaves it to the game')
-  add.addSliderFloat('Mood', 1.03, 0, 2, 'Higher is darker and more dramatic, lower shows more')
+  add.addSliderFloat('Wet look', 0.91, 0, 2, 'Puddles and damp asphalt in rain and until the road has dried. Only looks, grip does not change. 0 leaves it to the game')
+  add.addSliderFloat('Surface detail', 1, 0, 2, 'Grain, relief and stains of asphalt and concrete on any map')
+  add.addSliderFloat('Bounced light', 1, 0, 2.5, 'Lit walls, tail lights and signs light what is next to them')
+  add.addSliderFloat('Shade under cars', 1, 0, 1.6, 'Traffic stands on the road in place of floating')
+  add.addSliderFloat('Mood', 1.05, 0, 2, 'Higher is darker and more dramatic, lower shows more')
   add.addSliderFloat('Atmosphere', 1.5, 0, 2.6, 'Haze that separates near from far and carries light')
-  add.addSliderFloat('Dreamy sky', 1, 0, 1.8, 'Photographed skies at dusk and at night, higher is more colourful. 0 is the plain sky')
-  add.addSliderFloat('Aurora', 1, 0, 2, 'Northern lights at night while it snows')
+  add.addSliderFloat('Dreamy sky', 1.16, 0, 1.8, 'Photographed skies at dusk and at night, higher is more colourful. 0 is the plain sky')
+  add.addSliderFloat('Aurora', 1.06, 0, 2, 'Northern lights at night while it snows')
   add.addCheckbox('Aurora every night', false, 'Also without snow')
   add.addSliderFloat('City glow', 1.64, 0, 5, 'Amber horizon and violet night sky. 0 for tracks in the wild')
   add.addSliderFloat('Lamp glow', 1.39, 0, 6, 'Halos around street lamps, headlights and tail lights')
-  add.addSliderFloat('Contrast', 1.22, 0.6, 1.6, 'Contrast around middle grey')
-  add.addSliderFloat('Local contrast', 1.57, 0, 3, 'Depth of asphalt, concrete and clouds')
+  add.addSliderFloat('Contrast', 1.12, 0.6, 1.6, 'Contrast around middle grey')
+  add.addSliderFloat('Local contrast', 1, 0, 3, 'Depth of asphalt, concrete and clouds')
   add.addSliderFloat('Colour', 1.03, 0, 2, 'Vivid colours are changed less')
-  add.addSliderFloat('Paint colour', 1.04, 0, 1.4, 'Takes white shine off car paint under lamps, so yellow stays yellow. 0 is how the game draws it')
-  add.addSliderFloat('Warmth', 0, -1, 1, 'White balance')
+  add.addSliderFloat('Paint colour', 1.02, 0, 1.4, 'Takes white shine off car paint under lamps, so yellow stays yellow. 0 is how the game draws it')
+  add.addSliderFloat('Warmth', 0.04, -1, 1, 'White balance')
   add.addSliderFloat('Natural foliage', 0.5, 0, 1, 'Moves emerald greens towards olive')
-  add.addSliderFloat('Cabin light', 0.91, 0, 2, 'Lifts dark parts of the cabin only')
-  add.addSliderFloat('Screen light in cabin', 1.62, 0, 3, 'How much gauges and screens light up the cabin around them')
+  add.addSliderFloat('Cabin light', 0.45, 0, 2, 'Lifts dark parts of the cabin only')
+  add.addSliderFloat('Screen light in cabin', 1.73, 0, 3, 'How much gauges and screens light up the cabin around them')
   add.addSliderFloat('Soft highlights', 0.7, 0, 1.5, 'Calms lamps, sun and their glare')
   add.addSeparator()
   add.addSliderFloat('Road reflections', 1.17, 0, 2, 'Lamps and tail lights on dry and damp roads at night. 0 also saves GPU time')
   add.addSliderFloat('Headlight reach', 1.01, 0.5, 1.5, 'Range of dynamic lights')
   add.addSliderFloat('Headlight beams', 1.48, 0, 2, 'Light in the air in front of lamps, needs the CSP engine')
-  add.addSliderFloat('Sun glow', 1.75, 0, 3, 'Light spread around the sun, orange when it is low')
-  add.addSliderFloat('Sun shafts', 1, 0, 2, 'Sunlight in the air, needs the CSP engine')
+  add.addSliderFloat('Sun glow', 1.3, 0, 3, 'Light spread around the sun, orange when it is low')
+  add.addSliderFloat('Sun shafts', 1.22, 0, 2, 'Sunlight in the air, needs the CSP engine')
   add.addCheckbox('Capture frame for tuning', false, 'Each click saves the current picture with real light and depth on this PC, about 15 MB')
   add.addCheckbox('Clouds in clear weather', true, 'Photographed clouds in place of an empty or flat grey sky, also in rain. Takes effect after a restart of the session')
   add.addCheckbox('Match virtual mirror', true, 'Virtual mirror goes through the same processing as the road. Off: separate mirror shader of Pure')
