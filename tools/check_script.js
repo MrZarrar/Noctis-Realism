@@ -62,7 +62,7 @@ function NOP() end
 local fmt = setmetatable({}, {__index = function () return {Float = 1} end})
 render = {TextureFormat = fmt, AntialiasingMode = {None = 0}, BlendMode = {AlphaBlend = 1}, DepthMode = {ReadOnly = 1}, ShadersType = {}, on = function (e, f) MIRROR = f end, fullscreenPass = function (p) assert(p.values.gScale > 0 and p.textures.txDuskGold:find('.dds', 1, true)) CALLS.mirrorSky = true end}
 rgbm = function () return {} end
-ui = {ExtraCanvas = function () return {updateWithShader = function (_, p) assert(p.shader:find('X:', 1, true) == 1 or p.values.gNear) return COMPILED end, clear = function () end, encode = function () return 'data' end, dispose = function () end, gaussianBlurFrom = function (_, _, k) assert(({[15] = 1, [23] = 1, [35] = 1, [63] = 1})[k]) end} end}
+ui = {ExtraCanvas = function () return {updateWithShader = function (_, p) assert(p.shader:find('X:', 1, true) == 1 or p.values.gNear) return COMPILED end, clear = function () end, encode = function () return 'data' end, dispose = function () end, gaussianBlurFrom = function (_, _, k) assert(({[7] = 1, [15] = 1, [23] = 1, [35] = 1, [63] = 1})[k]) end} end}
 SAVED = {}
 io = {fileExists = function () return HASBASE end, createDir = function () end, save = function (n) SAVED[#SAVED + 1] = n end}
 JSON = {stringify = function () return '' end}

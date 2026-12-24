@@ -1,7 +1,7 @@
 #include "road.hlsl"
 #include "cars.hlsl"
 #include "sky.hlsl"
-// Shader cache does not notice changes in included files, so change this line with any change of road.hlsl, cars.hlsl, sky.hlsl or cabin.hlsl: v2
+// Shader cache does not notice changes in included files, so change this line with any change of road.hlsl, cars.hlsl, sky.hlsl or cabin.hlsl: v4
 
 // Noctis scene pass. Works on the linear HDR picture before Pure exposes and tonemaps it. Values are scaled by gScale first, which
 // puts middle grey of the final picture near 0.18, and are scaled back at the end. Exposure and film curve stay with Pure.
@@ -273,7 +273,7 @@ float4 main(PS_IN pin) {
       float3 sun = float3(dot(gSun.xyz, gToWorldX.xyz), dot(gSun.xyz, gUp.xyz), dot(gSun.xyz, gToWorldZ.xyz));
       // At night headlights come from where the camera is, flat over the road
       if (sun.y < 0) sun = -normalize(float3(dot(here, gToWorldX.xyz), 0, dot(here, gToWorldZ.xyz)));
-      c *= lerp(1, material(world, n, road > wall ? 1 : 0, z, sun), amount * gMaterial.x * lerp(1, 0.45, saturate(gWet.x * 1.3)));
+      c *= lerp(1, material(world, n, road > wall ? 1 : 0, z, sun), amount * gMaterial.x * lerp(1, 0.45, saturate(gWet.x * 1.3)) * (1 - 0.5 * saturate(gCamera.x)));
     }
   }
 
@@ -467,7 +467,8 @@ float4 main(PS_IN pin) {
   // is nearly black between clouds, many stops below them: every faint cloud would turn into a flat shape with a hard edge
   float base = (txBase.SampleLevel(samLinearClamp, pin.Tex, 0) - log2(0.18)) * RESPONSE + log2(0.18);
   float detail = log2(luma) - base;
-  c *= exp2(gTone.y * detail / (1 + abs(detail)) * lerp(lerp(0.3, 1, outside), 1.6 * saturate(luma / 0.06), sky) * (1 - painted));
+  // A camera adds its own contrast below, twice would make asphalt look like snow and dirt
+  c *= exp2(gTone.y * (1 - 0.65 * saturate(gCamera.x)) * detail / (1 + abs(detail)) * lerp(lerp(0.3, 1, outside), 1.6 * saturate(luma / 0.06), sky) * (1 - painted));
 
   // Mood: the world gets darker against the sky, and clouds get dark cores with glowing edges. gLand.x and gSky.x are in stops
   luma = max(dot(c, LUMA), 1e-6);
@@ -616,14 +617,18 @@ float4 main(PS_IN pin) {
   [branch]
   if (gCamera.x > 0) {
     float around = 0.18 * pow(max(txWhite.Load(int3(0, 0, 0)).a, 1e-5) / 0.18, RESPONSE);
-    float middle = lerp(gCamera.y, clamp(around * 0.85, gCamera.y * 0.34, gCamera.y * 1.5), 0.75);
+    float middle = lerp(gCamera.y, clamp(around * 1.7, gCamera.y * 0.6, gCamera.y * 1.8), 0.75);
     float strength = gCamera.x * lerp(0.5, 1, outside);
     luma = max(dot(c, LUMA), 1e-6);
     float x = log2(luma / middle), harder = (gCamera.z - 1) * strength;
     // Black is reached softly. Nothing gets more than one and a half stops brighter
-    float y = x > 0 ? min(x * (1 + harder), x + 1.5) : x * (1 + harder * 1.15);
+    float y = x > 0 ? min(x * (1 + harder), x + lerp(1.5, 0.35, road)) : x * (1 + harder * 1.15);
     // Clouds of the night are nearly black over a city
     y -= 0.9 * strength * painted * saturate(gLook.z * 2.8);
+    // Asphalt is far darker than the game draws it, and grey
+    float asphalt = strength * road * (1 - mirrored) * (1 - smoothstep(0.25, 0.6, 1 - min(c.r, min(c.g, c.b)) / max(c.r, max(c.g, c.b))));
+    y -= 0.55 * asphalt;
+    c = lerp(c, luma * float3(1.02, 1, 0.97), 0.55 * asphalt);
     c *= exp2(y - x);
     luma = dot(c, LUMA);
     c = max(lerp(luma, c, 1 + 0.26 * strength * lerp(0.45, 1, saturate(gLook.z * 2.8))), 1e-6);

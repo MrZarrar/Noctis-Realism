@@ -1,5 +1,5 @@
 // Stars around small lamps, the way blades of a lens draw them. Quarter resolution. Looks along three lines through each pixel for lamps.
-// gParams.x: brightness where a lamp starts, y: length on the screen
+// Version: 2. gParams.x: brightness where a lamp starts, y: length on the screen
 float3 lampAt(float2 uv) {
   float3 c = max(txInput.SampleLevel(samLinearClamp, uv, 0).rgb, 0) * gScale;
   float peak = max(c.r, max(c.g, c.b));
@@ -23,5 +23,9 @@ float4 main(PS_IN pin) {
       sum += lampAt(pin.Tex + way * (i + (turn - 0.5) * 0.7) / 9.) * ((1 - far) * (1 - far) * exp(-far * 2.2));
     }
   }
-  return float4(sum, 1);
+  // Only single lamps. In a row of them, or along a strip, stars run into each other and turn into fuzz
+  float busy = 0;
+  [unroll]
+  for (int k = 0; k < 12; ++k) busy += dot(lampAt(pin.Tex + float2(cos(k * 2.4), sin(k * 2.4)) * sqrt((k + 0.5) / 12) * gParams.y * 1.3 * float2(gView.y / gView.x, 1)), 1. / 3) > 0.01 ? 1 : 0;
+  return float4(sum * (1 - smoothstep(0.5, 2.5, busy)), 1);
 }

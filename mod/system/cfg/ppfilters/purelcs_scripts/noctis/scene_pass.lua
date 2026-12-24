@@ -155,6 +155,7 @@ local function create(size)
     whiteBefore = ui.ExtraCanvas(vec2(1, 1), 1, none, render.TextureFormat.R32G32B32A32.Float),
     whiteParams = vec4(1, 0, 0, 0),
     star = ui.ExtraCanvas(quarter, 1, none, hdr),
+    starRaw = ui.ExtraCanvas(quarter, 1, none, hdr),
     starParams = vec4(12, 0.055, 0, 0),
     cabinShadowRaw = ui.ExtraCanvas(quarter, 1, none, render.TextureFormat.R8.UNorm),
     cabinShadow = ui.ExtraCanvas(quarter, 1, none, render.TextureFormat.R8.UNorm),
@@ -438,7 +439,8 @@ local function draw(params, exposure, mainPass, updateExposure, size, input)
   b.raysReady = s.sky2.w > 0.001
   if s.camera.w > 0.001 then
     b.passStar.textures.txInput, b.passStar.values.gScale = input, s.scale
-    if not b.star:updateWithShader(b.passStar) then return input end
+    if not b.starRaw:updateWithShader(b.passStar) then return input end
+    b.star:gaussianBlurFrom(b.starRaw, 7)
   elseif b.starReady then
     b.star:clear(rgbm(0, 0, 0, 0))
   end
