@@ -65,7 +65,8 @@ local function byTime(day, twilight, night)
   return lerp(lerp(day, night, mood.night), twilight, mood.twilight)
 end
 
-local function updateMood()
+local soaked -- how wet roads are, nil until the first frame
+local function updateMood(dt)
   local y = pure.stellar.getSunDirection().y
   local overcast = saturate(pure.world.getOvercast())
   local fog = saturate(pure.world.getFog())
@@ -73,7 +74,11 @@ local function updateMood()
   mood.twilight = invSat(y, 0.24, 0.05) * invSat(y, -0.17, -0.05) * (1 - 0.7 * overcast) * (1 - fog)
   mood.overcast = overcast * (1 - mood.night)
   mood.rain = saturate(pure.world.getRainFX_Intensity() * 2)
-  mood.wet = saturate(math.max(pure.world.getRainFX_Wetness(), pure.world.getRainFX_Water() * 2, mood.rain))
+  -- Roads get wet within half a minute of rain and need about four to dry, so it still looks like it has rained. A session that starts
+  -- in rain starts wet
+  local target = saturate(math.max(pure.world.getRainFX_Wetness(), pure.world.getRainFX_Water() * 2, mood.rain))
+  soaked = soaked and math.max(soaked - dt / 240, math.min(target, soaked + dt / 30)) or target
+  mood.wet = soaked
   mood.haze = saturate(math.max(fog * 1.5, pure.world.getMist(), pure.world.getSmog() * 0.7, mood.rain * 0.8))
 end
 
@@ -155,7 +160,7 @@ local function updateScene()
   s.scale = 0.45 / 0.01 * math.clampN(pure.exposure.getValue(), 0.005, 2) ^ 2.4
 
   -- Dry asphalt is matte: only a trace of strong lamps, near the horizon. On a wet road SSLR of CSP does most of the work
-  s.sheen = get('Road reflections') * byTime(0, 0.1, 0.24) * (1 + 0.8 * mood.wet)
+  s.sheen = get('Road reflections') * byTime(0, 0.1, 0.24) * lerp(0.45, 1.8, mood.wet)
   if s.sheen < 0.02 then s.sheen = 0 end -- not worth the time
   s.roughness = lerp(0.07, 0.03, mood.wet)
 
@@ -184,9 +189,9 @@ local function updateScene()
   s.skyHigh.w = byMood(skyKept)
   s.skyLow.w = (1 - s.paint.x) * math.min(0.95, byMood(skyAmounts) * get('Dreamy sky') * math.min(1, amount))
 
-  -- Wet look: damp asphalt with puddles in any weather, more of them once it rains, when it goes on top of the water RainFX draws
+  -- Wet look: puddles and damp asphalt while it rains and until the road has dried, on top of the water RainFX draws. Otherwise dry
   local wish = get('Wet look')
-  s.wet:set(wish > 0 and saturate(lerp(byTime(0.1, 0.42, 0.62), 0.85, mood.wet) * wish) or 0, math.min(1.6, 0.4 + 0.7 * wish) * lerp(byTime(0.6, 1, 1), 1, math.max(mood.wet, mood.overcast)),
+  s.wet:set(wish > 0 and saturate(0.85 * mood.wet * wish) or 0, math.min(1.6, 0.4 + 0.7 * wish),
     ac.isInteriorView() and 3.5 or 1.2, 0)
   s.ripples = 0.012 + 0.03 * mood.rain
 
@@ -266,7 +271,7 @@ local function updateAir(dt)
   pure.script.ui.setString('Running', status)
   if status ~= lastStatus then
     lastStatus = status
-    ac.log('Noctis Realism 1.3.0: ' .. status)
+    ac.log('Noctis Realism 1.3.1: ' .. status)
   end
 end
 
@@ -281,7 +286,7 @@ function init_pure_script()
   add.addStateString('Running', 'CSP engine, sun shafts, headlight beams')
   if not hasBaseLook then add.addText('Pure base look was not found, install Pure 3.59 again') end
   add.addSliderFloat('Noctis look', 1.41, 0, 2, 'Colour and depth of Noctis over Pure. 0 turns these off for comparison')
-  add.addSliderFloat('Wet look', 1.03, 0, 2, 'Damp asphalt with puddles that mirror cars, lamps and sky. Only looks, grip does not change. 0 is a dry road')
+  add.addSliderFloat('Wet look', 1.03, 0, 2, 'Puddles and damp asphalt in rain and until the road has dried. Only looks, grip does not change. 0 leaves it to the game')
   add.addSliderFloat('Mood', 1.03, 0, 2, 'Higher is darker and more dramatic, lower shows more')
   add.addSliderFloat('Atmosphere', 1.5, 0, 2.6, 'Haze that separates near from far and carries light')
   add.addSliderFloat('Dreamy sky', 1, 0, 1.8, 'Photographed skies at dusk and at night, higher is more colourful. 0 is the plain sky')
@@ -369,7 +374,7 @@ function update_pure_script(dt)
   pure.config.set('reflections.sky.luminance', 1 + 3.5 * day ^ 4, true)
   pure.config.set('reflections.sky.gamma', 1 + 0.4 * day ^ 2, true)
 
-  updateMood()
+  updateMood(dt)
   NoctisScene.mood = mood
   local button = get('Capture frame for tuning')
   if lastButton ~= nil and button ~= lastButton then NoctisScene.capture = true end

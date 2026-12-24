@@ -7,7 +7,7 @@ Open the Pure PP app, page Noctis. The line "Running" shows which CSP parts are 
 | Name | Default | Range | What it does |
 |---|---|---|---|
 | Noctis look | 1.41 | 0 to 2 | Strength of Noctis colour and depth over Pure. At 0 the scene pass is off and Pure's settings are not moved. Above 1 only the tints and colour get stronger |
-| Wet look | 1.03 | 0 to 2 | Damp asphalt with puddles that mirror cars, lamps and sky. Only looks, grip does not change. 0 is a dry road |
+| Wet look | 1.03 | 0 to 2 | Puddles and damp asphalt that mirror cars, lamps and sky, in rain and for about four minutes after it. Only looks, grip does not change. 0 leaves it to the game |
 | Mood | 1.03 | 0 to 2 | Higher is darker and more dramatic, lower shows more |
 | Atmosphere | 1.5 | 0 to 2.6 | Haze that separates near from far and carries light |
 | Dreamy sky | 1 | 0 to 1.8 | Photographed skies at dusk and at night, higher is more colourful. 0 is the plain sky |
