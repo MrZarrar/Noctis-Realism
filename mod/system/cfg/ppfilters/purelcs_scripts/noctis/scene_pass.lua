@@ -46,6 +46,20 @@ local function updateCars(interior)
   end
 end
 
+-- Axes of the car around the camera, and where the camera is in it
+local cabin = { side = vec4(1, 0, 0, 0), up = vec4(0, 1, 0, 0), look = vec4(0, 0, 1, 0) }
+local function updateCabin(s)
+  local sim = ac.getSim()
+  local car = sim.focusedCar >= 0 and ac.getCar(sim.focusedCar)
+  if s.cabin.w == 0 or not car then return end
+  local a, u, l = car.side, car.up, car.look
+  toView(cabin.side, a.x, a.y, a.z, 0)
+  toView(cabin.up, u.x, u.y, u.z, 0)
+  toView(cabin.look, l.x, l.y, l.z, 0)
+  -- Sides are found from where the driver sits. X of car space is mirrored in some views, so it is taken from the axis itself
+  s.ambient.w = car.driverEyesPosition.x > 0 and -1 or 1
+end
+
 local function create(size)
   local hdr, none = render.TextureFormat.R16G16B16A16.Float, render.AntialiasingMode.None
   local half = vec2(math.ceil(size.x / 2), math.ceil(size.y / 2))
@@ -71,6 +85,10 @@ local function create(size)
     wetSoft = ui.ExtraCanvas(half, 1, none, hdr),
     baseRaw = ui.ExtraCanvas(small, 1, none, render.TextureFormat.R16.Float),
     base = ui.ExtraCanvas(small, 1, none, render.TextureFormat.R16.Float),
+    road = ui.ExtraCanvas(half, 1, none, render.TextureFormat.R8.UNorm),
+    cabinLight = ui.ExtraCanvas(vec2(4, 1), 1, none, render.TextureFormat.R32G32B32A32.Float),
+    cabinBefore = ui.ExtraCanvas(vec2(4, 1), 1, none, render.TextureFormat.R32G32B32A32.Float),
+    cabinParams = vec4(1, 0, 0, 0),
     surfaceRaw = ui.ExtraCanvas(half, 1, none, hdr),
     surface = ui.ExtraCanvas(half, 1, none, hdr),
     average = ui.ExtraCanvas(eighth, 1, none, hdr),
@@ -88,7 +106,7 @@ local function create(size)
   }
   b.passSheen = {
     async = true, cacheKey = 1,
-    textures = { txInput = b.source, ['txDepth.1'] = 'dynamic::pp::depth', txNoise3D = folder .. 'noise3D.dds' },
+    textures = { txInput = b.source, ['txDepth.1'] = 'dynamic::pp::depth', txRoad = b.road, txNoise3D = folder .. 'noise3D.dds' },
     values = { gView = b.view, gUp = b.up, gParams = b.params, gTexel = quarterTexel, gToWorldX = b.toWorldX, gToWorldZ = b.toWorldZ, gWet = s.wet },
     shader = folder .. 'sheen.fx'
   }
@@ -117,7 +135,7 @@ local function create(size)
   }
   b.passWet = {
     async = true, cacheKey = 1,
-    textures = { txInput = 'dynamic::pp::hdr', ['txDepth.1'] = 'dynamic::pp::depth', txAir = b.air, txNoise3D = folder .. 'noise3D.dds' },
+    textures = { txInput = 'dynamic::pp::hdr', ['txDepth.1'] = 'dynamic::pp::depth', txAir = b.air, txRoad = b.road, txNoise3D = folder .. 'noise3D.dds' },
     values = {
       gView = b.view, gUp = b.up, gParams = b.wetParams, gTexel = vec4(1 / half.x, 1 / half.y, 0, 0), gScale = 1, gWet = s.wet,
       gToWorldX = b.toWorldX, gToWorldZ = b.toWorldZ
@@ -125,6 +143,14 @@ local function create(size)
     shader = folder .. 'wet.fx'
   }
   local halfTexel, eighthTexel = vec4(1 / half.x, 1 / half.y, 0, 0), vec4(1 / eighth.x, 1 / eighth.y, 0, 0)
+  b.passRoad = {
+    async = true, cacheKey = 1, textures = { ['txDepth.1'] = 'dynamic::pp::depth' },
+    values = { gView = b.view, gUp = b.up, gTexel = halfTexel, gWet = s.wet }, shader = folder .. 'road.fx'
+  }
+  b.passCabin = {
+    async = true, cacheKey = 1, textures = { txInput = b.air, txBefore = b.cabinBefore },
+    values = { gView = b.view, gParams = b.cabinParams }, shader = folder .. 'cabin_light.fx'
+  }
   b.passSurface = {
     async = true, cacheKey = 1, textures = { ['txDepth.1'] = 'dynamic::pp::depth' },
     values = { gView = b.view, gUp = b.up, gTexel = halfTexel, gWet = s.wet }, shader = folder .. 'surface.fx'
@@ -161,9 +187,9 @@ local function create(size)
     textures = { txInput = 'dynamic::pp::hdr', ['txDepth.1'] = 'dynamic::pp::depth', txSheen = b.sheen, ['txBase.1'] = b.base,
       txSheenWide = b.sheenWide, txAir = b.air, txGlow = b.glow, txGlowWide = b.glowWide,
       txWet = b.wet, txWetSoft = b.wetSoft, txNoise3D = folder .. 'noise3D.dds',
-      txSurface = b.surface, txBounce = b.bounce, txDuskGold = skies[1], txDuskRose = skies[2], txNightClear = skies[3], txNightClouds = skies[4] },
+      txRoad = b.road, txCabinLight = b.cabinLight, txSurface = b.surface, txBounce = b.bounce, txDuskGold = skies[1], txDuskRose = skies[2], txNightClear = skies[3], txNightClouds = skies[4] },
     values = {
-      gView = b.view, gUp = b.up, gTexel = vec4(1 / size.x, 1 / size.y, 0, 0), gMaterial = s.material, gMix = s.skyMix, gTurn = s.skyTurn, gSheen = b.sheenValues, gScale = 1,
+      gView = b.view, gUp = b.up, gTexel = vec4(1 / size.x, 1 / size.y, 0, 0), gMaterial = s.material, gCabin = s.cabin, gMist = s.mist, gFilm = s.film, gAmbient = s.ambient, gCabS = cabin.side, gCabU = cabin.up, gCabL = cabin.look, gMix = s.skyMix, gTurn = s.skyTurn, gSheen = b.sheenValues, gScale = 1,
       gWhite = s.white, gLow = s.low, gHigh = s.high, gTone = s.tone, gLook = s.look, gLand = s.land, gSky = s.sky,
       gAir = s.air, gCityLow = s.cityLow, gCityHigh = s.cityHigh, gSun = b.sun, gSkyLow = s.skyLow, gSkyHigh = s.skyHigh, gSkyLit = s.skyLit, gSkyShade = s.skyShade, gMoon = b.moon, gSunset = 0, gPaint = 0, gHaze = s.skyHaze,
       gWet = s.wet, gToWorldX = b.toWorldX, gToWorldZ = b.toWorldZ
@@ -255,6 +281,8 @@ local function draw(params, exposure, mainPass, updateExposure, size, input)
   b.passScene.values.gPaint, b.passScene.values.gSunset = paint, s.sunset
 
   updateCars(ac.isInteriorView())
+  updateCabin(s)
+  if not b.road:updateWithShader(b.passRoad) then return input end
   b.passAverage.textures.txInput, b.passAverage.values.gScale = input, s.scale
   if not (b.surfaceRaw:updateWithShader(b.passSurface) and b.surface:updateWithShader(b.passSmooth) and b.average:updateWithShader(b.passAverage)
     and b.bounceRaw:updateWithShader(b.passBounce) and b.bounceMid:updateWithShader(b.passBlur1) and b.bounce:updateWithShader(b.passBlur2)) then return input end
@@ -281,6 +309,12 @@ local function draw(params, exposure, mainPass, updateExposure, size, input)
   b.glowParams.x = s.glowFrom
   if not b.airRaw:updateWithShader(b.passAir) or not b.glowRaw:updateWithShader(b.passGlow) then return input end
   b.air:gaussianBlurFrom(b.airRaw, 35)
+  if s.cabin.w > 0 then
+    b.cabinBefore, b.cabinLight = b.cabinLight, b.cabinBefore
+    b.passCabin.textures.txBefore, b.passScene.textures.txCabinLight = b.cabinBefore, b.cabinLight
+    b.cabinParams.x = math.min(1, ac.getSim().dt * 9 + 0.02)
+    if not b.cabinLight:updateWithShader(b.passCabin) then return input end
+  end
   b.glow:gaussianBlurFrom(b.glowRaw, 15)
   -- Twice, or edges of the kernel show up as straight lines in the sky
   b.glowTemp:gaussianBlurFrom(b.glowRaw, 63)

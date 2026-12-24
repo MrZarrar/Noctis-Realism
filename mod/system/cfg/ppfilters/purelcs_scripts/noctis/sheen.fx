@@ -11,7 +11,7 @@ float4 main(PS_IN pin) {
   float3 pos = __nr_viewPos(pin.Tex, gView, gUp);
   float3 up = gUp.xyz;
   [branch]
-  if (__nr_roadMask(pin.Tex, px * 0.25, pos, gView, gUp) < 0.01) return 0;
+  if (txRoad.SampleLevel(samLinearClamp, pin.Tex, 0).r < 0.01) return 0;
 
   // Real slope of the road. Measured over a wider distance to keep streaks steady
   float3 n = cross(

@@ -22,14 +22,16 @@ STUB = '''
 SamplerState samLinear, samLinearSimple, samLinearClamp, samPointClamp;
 struct PS_IN { float4 PosH : SV_POSITION; float2 Tex : TEXCOORD0; };
 cbuffer cb : register(b0) {
-  float4 gView, gUp, gParams, gTexel, gToWorldX, gToWorldZ, gSheen, gWhite, gLow, gHigh, gTone, gLook, gLand, gSky, gAir, gCityLow, gCityHigh, gWet, gSun, gMoon, gSkyLow, gSkyHigh, gSkyLit, gSkyShade, gMix, gTurn, gHaze, gMaterial, gCarA0, gCarB0, gCarC0, gCarA1, gCarB1, gCarC1, gCarA2, gCarB2, gCarC2, gCarA3, gCarB3, gCarC3, gCarA4, gCarB4, gCarC4, gCarA5, gCarB5, gCarC5, gCarA6, gCarB6, gCarC6, gCarA7, gCarB7, gCarC7; float gScale, gSunset, gPaint, gCarD0, gCarD1, gCarD2, gCarD3, gCarD4, gCarD5, gCarD6, gCarD7;
+  float4 gView, gUp, gParams, gTexel, gToWorldX, gToWorldZ, gSheen, gWhite, gLow, gHigh, gTone, gLook, gLand, gSky, gAir, gCityLow, gCityHigh, gWet, gSun, gMoon, gSkyLow, gSkyHigh, gSkyLit, gSkyShade, gMix, gTurn, gHaze, gMaterial, gCabin, gMist, gFilm, gAmbient, gCabS, gCabU, gCabL, gCarA0, gCarB0, gCarC0, gCarA1, gCarB1, gCarC1, gCarA2, gCarB2, gCarC2, gCarA3, gCarB3, gCarC3, gCarA4, gCarB4, gCarC4, gCarA5, gCarB5, gCarC5, gCarA6, gCarB6, gCarC6, gCarA7, gCarB7, gCarC7; float gScale, gSunset, gPaint, gCarD0, gCarD1, gCarD2, gCarD3, gCarD4, gCarD5, gCarD6, gCarD7;
 }
 '''
 TEX = {
     'source.fx': 'Texture2D txInput; Texture2D<float> txDepth;',
-    'sheen.fx': 'Texture2D txInput; Texture2D<float> txDepth; Texture3D txNoise3D;',
+    'sheen.fx': 'Texture2D txInput, txRoad; Texture2D<float> txDepth; Texture3D txNoise3D;',
     'sheen_blur.fx': 'Texture2D txInput;',
     'sky.fx': 'Texture2D txInput, txDuskGold, txDuskRose, txNightClear, txNightClouds; Texture2D<float> txDepth; Texture3D txNoise3D;',
+    'road.fx': 'Texture2D<float> txDepth;',
+    'cabin_light.fx': 'Texture2D txInput, txBefore;',
     'surface.fx': 'Texture2D<float> txDepth;',
     'smooth.fx': 'Texture2D txSurface;',
     'average.fx': 'Texture2D txInput; Texture2D<float> txDepth;',
@@ -38,8 +40,8 @@ TEX = {
     'base.fx': 'Texture2D txInput;',
     'air.fx': 'Texture2D txInput; Texture2D<float> txDepth;',
     'glow.fx': 'Texture2D txInput; Texture2D<float> txDepth;',
-    'wet.fx': 'Texture2D txInput, txAir; Texture2D<float> txDepth; Texture3D txNoise3D;',
-    'scene.fx': 'Texture3D txNoise3D; Texture2D txWet, txWetSoft, txInput, txSheen, txSheenWide, txAir, txGlow, txGlowWide, txSurface, txBounce, txDuskGold, txDuskRose, txNightClear, txNightClouds; Texture2D<float> txDepth, txBase;',
+    'wet.fx': 'Texture2D txInput, txAir, txRoad; Texture2D<float> txDepth; Texture3D txNoise3D;',
+    'scene.fx': 'Texture3D txNoise3D; Texture2D txWet, txWetSoft, txInput, txSheen, txSheenWide, txAir, txGlow, txGlowWide, txSurface, txBounce, txRoad, txCabinLight, txDuskGold, txDuskRose, txNightClear, txNightClouds; Texture2D<float> txDepth, txBase;',
 }
 fxcs = sorted(glob.glob(r'C:\Program Files (x86)\Windows Kits\10\bin\*\x64\fxc.exe'))
 report('fxc present', bool(fxcs), 'Windows SDK not found, shaders were not compiled')

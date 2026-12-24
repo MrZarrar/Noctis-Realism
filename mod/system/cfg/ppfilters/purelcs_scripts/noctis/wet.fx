@@ -13,7 +13,7 @@ float4 main(PS_IN pin) {
   float3 pos = __nr_viewPos(pin.Tex, gView, gUp);
   [branch]
   if (pos.z < gWet.z || pos.z > 280) return 0;
-  float road = __nr_roadMask(pin.Tex, gTexel.xy * 0.5, pos, gView, gUp);
+  float road = txRoad.SampleLevel(samPointClamp, pin.Tex, 0).r;
   [branch]
   if (road < 0.01) return 0;
 

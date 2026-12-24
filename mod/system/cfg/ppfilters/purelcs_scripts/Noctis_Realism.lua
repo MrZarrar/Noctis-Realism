@@ -41,6 +41,10 @@ NoctisScene = {
   cityHigh = vec4(0, 0, 0, 0),
   paint = vec4(0, 0, 0, 0),       -- own sky: amount, unused, stars, aurora
   material = vec4(0, 0, 0, 0),    -- grain and stains of asphalt and concrete, height of the camera, shade below cars, bounced light
+  cabin = vec4(0, 0, 0, 0),       -- shape and shade, light of the windows, film on the windscreen, 1 in a cabin
+  ambient = vec4(0, 0, 0, 1),     -- colour of ambient light in the cabin, w: side of the passenger
+  mist = vec4(0, 1.6, 1.2, 0),    -- low mist: density, height, height of the camera over the ground, drift
+  film = vec4(0, 0, 0, 0),        -- halation, grain, time
   skyMix = vec4(0, 0, 0, 0),      -- brightness of each photograph: gold and rose dusk, clear and cloudy night
   skyTurn = vec4(1, 0, 0, 0),     -- side and turn, by chance, so evenings differ
   skyHaze = vec4(0, 0, 0, 0),
@@ -197,6 +201,15 @@ local function updateScene()
     ac.isInteriorView() and 3.5 or 1.2, 0)
   ac.getCameraPositionTo(cameraAt)
   s.material:set(get('Surface detail') * math.min(1, amount), cameraAt.y % 900, get('Shade under cars') * byTime(0.45, 0.6, 0.55), get('Bounced light') * byTime(1, 1.2, 1.4))
+  -- Mist comes with cool air: at dawn, dusk and night, and most of all on a road that has just been rained on
+  s.mist:set(get('Low mist') * math.min(1, amount) * byTime(0, 0.012, 0.010) * (1 + 1.6 * mood.wet * (1 - mood.rain)) + get('Low mist') * 0.006 * mood.wet * (1 - mood.rain),
+    1.7, 1.25, s.skyTime * 0.0011 % 96)
+  s.film:set(get('Film look') * 1.5, get('Film look') * 0.045, s.skyTime * 24 % 97 - s.skyTime * 24 % 1, 0)
+  local cabin, inside = get('Cabin realism') * math.min(1, amount), ac.isInteriorView()
+  s.cabin:set(cabin * byTime(0.85, 0.95, 0.8), cabin * byTime(0.25, 1.6, 4), get('Windscreen film') * math.min(1, amount), inside and 1 or 0)
+  local glow, hue = get('Ambient light') * byTime(0, 0.012, 0.03), get('Ambient colour') * 6
+  local function channel(at) return (0.04 + 0.96 * saturate(math.abs((hue + at) % 6 - 3) - 1)) ^ 1.6 * glow end
+  s.ambient.x, s.ambient.y, s.ambient.z = channel(0), channel(4), channel(2)
   s.ripples = 0.012 + 0.03 * mood.rain
 
   -- Haze thickens with weather. By day it carries the blue of the sky, at night the light of the city and traffic
@@ -275,12 +288,12 @@ local function updateAir(dt)
   pure.script.ui.setString('Running', status)
   if status ~= lastStatus then
     lastStatus = status
-    ac.log('Noctis Realism 2.0: ' .. status)
+    ac.log('Noctis Realism 2.1: ' .. status)
   end
 end
 
 function init_pure_script()
-  pure.script.setVersion(2.0)
+  pure.script.setVersion(2.1)
   pure.script.setAuthor('MrZarrar')
   pure.script.resetSettingsWithNewVersion()
   if pure.system.isHDR() then pure.pp.forceYEBISBypass() end
@@ -300,6 +313,8 @@ function init_pure_script()
   add.addSliderFloat('Aurora', 1.06, 0, 2, 'Northern lights at night while it snows')
   add.addCheckbox('Aurora every night', false, 'Also without snow')
   add.addSliderFloat('City glow', 1.64, 0, 5, 'Amber horizon and violet night sky. 0 for tracks in the wild')
+  add.addSliderFloat('Low mist', 1, 0, 3, 'Drifting mist on the ground at dawn, dusk and night, and after rain. Lamps light it')
+  add.addSliderFloat('Film look', 0.7, 0, 2, 'Red halation around lamps, fine grain and slightly darker corners')
   add.addSliderFloat('Lamp glow', 1.39, 0, 6, 'Halos around street lamps, headlights and tail lights')
   add.addSliderFloat('Contrast', 1.12, 0.6, 1.6, 'Contrast around middle grey')
   add.addSliderFloat('Local contrast', 1, 0, 3, 'Depth of asphalt, concrete and clouds')
@@ -307,6 +322,10 @@ function init_pure_script()
   add.addSliderFloat('Paint colour', 1.02, 0, 1.4, 'Takes white shine off car paint under lamps, so yellow stays yellow. 0 is how the game draws it')
   add.addSliderFloat('Warmth', 0.04, -1, 1, 'White balance')
   add.addSliderFloat('Natural foliage', 0.5, 0, 1, 'Moves emerald greens towards olive')
+  add.addSliderFloat('Cabin realism', 1, 0, 2, 'Light of the windows shapes the cabin: passing lamps, sunsets, shade in seams and footwells')
+  add.addSliderFloat('Ambient light', 0.8, 0, 3, 'Coloured light strips in dashboard, doors and footwells at dusk and night. 0 for cars without')
+  add.addSliderFloat('Ambient colour', 0.75, 0, 1, 'Red 0, amber 0.08, green 0.33, ice blue 0.55, blue 0.66, violet 0.75, pink 0.9')
+  add.addSliderFloat('Windscreen film', 1, 0, 3, 'Traces of dust and wipers that catch lamps and the sun')
   add.addSliderFloat('Cabin light', 0.45, 0, 2, 'Lifts dark parts of the cabin only')
   add.addSliderFloat('Screen light in cabin', 1.73, 0, 3, 'How much gauges and screens light up the cabin around them')
   add.addSliderFloat('Soft highlights', 0.7, 0, 1.5, 'Calms lamps, sun and their glare')

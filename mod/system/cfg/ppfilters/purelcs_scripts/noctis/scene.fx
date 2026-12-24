@@ -1,6 +1,6 @@
 #include "road.hlsl"
 #include "cars.hlsl"
-// Shader cache does not notice changes in included files, so change this line with any change of road.hlsl or cars.hlsl: p7
+// Shader cache does not notice changes in included files, so change this line with any change of road.hlsl, cars.hlsl or cabin.hlsl: q1
 
 // Noctis scene pass. Works on the linear HDR picture before Pure exposes and tonemaps it. Values are scaled by gScale first, which
 // puts middle grey of the final picture near 0.18, and are scaled back at the end. Exposure and film curve stay with Pure.
@@ -70,6 +70,8 @@ float3 skyTowards(float3 dir) {
     + photo(txNightClouds, float2(free, v)) * gMix.w) * smoothstep(-0.25, 0.15, up);
 }
 
+#include "cabin.hlsl"
+
 float4 main(PS_IN pin) {
   float4 input = txInput.SampleLevel(samPointClamp, pin.Tex, 0);
   float3 c = max(input.rgb, 0);
@@ -90,7 +92,8 @@ float4 main(PS_IN pin) {
   [branch]
   if (outside > 0 && z < 280) {
     float3 pos = __nr_viewDir(pin.Tex, gView) * z;
-    road = __nr_roadMask(pin.Tex, 0.25 / gSheen.zw, pos, gView, gUp);
+    // Half resolution, so it has to be about the same thing as this pixel. Far away one of its rows covers many metres
+    road = txRoad.SampleLevel(samLinearClamp, pin.Tex, 0).r * saturate(1.5 - abs(surface.a - z) / (0.1 + 0.05 * z + 0.0025 * z * z));
     // What is around a pixel has a vote. Level blades of grass do not sparkle, edges of the road are smooth, and thin outlines of lane
     // markings in the middle of a road belong to it
     [branch]
@@ -137,6 +140,13 @@ float4 main(PS_IN pin) {
   // Pure's gamma and film curve compress the scene by about this power on the way to the screen. Everything below works on values with
   // that already applied, so a colour or a stop here means the same on the screen, and goes back at the end
   c *= gScale;
+
+  float film = 0;
+  [branch]
+  if (gCabin.w > 0) {
+    if (outside < 1) c = lerp(__nr_cabin(c, pin.Tex, here, z), c, outside);
+    if (outside > 0 && gCabin.z > 0) film = __nr_film(normalize(here)) * gCabin.z * outside;
+  }
 
   // Materials: see above. Only on what is flat, grey and no car, so paint, signs, glass, trees and grass are left alone
   float facingUp = dot(surface.rgb, gUp.xyz);
@@ -231,7 +241,27 @@ float4 main(PS_IN pin) {
   // Glow around lamps: a tight halo and a wide one, which turns warmer the way film and wet air do it. Only a trace of it in the cabin
   float3 halo = txGlow.SampleLevel(samLinearClamp, pin.Tex, 0).rgb
     + txGlowWide.SampleLevel(samLinearClamp, pin.Tex, 0).rgb * float3(0.6, 0.5, 0.43);
-  c += halo * (gAir.w * lerp(0.12, 1, outside));
+  c += halo * (gAir.w * lerp(0.12, 1, outside) * (1 + 2.6 * film));
+
+  // Film halation: light of lamps goes through the film, comes back from behind it and leaves a red edge
+  c += txGlow.SampleLevel(samLinearClamp, pin.Tex, 0).rgb * float3(1, 0.26, 0.07) * (gFilm.x * gAir.w * lerp(0.12, 1, outside));
+
+  // Mist that lies on the ground in drifting patches. Lamps light it, near the camera and up on buildings there is none
+  [branch]
+  if (gMist.x > 0.001 && outside > 0) {
+    float rise = dot(here, gUp.xyz), way = length(here);
+    float cut = min(1, 260 / way);                              // for the sky, which has no distance
+    rise *= cut; way *= cut;
+    float top = gMist.y;                                        // height of the layer in metres
+    float low = exp(-gMist.z / top), high = exp(-max(gMist.z + rise, 0) / top);
+    float through = abs(rise) < 0.02 ? low * way : way * top * abs(low - high) / abs(rise);
+    float2 at = float2(dot(here, gToWorldX.xyz) * cut + gToWorldX.w, dot(here, gToWorldZ.xyz) * cut + gToWorldZ.w);
+    float patches = txNoise3D.SampleLevel(samLinearSimple, float3(at.x / 138 + gMist.w, 0.4 + gMist.w * 0.3, at.y / 138), 0).z * 0.65
+      + txNoise3D.SampleLevel(samLinearSimple, float3(at.x / 46 - gMist.w * 2, 0.8, at.y / 46 + gMist.w), 0).y * 0.35;
+    float amount = (1 - exp(-gMist.x * through * smoothstep(0.3, 0.75, patches))) * outside;
+    float3 glowing = air.rgb / max(air.a, 0.05) * 1.15 + txGlowWide.SampleLevel(samLinearClamp, pin.Tex, 0).rgb * (gAir.w * 2.5);
+    c = lerp(c, glowing, amount * saturate(air.a * 8) * 0.85);
+  }
 
   c = c / 0.18 + 1e-7;
   peak = max(c.r, max(c.g, c.b));
@@ -276,7 +306,9 @@ float4 main(PS_IN pin) {
   // Light spread around the sun. It is drawn as a plain disc otherwise, a white ball. Walls and trees in front get a trace of it
   float sunAngle = acos(clamp(dot(dir, gSun.xyz), -1, 1));
   float3 sunTint = lerp(float3(1, 0.93, 0.8), float3(1, 0.68, 0.34), gSunset);
-  c += (2.2 * exp(-sunAngle * 45) + 0.5 * exp(-sunAngle * 11) + 0.16 * exp(-sunAngle * 3.2)) * gSun.w * lerp(0.22, 1, sky) * outside * sunTint;
+  c += (2.2 * exp(-sunAngle * 45) + 0.5 * exp(-sunAngle * 11) + 0.16 * exp(-sunAngle * 3.2)) * gSun.w * lerp(0.22, 1, sky) * outside * sunTint * (1 + 1.2 * film);
+  // By day it is the haze on the glass that is lit, towards the sun
+  c += film * 0.03 * exp(-sunAngle * 2.2) * gSun.w * sunTint;
 
   // Colours of the sky: rose and gold low down and towards the sun, violet overhead, pink on lit sides of clouds and mauve in their
   // shade, the way thin high cloud and haze scatter light at the best hours. Brightness stays as it was, so clouds keep all their detail.
@@ -333,6 +365,11 @@ float4 main(PS_IN pin) {
   soft = lerp(soft, max(soft, min(peak, 4.5)), sky * smoothstep(3, 12, peak));
   c *= lerp(1, soft / peak, gHigh.w);
   c = lerp(c, max(c.r, max(c.g, c.b)), 0.35 * smoothstep(5, 50, peak));
+
+  // Fine grain, most of it in the middle tones, and lenses are a bit darker in the corners
+  float grain_ = frac(sin(dot(floor(pin.PosH.xy), float2(12.9898, 78.233)) + gFilm.z * 61.7) * 43758.5453) + frac(sin(dot(floor(pin.PosH.xy), float2(39.346, 11.135)) + gFilm.z * 83.1) * 24634.6345) - 1;
+  float2 corner = pin.Tex * 2 - 1;
+  c *= (1 + grain_ * gFilm.y / (1 + 6 * dot(c, LUMA))) * (1 - 0.13 * saturate(gFilm.x) * smoothstep(0.5, 2, dot(corner, corner)));
 
   c = 0.18 * pow(c / 0.18, 1 / RESPONSE);
   return float4(c / gScale, 1);

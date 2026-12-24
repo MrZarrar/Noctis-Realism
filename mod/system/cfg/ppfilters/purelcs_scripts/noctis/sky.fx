@@ -77,6 +77,18 @@ float4 main(PS_IN pin) {
     float3 a = (aurora(az, h, 0, 0.10, 0.42) * 0.22 + aurora(az, h, 0.37, 0.30, 0.36) * 0.13) * gParams.w;
     sky += a * (1 - 0.8 * alpha);
   }
+  // A shooting star every now and then
+  [branch]
+  if (gParams.z > 0.3) {
+    float turnOf = floor(gTexel.z / 41), since = gTexel.z - turnOf * 41 - 40 * hash(turnOf.xx, 1.3);
+    if (since > 0 && since < 0.9) {
+      float2 from = float2(hash(turnOf.xx, 2.1) * 6.2832 - 3.1416, 0.35 + 0.4 * hash(turnOf.xx, 3.7)), to = float2(hash(turnOf.xx, 4.9) - 0.5, -0.32) * 0.9;
+      float2 q = float2(az, asin(min(h, 1))) - from;
+      float along = dot(q, to) / dot(to, to), head = since / 0.7;
+      float2 side = (q - to * along) * float2(sqrt(max(1 - h * h, 0.01)), 1);
+      sky += float3(0.85, 0.95, 1.1) * (exp(-dot(side, side) * 9e5) * smoothstep(head - 0.45, head, along) * (along < head ? 1 : 0) * saturate(along * 8) * saturate((0.9 - since) * 5) * (1 - alpha) * 0.7);
+    }
+  }
   float3 c = max(sky, 1e-5);
   c = max(lerp(dot(c, float3(0.2126, 0.7152, 0.0722)), c, gSunset), 1e-5);
   // Banding shows on such dark and smooth colours
