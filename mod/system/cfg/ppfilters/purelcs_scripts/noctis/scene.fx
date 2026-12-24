@@ -1,7 +1,7 @@
 #include "road.hlsl"
 #include "cars.hlsl"
 #include "sky.hlsl"
-// Shader cache does not notice changes in included files, so change this line with any change of road.hlsl, cars.hlsl, sky.hlsl or cabin.hlsl: s8
+// Shader cache does not notice changes in included files, so change this line with any change of road.hlsl, cars.hlsl, sky.hlsl or cabin.hlsl: t5
 
 // Noctis scene pass. Works on the linear HDR picture before Pure exposes and tonemaps it. Values are scaled by gScale first, which
 // puts middle grey of the final picture near 0.18, and are scaled back at the end. Exposure and film curve stay with Pure.
@@ -75,6 +75,46 @@ float3 skyTowards(float3 dir) {
   return __nr_photos(float3(world.x, abs(world.y) + 0.02, world.z), toWorld(gSun.xyz), 3.5).rgb * smoothstep(0.02, 0.34, world.y);
 }
 
+// By day the sky is Pure's, and its photographs stand still. The same swirls push them around on the screen. Sun and moon stay round
+float3 livingSky(float2 uv, float3 old) {
+  float3 world = normalize(toWorld(__nr_viewDir(uv, gView)));
+  if (world.y < 0.01) return old;
+  float3 sun = toWorld(gSun.xyz), moon = toWorld(gMoon.xyz);
+  float calm = smoothstep(0.06, 0.24, length(world - sun)) * smoothstep(0.02, 0.10, length(world - moon));
+  // Near buildings it fades out, there is no sky behind them to take from
+  float open = 0;
+  [unroll]
+  for (int j = 0; j < 20; ++j) open += txDepth.SampleLevel(samPointClamp, uv + float2(cos(j * 2.4), sin(j * 2.4)) * sqrt((j + 0.5) / 20) * 0.075 * float2(gView.y / gView.x, 1), 0) >= SKY_DEPTH ? 0.05 : 0;
+  calm *= smoothstep(0.5, 1, open);
+  float2 push = __nr_life(normalize(world + float3(gDrift.x, 0, gDrift.y) * world.y)).xy * 0.8 * calm;
+  float3 to = normalize(world + float3(push.x, 0, push.y));
+  float3 v = to.x * float3(gToWorldX.xyz) + to.y * gUp.xyz + to.z * float3(gToWorldZ.xyz);
+  if (v.z < 0.05) return old;
+  float2 at = float2(v.x / (v.z * gView.x) * 0.5 + 0.5, 0.5 - v.y / (v.z * gView.y) * 0.5);
+  float2 rim = saturate(min(at, 1 - at) * 12);
+  at = lerp(uv, at, rim.x * rim.y);
+  float free = 0;
+  [unroll]
+  for (int i = 0; i < 12; ++i) free += txDepth.SampleLevel(samPointClamp, at + float2(cos(i * 2.4), sin(i * 2.4)) * sqrt((i + 0.1) / 12) * 0.035 * float2(gView.y / gView.x, 1), 0) >= SKY_DEPTH ? 1. / 12 : 0;
+  return lerp(old, max(txInput.SampleLevel(samLinearClamp, at, 0).rgb, 0), smoothstep(0.7, 1, free));
+}
+
+// What is under a bridge, a roof or in a tunnel stays dry. The map shows the track from above, a place is covered when something lies three
+// metres or more over it. Wires, masts and signs are too thin to count
+float covered(float3 at) {
+  float3 world = float3(dot(at, gToWorldX.xyz), dot(at, gUp.xyz), dot(at, gToWorldZ.xyz)) + gRoofAt.xyz;
+  float4 p = mul(float4(world, 1), gRoof), q = mul(float4(world + float3(0, 3, 0), 1), gRoof);
+  float2 uv = float2(p.x, -p.y) * 0.5 + 0.5;
+  float r = 0;
+  [unroll]
+  for (int i = 0; i < 8; ++i) {
+    float d = txRoof.SampleLevel(samPointClamp, uv + float2(cos(i * 2.4), sin(i * 2.4)) * sqrt((i + 0.5) / 8) * gRoofAt.w, 0);
+    r += smoothstep(0.75, 1.1, (d - p.z) / (q.z - p.z)) / 8;
+  }
+  float2 rim = saturate(min(uv, 1 - uv) * 30);
+  return smoothstep(0.35, 0.8, r) * rim.x * rim.y;
+}
+
 float hash2(float2 p) { return frac(sin(dot(p, float2(127.1, 311.7))) * 43758.5453); }
 
 #include "cabin.hlsl"
@@ -99,7 +139,10 @@ float4 main(PS_IN pin) {
     c *= lerp(1, min(1, (most * 1.25 + 1e-5) / (own + 1e-5)), outside);
   }
 
-  float road = 0, mirrored = 0, tracks = 0;
+  [branch]
+  if (sky > 0 && painted < 1 && gDrift.w > 0) c = lerp(livingSky(pin.Tex, c), c, painted);
+
+  float road = 0, mirrored = 0, tracks = 0, roofed = 0;
   float4 car = 0;
   float3 here = __nr_viewDir(pin.Tex, gView) * z;
   float4 surface = z < 600 ? txSurface.SampleLevel(samLinearClamp, pin.Tex, 0) : 0;
@@ -107,6 +150,9 @@ float4 main(PS_IN pin) {
   float bends = length(fwidth(surface.rgb));
   [branch]
   if (outside > 0 && z < 130) car = __nr_cars(here, surface.rgb);
+  [branch]
+  if (gRoofAt.w > 0 && surface.a > 0 && outside > 0 && z < 300) roofed = covered(here + surface.rgb * 0.6);
+
   // Snow stays on what faces up, first in patches. There is no wet road where it lies
   float white_ = 0, drift = 0;
   [branch]
@@ -114,7 +160,7 @@ float4 main(PS_IN pin) {
     float2 at = float2(dot(here, gToWorldX.xyz) + gToWorldX.w, dot(here, gToWorldZ.xyz) + gToWorldZ.w);
     drift = cells(at / 17, 0.25).w * 0.6 + cells(at / 2.3, 0.71).y * 0.4;
     white_ = smoothstep(0.62 - 0.7 * gSnow.x, 0.80 - 0.7 * gSnow.x, drift) * smoothstep(0.55, 0.85, dot(surface.rgb, gUp.xyz)) * outside * lerp(1, 0.5, car.x);
-    white_ = saturate(white_ * gSnow.y);
+    white_ = saturate(white_ * gSnow.y) * (1 - roofed);
   }
   [branch]
   if (outside > 0 && z < 280) {
@@ -153,6 +199,9 @@ float4 main(PS_IN pin) {
         // Tyres push the water away, and a drying road dries there first
         damp *= 1 - 0.55 * tracks;
         puddle *= 1 - 0.6 * tracks;
+        // Cars carry some water into a tunnel
+        damp *= 1 - 0.88 * roofed;
+        puddle *= 1 - roofed;
 
         float4 sharp = txWet.SampleLevel(samLinearClamp, pin.Tex, 0);
         float4 soft = 0;
@@ -163,7 +212,7 @@ float4 main(PS_IN pin) {
         float facing = saturate(-dot(normalize(pos), gUp.xyz));
         float fresnel = 0.03 + 0.97 * pow(1 - facing, 4.4);
         float amount = saturate(road * fresnel * max(puddle, damp * 0.75 * (0.5 + 0.5 * grain)) * gWet.y * saturate(soft.a * 20));
-        c *= lerp(1, 0.48, road * max(puddle * 0.9, saturate(gWet.x * 1.6) * 0.8) * saturate(gWet.y));
+        c *= lerp(1, 0.48, road * max(puddle * 0.9, saturate(gWet.x * 1.6) * 0.8 * (1 - 0.8 * roofed)) * saturate(gWet.y));
         c = lerp(c, mirror, amount);
         mirrored = amount;
       }
@@ -412,7 +461,7 @@ float4 main(PS_IN pin) {
   }
 
   // Lightning
-  c *= 1 + gTurn.z * lerp(1.6, 2.6, saturate(facingUp)) * outside * (1 - sky) * float3(0.85, 0.92, 1.1);
+  c *= 1 + gTurn.z * (1 - 0.92 * roofed) * lerp(1.6, 2.6, saturate(facingUp)) * outside * (1 - sky) * float3(0.85, 0.92, 1.1);
 
   // Rainbow, while the sun comes out and the air is still full of drops. 42 degrees around the point opposite of the sun, a second one is
   // fainter and the other way round
@@ -448,6 +497,8 @@ float4 main(PS_IN pin) {
   float leaf = saturate((c.g - max(c.r, c.b)) / c.g * 4) * (1 - sky) * outside * (1 - road) * (1 - car.x);
   c += c * float3(1.25, 1.35, 0.25) * (leaf * gSky2.w * 0.9 * pow(saturate(dot(dir, gSun.xyz)), 5) + leaf * gCity.z * 0.35 * saturate(facingUp + 0.3));
   c.r = lerp(c.r, c.g * 0.93, green * 0.62);
+  // Once the sun is low, trees are dark shapes in front of the sky with little colour of their own
+  c = lerp(c, lerp(c, dot(c, LUMA), 0.45) * 0.5, leaf * gCity.w);
   c.g *= 1 - 0.07 * green;
   c.b *= 1 - 0.12 * green;
 

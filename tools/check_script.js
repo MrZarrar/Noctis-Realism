@@ -22,6 +22,7 @@ local function vec(...)
   return v
 end
 vec2, vec3, vec4 = vec, vec, vec
+mat4x4 = function () return {set = function () end, mul = function (s) return s end} end
 rgb = function () return {set = function (s, r, g, b) assert(r >= 0 and r == r) s.r = r return s end} end
 world = {y = 0.7, overcast = 0, fog = 0, rain = 0, wet = 0, exposure = 0.03, native = true, engine = 2}
 SKY = {ScatteredClouds = {sections = {1, 2, 3}}, Clear = {sections = {9}}, Squalls = {sections = {{sunangle = -10}, 2}}, Rain = {sections = {8}}}
@@ -51,14 +52,15 @@ pure = {
 local function record(name) return function (...) CALLS[name] = {...} for _, v in ipairs{...} do assert(type(v) == 'table' or v == v and v >= 0, name) end end end
 WHEEL = {position = vec(1, 0.3, 9), tyreRadius = 0.33}
 CAR = {wheels = {[0] = WHEEL, WHEEL, WHEEL, WHEEL}, index = 0, isActive = true, distanceToCamera = 9, position = vec(1, 0, 9), up = vec(0, 1, 0), look = vec(0, 0, 1), side = vec(1, 0, 0), driverEyesPosition = vec(0.4, 1.1, 0), angularVelocity = vec(0, 0.3, 0), speedMs = 30, aabbCenter = vec(0, 0.6, 0), aabbSize = vec(1.9, 1.2, 4.5)}
-ac = {getSim = function () return {carsCount = 12, focusedCar = 0, dt = 0.016, timeHours = world.hours or 18} end, getCar = function () return CAR end, getMoonFraction = function () return 0.6 end, storage = function (t) STORED = STORED or t return STORED end, getConditionsSet = function () return {currentType = 15, upcomingType = 15, transition = 0} end, getConditionsSetTo = function (w) w.currentType = world.weather or 15 w.upcomingType = w.currentType end, getCarID = function () return 'nohesi_traffic_audi_a6' end, log = function () end, FolderID = {}, getFolder = function () return 'X:' end, getPpTonemapGamma = function () return 1.4 end, CSPModuleID = {WeatherFX = 1}, INIConfig = {cspModule = function () return {get = function () return world.engine end} end},
+ac = {getSim = function () return {carsCount = 12, focusedCar = 0, dt = 0.016, timeHours = world.hours or 18} end, getCar = function () return CAR end, getMoonFraction = function () return 0.6 end, storage = function (t) STORED = STORED or t return STORED end, getConditionsSet = function () return {currentType = 15, upcomingType = 15, transition = 0} end, getConditionsSetTo = function (w) w.currentType = world.weather or 15 w.upcomingType = w.currentType end, getCarID = function () return 'nohesi_traffic_audi_a6' end, log = function (t) assert(not t:find('no map'), t) end, findNodes = function () return {} end, GeometryShot = function () CALLS.roof = 0 return {setShadersType = NOP, setOrthogonalParams = NOP, setClippingPlanes = NOP, setGrass = NOP, setSky = NOP, setParticles = NOP, update = function () CALLS.roof = CALLS.roof + 1 end, viewMatrix = mat4x4, projectionMatrix = mat4x4, depth = NOP} end, FolderID = {}, getFolder = function () return 'X:' end, getPpTonemapGamma = function () return 1.4 end, CSPModuleID = {WeatherFX = 1}, INIConfig = {cspModule = function () return {get = function () return world.engine end} end},
   isInteriorView = function () return false end, isNativeVolumetricSunAvailable = function () return world.native end, isNativeVolumetricLightsAvailable = function () return world.native end,
   setVolumetricMedium = record 'medium', setVolumetricMediumOffset = record 'offset', setVolumetricSun = record 'sun', setVolumetricLights = record 'lights',
   setWeatherBouncedLightMultiplier = function (c) CALLS.spill = c.r end, setFogBlurMult = record 'fogBlur', setHeatShimmerMult = record 'shimmer',
   getCameraUpTo = function (v) v:set(0, 1, 0) end, getCameraSideTo = function (v) v:set(1, 0, 0) end, getCameraForwardTo = function (v) v:set(0, 0, 1) end,
   getCameraPositionTo = function (v) v:set(-5000, 10, 9000) end}
+function NOP() end
 local fmt = setmetatable({}, {__index = function () return {Float = 1} end})
-render = {TextureFormat = fmt, AntialiasingMode = {None = 0}, BlendMode = {AlphaBlend = 1}, DepthMode = {ReadOnly = 1}, on = function (e, f) MIRROR = f end, fullscreenPass = function (p) assert(p.values.gScale > 0 and p.textures.txDuskGold:find('.dds', 1, true)) CALLS.mirrorSky = true end}
+render = {TextureFormat = fmt, AntialiasingMode = {None = 0}, BlendMode = {AlphaBlend = 1}, DepthMode = {ReadOnly = 1}, ShadersType = {}, on = function (e, f) MIRROR = f end, fullscreenPass = function (p) assert(p.values.gScale > 0 and p.textures.txDuskGold:find('.dds', 1, true)) CALLS.mirrorSky = true end}
 rgbm = function () return {} end
 ui = {ExtraCanvas = function () return {updateWithShader = function (_, p) assert(p.shader:find('X:', 1, true) == 1 or p.values.gNear) return COMPILED end, clear = function () end, encode = function () return 'data' end, dispose = function () end, gaussianBlurFrom = function (_, _, k) assert(({[15] = 1, [23] = 1, [35] = 1, [63] = 1})[k]) end} end}
 SAVED = {}

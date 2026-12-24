@@ -91,6 +91,38 @@ render.on('mirror.root.transparent', function ()
   if NoctisScene.active and NoctisScene.paint.x > 0.01 then render.fullscreenPass(mirrorSky) end
 end)
 
+-- The track from above around the car, only its depth: what lies under a roof stays dry. Drawn again every 50 metres, and only in weather
+-- that needs it
+local roof = { at = vec3(0, 1e8, 0), matrix = mat4x4(), pos = vec4(), down = vec3(0, -1, 0), north = vec3(0, 0, 1), from = vec3() }
+local roofSize = 480
+local function updateRoof(s)
+  roof.pos:set(camPos.x, camPos.y, camPos.z, 0)
+  if roof.failed or math.max(s.wet.x, s.snow.x, s.skyTurn.z) < 0.01 then return end
+  if not roof.shot then
+    local ok, err = pcall(function ()
+      roof.shot = ac.GeometryShot(ac.findNodes('trackRoot:yes'), vec2(1024, 1024), 1, true)
+      roof.shot:setShadersType(render.ShadersType.SampleDepth)
+      roof.shot:setOrthogonalParams(vec2(roofSize, roofSize), 600)
+      roof.shot:setClippingPlanes(1, 600)
+      roof.shot:setGrass(false)
+      roof.shot:setSky(false)
+      roof.shot:setParticles(false)
+    end)
+    if not ok then
+      roof.failed = true
+      return ac.log('Noctis Realism: no map of roofs, ' .. tostring(err))
+    end
+  end
+  local dx, dz = camPos.x - roof.at.x, camPos.z - roof.at.z
+  if dx * dx + dz * dz > 2500 or math.abs(camPos.y - roof.at.y) > 60 then
+    roof.at:set(camPos.x, camPos.y, camPos.z)
+    roof.from:set(camPos.x + camLook.x * 90, camPos.y + 250, camPos.z + camLook.z * 90)
+    roof.shot:update(roof.from, roof.down, roof.north, 0)
+    roof.matrix:set(roof.shot:viewMatrix():mul(roof.shot:projectionMatrix()))
+  end
+  roof.pos.w = 2.2 / roofSize
+end
+
 local function create(size)
   local hdr, none = render.TextureFormat.R16G16B16A16.Float, render.AntialiasingMode.None
   local half = vec2(math.ceil(size.x / 2), math.ceil(size.y / 2))
@@ -233,7 +265,7 @@ local function create(size)
   }
   b.passScene = {
     async = true, cacheKey = 1,
-    textures = { txInput = 'dynamic::pp::hdr', ['txDepth.1'] = 'dynamic::pp::depth', txSheen = b.sheen, ['txBase.1'] = b.base,
+    textures = { txInput = 'dynamic::pp::hdr', ['txDepth.1'] = 'dynamic::pp::depth', txSheen = b.sheen, ['txBase.1'] = b.base, ['txRoof.1'] = b.base,
       txSheenWide = b.sheenWide, txAir = b.air, txGlow = b.glow, txGlowWide = b.glowWide,
       txWet = b.wet, txWetSoft = b.wetSoft, txNoise3D = folder .. 'noise3D.dds',
       txRoad = b.road, txCabinLight = b.cabinLight, txCabinShadow = b.cabinShadow, txSpray = b.spray, txRays = b.rays, txSurface = b.surface, txBounce = b.bounce, txDuskGold = skies[1], txDuskRose = skies[2], txNightClear = skies[3], txNightClouds = skies[4] },
@@ -241,7 +273,7 @@ local function create(size)
       gView = b.view, gUp = b.up, gTexel = vec4(1 / size.x, 1 / size.y, 0, 0), gMaterial = s.material, gCabin = s.cabin, gMist = s.mist, gFilm = s.film, gAmbient = s.ambient, gCabS = cabin.side, gCabU = cabin.up, gCabL = cabin.look, gMix = s.skyMix, gTurn = s.skyTurn, gDrift = s.drift, gTintLow = s.tintLow, gTintHigh = s.tintHigh, gSky2 = s.sky2, gSnow = s.snow, gCity = s.city, gSheen = b.sheenValues, gScale = 1,
       gWhite = s.white, gLow = s.low, gHigh = s.high, gTone = s.tone, gLook = s.look, gLand = s.land, gSky = s.sky,
       gAir = s.air, gCityLow = s.cityLow, gCityHigh = s.cityHigh, gSun = b.sun, gSkyLow = s.skyLow, gSkyHigh = s.skyHigh, gSkyLit = s.skyLit, gSkyShade = s.skyShade, gMoon = b.moon, gSunset = 0, gPaint = 0, gHaze = s.skyHaze,
-      gWet = s.wet, gToWorldX = b.toWorldX, gToWorldZ = b.toWorldZ
+      gRoof = roof.matrix, gRoofAt = roof.pos, gWet = s.wet, gToWorldX = b.toWorldX, gToWorldZ = b.toWorldZ
     },
     shader = folder .. 'scene.fx'
   }
@@ -337,6 +369,8 @@ local function draw(params, exposure, mainPass, updateExposure, size, input)
 
   updateCars(ac.isInteriorView(), s)
   updateCabin(s)
+  updateRoof(s)
+  if roof.shot then b.passScene.textures['txRoof.1'] = roof.shot:depth() end
   if not b.road:updateWithShader(b.passRoad) then return input end
   b.passAverage.textures.txInput, b.passAverage.values.gScale = input, s.scale
   if not (b.surfaceRaw:updateWithShader(b.passSurface) and b.surface:updateWithShader(b.passSmooth) and b.average:updateWithShader(b.passAverage)

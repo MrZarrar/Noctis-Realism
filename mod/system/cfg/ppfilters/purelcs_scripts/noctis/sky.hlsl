@@ -1,7 +1,7 @@
 // Sky of dusk and night, the same one for the main view, mirrors and what cars reflect. Four photographs of real skies, public domain (CC0)
 // from Poly Haven, prepared by tools/make_skies.py. Stars, aurora and light around the moon are drawn. Directions are in world space, y up.
 // gMix: share of each photograph: gold and rose dusk, clear and cloudy night. gTurn: x side, y turn at night, both by chance, z lightning,
-// w its direction. gDrift: x, y wind, z light of the moon. gTintLow, gTintHigh: mood of the evening. gSky2: x stars, y aurora, z time
+// w its direction. gDrift: x, y wind, z light of the moon, w how much clouds change. gTintLow, gTintHigh: mood of the evening. gSky2: x stars, y aurora, z time
 
 // The texture is stored as BGRA. In this order x is the finest noise and w the smoothest
 float4 __nr_noise(float x, float y, float z) { return txNoise3D.SampleLevel(samLinearSimple, float3(x, z, y), 0).zyxw; }
@@ -12,18 +12,47 @@ float4 __nr_photo(Texture2D tx, float2 uv, float mip) {
   return float4(v.rgb * v.rgb * v.rgb * 1.5, v.a);
 }
 
+// Clouds are never the same for long. They get pushed around by slow swirls, large ones and small ones, that travel with the wind and change
+// themselves. xy: push, z: where clouds gather, w: where they are thick
+float4 __nr_life(float3 dir) {
+  float h = max(dir.y, 0);
+  // The first one is for shapes. The second changes little between neighbours: a push that differs too much smears a photograph
+  float2 q = dir.xz / (h + 0.22), g = dir.xz / (h + 0.7);
+  float t = gSky2.z;
+  float4 veil = __nr_noise(q.x * 0.045 + 0.7, q.y * 0.045 + 0.2, t * 0.0011);
+  float dense = __nr_noise(q.x * 0.10, q.y * 0.10, t * 0.0026).y;
+  float2 push = float2(__nr_noise(g.x * 0.08, g.y * 0.08, t * 0.0030).w, __nr_noise(g.y * 0.08 + 0.3, g.x * 0.08 + 0.6, t * 0.0030 + 0.5).w) - 0.5;
+  push = push * 0.32 + (__nr_noise(g.x * 0.23 + 0.4, g.y * 0.23, t * 0.0055).wz - 0.5) * 0.028;
+  return float4(push * (smoothstep(0.02, 0.3, h) * gDrift.w), smoothstep(0.36, 0.64, veil.w), smoothstep(0.32, 0.68, lerp(dense, veil.z, 0.5)));
+}
+
+float4 __nr_cloud(Texture2D tx, float2 uv, float mip, float thick) {
+  float4 c = __nr_photo(tx, uv, mip);
+  // Against its own soft version a cloud thins out into a veil or builds up
+  [branch] if (mip < 1 && gDrift.w > 0) c = max(lerp(__nr_photo(tx, uv, 5.5), c, thick), 0);
+  return c;
+}
+
 float4 __nr_photos(float3 dir, float3 sun, float mip) {
   // Wind moves clouds the way a flat layer moves: overhead a lot, at the horizon not at all, so the glow of the sun stays in its place
   float h = max(dir.y, 0);
   dir = normalize(dir + float3(gDrift.x, 0, gDrift.y) * h);
+  float4 life = __nr_life(dir);
+  dir = normalize(dir + float3(life.x, 0, life.y));
+  float thick = 1 + (life.w - 0.55) * 0.95 * smoothstep(0.03, 0.2, h) * min(gDrift.w, 1.4);
+  // Two photographs share the sky in banks that form, travel and dissolve
+  float4 mix_ = gMix;
+  float2 both = float2(gMix.x + gMix.y, gMix.z + gMix.w), part = float2(gMix.y, gMix.w) / max(both, 1e-4);
+  part = saturate(part + (life.z - part) * 3.6 * part * (1 - part) * min(gDrift.w, 1));
+  mix_ = float4(both.x * (1 - part.x), both.x * part.x, both.y * (1 - part.y), both.y * part.y);
   float az = atan2(dir.x, dir.z), v = clamp((90 - degrees(asin(clamp(dir.y, -1, 1)))) / 93, 0.0005, 0.9995);
   // Skies of dusk turn with the sun, so their glow is where it went down
   float turn = (az - atan2(sun.x, sun.z)) / 6.2831853 * gTurn.x, free = az / 6.2831853 * gTurn.x + gTurn.y;
   float4 dusk = 0, night = 0;
-  [branch] if (gMix.x > 0.003) dusk += __nr_photo(txDuskGold, float2(turn + 0.596, v), mip) * gMix.x;
-  [branch] if (gMix.y > 0.003) dusk += __nr_photo(txDuskRose, float2(turn + 0.605, v), mip) * gMix.y;
-  [branch] if (gMix.z > 0.003) night += __nr_photo(txNightClear, float2(free, v), mip) * gMix.z;
-  [branch] if (gMix.w > 0.003) night += __nr_photo(txNightClouds, float2(free, v), mip) * gMix.w;
+  [branch] if (mix_.x > 0.003) dusk += __nr_cloud(txDuskGold, float2(turn + 0.596, v), mip, thick) * mix_.x;
+  [branch] if (mix_.y > 0.003) dusk += __nr_cloud(txDuskRose, float2(turn + 0.605, v), mip, thick) * mix_.y;
+  [branch] if (mix_.z > 0.003) night += __nr_cloud(txNightClear, float2(free, v), mip, thick) * mix_.z;
+  [branch] if (mix_.w > 0.003) night += __nr_cloud(txNightClouds, float2(free, v), mip, thick) * mix_.w;
   dusk.rgb *= lerp(gTintLow.rgb, gTintHigh.rgb, smoothstep(0.02, 0.45, h));
   return dusk + night;
 }

@@ -1,5 +1,5 @@
 #include "sky.hlsl"
-// Shader cache does not notice changes in included files, so change this line with any change of sky.hlsl: s2
+// Shader cache does not notice changes in included files, so change this line with any change of sky.hlsl: t4
 
 // The same sky for mirrors. Drawn by CSP while it draws a mirror, behind everything
 float4 main(PS_IN pin) {

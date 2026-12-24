@@ -183,10 +183,10 @@ local function updateSky(dt)
   -- Gold while the sun goes down, rose and violet after it, then night
   local rose, late, cloudy = invSat(y, -0.03, -0.12), invSat(y, -0.04, -0.2), lerp(mood.grey, 0.25, mood.snow)
   -- Clouds come and go on a clear night
-  cloudy = math.max(cloudy, 0.32 * saturate(math.sin(s.skyTime / 210) * 0.8 + math.sin(s.skyTime / 83 + 2) * 0.4))
+  cloudy = math.max(cloudy, 0.24 + 0.16 * math.sin(s.skyTime / 210))
   s.morning = ac.getSim().timeHours < 12
-  local wind = math.abs((s.skyTime / 1500 + 0.5) % 2 - 1) - 0.5
-  s.drift:set(wind * 0.62, wind * 0.34, get('Moonlight') * (1 - dusk) * invSat(pure.stellar.getMoonDirection().y, -0.02, 0.12) * (0.25 + 0.75 * ac.getMoonFraction()) * (1 - 0.5 * mood.grey), 0)
+  local wind = math.abs((s.skyTime / 1100 + 0.5) % 2 - 1) - 0.5
+  s.drift:set(wind * 0.9, wind * 0.5, get('Moonlight') * (1 - dusk) * invSat(pure.stellar.getMoonDirection().y, -0.02, 0.12) * (0.25 + 0.75 * ac.getMoonFraction()) * (1 - 0.5 * mood.grey), get('Living clouds'))
   -- Mornings are cooler and clearer than evenings: more pink and blue, less orange
   local choice = math.floor(rawGet('Evening mood') + 0.5)
   local t = evenings[s.morning and 1 or choice == 0 and tonight or math.min(choice, #evenings)]
@@ -259,7 +259,7 @@ local function updateScene()
   -- These were tuned on frames captured in the game with tools/preview_frame.py. Pure leaves dusk and rain very dark, so the world
   -- needs light there. Mood above 1 takes it away again
   local darker = 1.3 * (get('Mood') - 1)
-  s.land:set(amount * (byTime(-0.1, 0.42, 0.2) + 1.32 * mood.overcast + 0.5 * mood.rain * (1 - mood.night)) - darker, math.min(0.95, 0.85 * get('Paint colour') * lerp(byTime(0.45, 0.1, 0.35), 0.75, mood.wet * mood.night)), 0,
+  s.land:set(amount * (byTime(-0.1, -0.02, 0.2) + 1.32 * mood.overcast + 0.5 * mood.rain * (1 - mood.night)) - darker, math.min(0.95, 0.85 * get('Paint colour') * lerp(byTime(0.45, 0.1, 0.35), 0.75, mood.wet * mood.night)), 0,
     math.min(1, 0.45 * get('Paint colour')))
   s.sky:set(amount * (byTime(-0.12, 0.18, 0) - 0.1 * mood.overcast) - 0.5 * darker, 1 + amount * byTime(0.28, 0.4, 0.2),
     get('Colour') * (1 + amount * byTime(0.1, 0.45, 0.1)), byTime(1.03, 1.05, 1.08))
@@ -278,7 +278,7 @@ local function updateScene()
   s.mist:set(get('Low mist') * math.min(1, amount) * byTime(0, 0.012, 0.010) * (1 + 1.6 * mood.wet * (1 - mood.rain)) * (1 - 0.7 * mood.rain) + get('Low mist') * 0.006 * mood.wet * (1 - mood.rain),
     1.7, 1.25, s.skyTime * 0.0011 % 96)
   s.film:set(get('Film look') * 1.5, get('Film look') * 0.045, s.skyTime * 24 % 97 - s.skyTime * 24 % 1, s.skyTime)
-  s.city:set(get('City windows') * mood.night, 0.8 * math.min(1, get('City windows')) * math.max(mood.night, mood.twilight), 0.5 * math.min(1, amount) * (1 - mood.night) * (1 - mood.twilight) * (1 - mood.overcast), 0)
+  s.city:set(get('City windows') * mood.night, 0.8 * math.min(1, get('City windows')) * math.max(mood.night, mood.twilight), 0.5 * math.min(1, amount) * (1 - mood.night) * (1 - mood.twilight) * (1 - mood.overcast), 0.9 * math.min(1, amount) * mood.twilight)
   local cabin, inside = get('Cabin realism') * math.min(1, amount), ac.isInteriorView()
   s.cabin:set(cabin * byTime(0.85, 0.95, 0.8), cabin * byTime(0.25, 1.9, 2.6), get('Windscreen film') * math.min(1, amount), inside and 1 or 0)
   local glow, hue = get('Ambient light') * byTime(0, 0.012, 0.075), get('Ambient colour') * 6
@@ -363,12 +363,12 @@ local function updateAir(dt)
   pure.script.ui.setString('Running', status)
   if status ~= lastStatus then
     lastStatus = status
-    ac.log('Noctis Realism 3.0: ' .. status)
+    ac.log('Noctis Realism 3.1: ' .. status)
   end
 end
 
 function init_pure_script()
-  pure.script.setVersion(3.0)
+  pure.script.setVersion(3.1)
   pure.script.setAuthor('MrZarrar')
   pure.script.resetSettingsWithNewVersion()
   if pure.system.isHDR() then pure.pp.forceYEBISBypass() end
@@ -386,6 +386,7 @@ function init_pure_script()
   add.addSliderFloat('Mood', 1.05, 0, 2, 'Higher is darker and more dramatic, lower shows more')
   add.addSliderFloat('Atmosphere', 1.5, 0, 2.6, 'Haze that separates near from far and carries light')
   add.addSliderFloat('Dreamy sky', 1.16, 0, 1.8, 'Photographed skies at dusk and at night, higher is more colourful. 0 is the plain sky')
+  add.addSliderFloat('Living clouds', 1, 0, 2, 'Clouds move, form and dissolve. 0 holds them still')
   add.addSliderInteger('Evening mood', 0, 0, 5, 'Colour of sunsets. 0 by chance, 1 as photographed, 2 pink haze, 3 deep red, 4 purple storm, 5 amber')
   add.addSliderFloat('Moonlight', 1, 0, 3, 'Light and a faint ring around the moon, and clouds that it lights')
   add.addSliderFloat('Light rays', 1, 0, 3, 'Rays of a low sun between buildings and trees')
