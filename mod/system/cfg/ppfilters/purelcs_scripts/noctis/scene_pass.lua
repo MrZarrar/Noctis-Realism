@@ -7,28 +7,32 @@ local folder = NoctisScene.folder
 local buffers = {}
 local camUp, camSide, camLook, camPos = vec3(), vec3(), vec3(), vec3()
 
--- One of two photographs of each kind per session, so only four are loaded
+-- One of two photographs of each kind per session, so only four are loaded. Mornings have the other ones than evenings
 local skies, pick = {}, os.time()
 for i, name in ipairs({ 'dusk_gold', 'dusk_rose', 'night_clear', 'night_clouds' }) do
   skies[i] = folder .. name .. (math.floor(pick / 2 ^ (i - 1)) % 2 == 1 and '2.dds' or '.dds')
 end
+local evening = { skies[1], skies[2] }
+local morning = { evening[1]:find('2.dds', 1, true) and evening[1]:gsub('2%.dds', '.dds') or evening[1]:gsub('%.dds', '2.dds'),
+  evening[2]:find('2.dds', 1, true) and evening[2]:gsub('2%.dds', '.dds') or evening[2]:gsub('%.dds', '2.dds') }
 
--- Boxes around the eight nearest cars in view space, for cars.hlsl
+-- Boxes around the 16 nearest cars in view space, for cars.hlsl
 local cars, nearest = {}, {}
-for i = 0, 7 do cars[i] = { a = vec4(0, 0, 0, 0), b = vec4(0, 0, 0, 0), c = vec4(0, 0, 0, 0), plain = 0 } end
+for i = 0, 15 do cars[i] = { a = vec4(0, 0, 0, 0), b = vec4(0, 0, 0, 0), c = vec4(0, 0, 0, 0), e = vec4(0, 0, 0, 0) } end
 local isTraffic = {}
 local function toView(out, x, y, z, w)
   out:set(x * camSide.x + y * camSide.y + z * camSide.z, x * camUp.x + y * camUp.y + z * camUp.z, x * camLook.x + y * camLook.y + z * camLook.z, w)
 end
-local function updateCars(interior)
+local bend = vec4()
+local function updateCars(interior, s)
   table.clear(nearest)
   local sim = ac.getSim()
   for i = 0, sim.carsCount - 1 do
     local car = ac.getCar(i)
-    if car and car.isActive and car.distanceToCamera < 120 and not (interior and i == sim.focusedCar) then nearest[#nearest + 1] = car end
+    if car and car.isActive and car.distanceToCamera < 160 and not (interior and i == sim.focusedCar) then nearest[#nearest + 1] = car end
   end
   table.sort(nearest, function (a, b) return a.distanceToCamera < b.distanceToCamera end)
-  for i = 0, 7 do
+  for i = 0, 15 do
     local car, box = nearest[i + 1], cars[i]
     if car then
       local p, u, l, m, h = car.position, car.up, car.look, car.aabbCenter, car.aabbSize
@@ -47,7 +51,14 @@ local function updateCars(interior)
       toView(box.c, u.x, u.y, u.z, half)
       local k = car.index
       if isTraffic[k] == nil then isTraffic[k] = (ac.getCarID(k) or ''):find('traffic') and 1 or 0.45 end
-      box.plain = k == sim.focusedCar and 0 or isTraffic[k]
+      -- How the way behind a car bends: change of direction per metre, sideways
+      local w, speed, across = car.angularVelocity, car.speedMs, 0
+      if speed > 4 and w then
+        toView(bend, (w.y * l.z - w.z * l.y) / speed, (w.z * l.x - w.x * l.z) / speed, (w.x * l.y - w.y * l.x) / speed, 0)
+        local B, C = box.b, box.c
+        across = bend.x * (B.y * C.z - B.z * C.y) + bend.y * (B.z * C.x - B.x * C.z) + bend.z * (B.x * C.y - B.y * C.x)
+      end
+      box.e:set(math.min(1, math.max(0, speed - 7) / 28) * s.spray, math.clampN(across == across and across or 0, -0.03, 0.03), k == sim.focusedCar and 0 or isTraffic[k], 0)
     else
       box.a.w = 0
     end
@@ -66,6 +77,20 @@ local function updateCabin(s)
   toView(cabin.look, l.x, l.y, l.z, 0)
   -- Sides are found from where the driver sits. X of car space is mirrored in some views, so it is taken from the axis itself
   s.ambient.w = car.driverEyesPosition.x > 0 and -1 or 1
+end
+
+-- Mirrors are drawn by the game with Pure's sky. This puts the same sky there as in front of the car
+local mirrorSky = {
+  async = true, cacheKey = 1, blendMode = render.BlendMode.AlphaBlend, depthMode = render.DepthMode.ReadOnly, depth = 1e8,
+  textures = { txNoise3D = folder .. 'noise3D.dds', txDuskGold = skies[1], txDuskRose = skies[2], txNightClear = skies[3], txNightClouds = skies[4] },
+  values = { gMix = NoctisScene.skyMix, gTurn = NoctisScene.skyTurn, gDrift = NoctisScene.drift, gTintLow = NoctisScene.tintLow, gTintHigh = NoctisScene.tintHigh,
+    gSky2 = NoctisScene.sky2, gSunWorld = vec4(), gMoonWorld = vec4(), gParams = vec4(), gScale = 1, gSunset = 1 },
+  shader = folder .. 'mirror_sky.fx'
+}
+for _, event in ipairs({ 'mirror.track.opaque' }) do
+  render.on(event, function ()
+    if NoctisScene.active and NoctisScene.paint.x > 0.01 then render.fullscreenPass(mirrorSky) end
+  end)
 end
 
 local function create(size)
@@ -97,6 +122,12 @@ local function create(size)
     cabinLight = ui.ExtraCanvas(vec2(4, 1), 1, none, render.TextureFormat.R32G32B32A32.Float),
     cabinBefore = ui.ExtraCanvas(vec2(4, 1), 1, none, render.TextureFormat.R32G32B32A32.Float),
     cabinParams = vec4(1, 0, 0, 0),
+    cabinShadowRaw = ui.ExtraCanvas(quarter, 1, none, render.TextureFormat.R8.UNorm),
+    cabinShadow = ui.ExtraCanvas(quarter, 1, none, render.TextureFormat.R8.UNorm),
+    spray = ui.ExtraCanvas(quarter, 1, none, render.TextureFormat.R8.UNorm),
+    raysRaw = ui.ExtraCanvas(eighth, 1, none, hdr),
+    rays = ui.ExtraCanvas(eighth, 1, none, hdr),
+    sprayParams = vec4(),
     surfaceRaw = ui.ExtraCanvas(half, 1, none, hdr),
     surface = ui.ExtraCanvas(half, 1, none, hdr),
     average = ui.ExtraCanvas(eighth, 1, none, hdr),
@@ -186,28 +217,40 @@ local function create(size)
     async = true, cacheKey = 1,
     textures = { txInput = 'dynamic::pp::hdr', ['txDepth.1'] = 'dynamic::pp::depth', txNoise3D = folder .. 'noise3D.dds',
       txDuskGold = skies[1], txDuskRose = skies[2], txNightClear = skies[3], txNightClouds = skies[4] },
-    values = { gView = b.view, gUp = b.up, gParams = s.paint, gMix = s.skyMix, gTurn = s.skyTurn, gTexel = b.skyTexel, gSun = b.sun, gToWorldX = b.toWorldX, gToWorldZ = b.toWorldZ,
+    values = { gView = b.view, gUp = b.up, gParams = s.paint, gMix = s.skyMix, gTurn = s.skyTurn, gDrift = s.drift, gTintLow = s.tintLow, gTintHigh = s.tintHigh, gSky2 = s.sky2, gTexel = b.skyTexel, gSun = b.sun, gMoon = b.moon, gToWorldX = b.toWorldX, gToWorldZ = b.toWorldZ,
       gScale = 1, gSunset = 1 },
     shader = folder .. 'sky.fx'
+  }
+  b.passSpray = {
+    async = true, cacheKey = 1, textures = { ['txDepth.1'] = 'dynamic::pp::depth', txNoise3D = folder .. 'noise3D.dds' },
+    values = { gView = b.view, gUp = b.up, gTexel = quarterTexel, gWet = s.wet, gParams = b.sprayParams }, shader = folder .. 'spray.fx'
+  }
+  b.passRays = {
+    async = true, cacheKey = 1, textures = { txInput = 'dynamic::pp::hdr', ['txDepth.1'] = 'dynamic::pp::depth' },
+    values = { gView = b.view, gUp = b.up, gSun = b.sun, gWet = s.wet, gScale = 1 }, shader = folder .. 'rays.fx'
+  }
+  b.passCabinShadow = {
+    async = true, cacheKey = 1, textures = { ['txDepth.1'] = 'dynamic::pp::depth', txSurface = b.surface, txCabinLight = b.cabinLight },
+    values = { gView = b.view, gUp = b.up, gWet = s.wet }, shader = folder .. 'cabin_shadow.fx'
   }
   b.passScene = {
     async = true, cacheKey = 1,
     textures = { txInput = 'dynamic::pp::hdr', ['txDepth.1'] = 'dynamic::pp::depth', txSheen = b.sheen, ['txBase.1'] = b.base,
       txSheenWide = b.sheenWide, txAir = b.air, txGlow = b.glow, txGlowWide = b.glowWide,
       txWet = b.wet, txWetSoft = b.wetSoft, txNoise3D = folder .. 'noise3D.dds',
-      txRoad = b.road, txCabinLight = b.cabinLight, txSurface = b.surface, txBounce = b.bounce, txDuskGold = skies[1], txDuskRose = skies[2], txNightClear = skies[3], txNightClouds = skies[4] },
+      txRoad = b.road, txCabinLight = b.cabinLight, txCabinShadow = b.cabinShadow, txSpray = b.spray, txRays = b.rays, txSurface = b.surface, txBounce = b.bounce, txDuskGold = skies[1], txDuskRose = skies[2], txNightClear = skies[3], txNightClouds = skies[4] },
     values = {
-      gView = b.view, gUp = b.up, gTexel = vec4(1 / size.x, 1 / size.y, 0, 0), gMaterial = s.material, gCabin = s.cabin, gMist = s.mist, gFilm = s.film, gAmbient = s.ambient, gCabS = cabin.side, gCabU = cabin.up, gCabL = cabin.look, gMix = s.skyMix, gTurn = s.skyTurn, gSheen = b.sheenValues, gScale = 1,
+      gView = b.view, gUp = b.up, gTexel = vec4(1 / size.x, 1 / size.y, 0, 0), gMaterial = s.material, gCabin = s.cabin, gMist = s.mist, gFilm = s.film, gAmbient = s.ambient, gCabS = cabin.side, gCabU = cabin.up, gCabL = cabin.look, gMix = s.skyMix, gTurn = s.skyTurn, gDrift = s.drift, gTintLow = s.tintLow, gTintHigh = s.tintHigh, gSky2 = s.sky2, gSnow = s.snow, gCity = s.city, gSheen = b.sheenValues, gScale = 1,
       gWhite = s.white, gLow = s.low, gHigh = s.high, gTone = s.tone, gLook = s.look, gLand = s.land, gSky = s.sky,
       gAir = s.air, gCityLow = s.cityLow, gCityHigh = s.cityHigh, gSun = b.sun, gSkyLow = s.skyLow, gSkyHigh = s.skyHigh, gSkyLit = s.skyLit, gSkyShade = s.skyShade, gMoon = b.moon, gSunset = 0, gPaint = 0, gHaze = s.skyHaze,
       gWet = s.wet, gToWorldX = b.toWorldX, gToWorldZ = b.toWorldZ
     },
     shader = folder .. 'scene.fx'
   }
-  for i = 0, 7 do
-    local v = b.passScene.values
-    v['gCarA' .. i], v['gCarB' .. i], v['gCarC' .. i] = cars[i].a, cars[i].b, cars[i].c
-    v['gCarD' .. i] = 0
+  for i = 0, 15 do
+    for _, v in ipairs({ b.passScene.values, b.passSpray.values }) do
+      v['gCarA' .. i], v['gCarB' .. i], v['gCarC' .. i], v['gCarE' .. i] = cars[i].a, cars[i].b, cars[i].c, cars[i].e
+    end
   end
   return b
 end
@@ -280,6 +323,12 @@ local function draw(params, exposure, mainPass, updateExposure, size, input)
 
   -- Painted sky goes in first, so all passes below see it
   local paint = 0
+  local dusk = s.morning and morning or evening
+  for _, p in ipairs({ b.passSky, b.passScene, mirrorSky }) do p.textures.txDuskGold, p.textures.txDuskRose = dusk[1], dusk[2] end
+  mirrorSky.values.gScale, mirrorSky.values.gSunset = s.scale, s.skyColour
+  mirrorSky.values.gParams.x = s.paint.x
+  mirrorSky.values.gSunWorld:set(sun.x, sun.y, sun.z, 0)
+  mirrorSky.values.gMoonWorld:set(moon.x, moon.y, moon.z, 0)
   if s.paint.x > 0.01 then
     b.skyTexel:set(1 / size.x, 1 / size.y, s.skyTime, s.mood.night)
     b.passSky.textures.txInput = input
@@ -288,7 +337,7 @@ local function draw(params, exposure, mainPass, updateExposure, size, input)
   end
   b.passScene.values.gPaint, b.passScene.values.gSunset = paint, s.sunset
 
-  updateCars(ac.isInteriorView())
+  updateCars(ac.isInteriorView(), s)
   updateCabin(s)
   if not b.road:updateWithShader(b.passRoad) then return input end
   b.passAverage.textures.txInput, b.passAverage.values.gScale = input, s.scale
@@ -323,20 +372,36 @@ local function draw(params, exposure, mainPass, updateExposure, size, input)
     b.cabinParams.x = math.min(1, ac.getSim().dt * 9 + 0.02)
     if not b.cabinLight:updateWithShader(b.passCabin) then return input end
   end
+  if s.cabin.w > 0 then
+    b.passCabinShadow.textures.txCabinLight = b.cabinLight
+    if not b.cabinShadowRaw:updateWithShader(b.passCabinShadow) then return input end
+    b.cabinShadow:gaussianBlurFrom(b.cabinShadowRaw, 15)
+  end
+  if s.spray > 0.01 then
+    b.sprayParams.x = s.skyTime
+    if not b.spray:updateWithShader(b.passSpray) then return input end
+  end
+  if s.sky2.w > 0.001 then
+    b.passRays.textures.txInput, b.passRays.values.gScale = input, s.scale
+    if not b.raysRaw:updateWithShader(b.passRays) then return input end
+    b.rays:gaussianBlurFrom(b.raysRaw, 15)
+  elseif b.raysReady then
+    b.rays:clear(rgbm(0, 0, 0, 0))
+  end
+  b.raysReady = s.sky2.w > 0.001
   b.glow:gaussianBlurFrom(b.glowRaw, 15)
   -- Twice, or edges of the kernel show up as straight lines in the sky
   b.glowTemp:gaussianBlurFrom(b.glowRaw, 63)
   b.glowWide:gaussianBlurFrom(b.glowTemp, 63)
 
   if s.wet.x > 0 then
-    b.wetParams:set(s.ripples, 60 / s.scale, 0, 0)
+    b.wetParams:set(s.ripples, 60 / s.scale, s.mood.rain, s.skyTime % 3600)
     b.passWet.textures.txInput = input
     b.passWet.values.gScale = s.scale
     if not b.wet:updateWithShader(b.passWet) then return input end
     b.wetSoft:gaussianBlurFrom(b.wet, 15)
   end
 
-  for i = 0, 7 do b.passScene.values['gCarD' .. i] = cars[i].plain end
   b.passScene.textures.txInput = input
   b.passScene.values.gScale = s.scale
   return b.output:updateWithShader(b.passScene) and b.output or input

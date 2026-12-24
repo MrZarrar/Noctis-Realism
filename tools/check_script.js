@@ -35,7 +35,7 @@ pure = {
   script = {getFolder = function () return 'X:\\\\scripts' end, setVersion = function () end, setAuthor = function () end, resetSettingsWithNewVersion = function () end,
     tools = {handleExposure = function () CALLS.exposure = true end},
     ui = {addPage = function () end, addText = function () end, addSeparator = function () end, addStateString = function (n, v) STRINGS[n] = v end,
-      setString = function (n, v) assert(STRINGS[n]) STRINGS[n] = v end, addSliderFloat = slider, addCheckbox = function (n, v) UI[n] = v end,
+      setString = function (n, v) assert(STRINGS[n]) STRINGS[n] = v end, addSliderFloat = slider, addCheckbox = function (n, v) UI[n] = v end, addSliderInteger = slider, addRadioButtons = function (n, v) UI[n] = v end, setValue = function (n, v) assert(UI[n] ~= nil) UI[n] = v end,
       getValue = function (n) assert(UI[n] ~= nil, 'no setting ' .. n) return UI[n] end}},
   system = {isHDR = function () return false end, isVR = function () return false end},
   stellar = {getSunDirection = function () return {x = 0, y = world.y, z = 0.5} end, getMoonDirection = function () return {x = 0, y = 0.5, z = 0.5} end},
@@ -50,16 +50,17 @@ pure = {
 
 local function record(name) return function (...) CALLS[name] = {...} for _, v in ipairs{...} do assert(type(v) == 'table' or v == v and v >= 0, name) end end end
 WHEEL = {position = vec(1, 0.3, 9), tyreRadius = 0.33}
-CAR = {wheels = {[0] = WHEEL, WHEEL, WHEEL, WHEEL}, index = 0, isActive = true, distanceToCamera = 9, position = vec(1, 0, 9), up = vec(0, 1, 0), look = vec(0, 0, 1), side = vec(1, 0, 0), driverEyesPosition = vec(0.4, 1.1, 0), aabbCenter = vec(0, 0.6, 0), aabbSize = vec(1.9, 1.2, 4.5)}
-ac = {getSim = function () return {carsCount = 12, focusedCar = 0, dt = 0.016} end, getCar = function () return CAR end, getCarID = function () return 'nohesi_traffic_audi_a6' end, log = function () end, FolderID = {}, getFolder = function () return 'X:' end, getPpTonemapGamma = function () return 1.4 end, CSPModuleID = {WeatherFX = 1}, INIConfig = {cspModule = function () return {get = function () return world.engine end} end},
+CAR = {wheels = {[0] = WHEEL, WHEEL, WHEEL, WHEEL}, index = 0, isActive = true, distanceToCamera = 9, position = vec(1, 0, 9), up = vec(0, 1, 0), look = vec(0, 0, 1), side = vec(1, 0, 0), driverEyesPosition = vec(0.4, 1.1, 0), angularVelocity = vec(0, 0.3, 0), speedMs = 30, aabbCenter = vec(0, 0.6, 0), aabbSize = vec(1.9, 1.2, 4.5)}
+ac = {getSim = function () return {carsCount = 12, focusedCar = 0, dt = 0.016, timeHours = world.hours or 18} end, getCar = function () return CAR end, getMoonFraction = function () return 0.6 end, storage = function (t) STORED = STORED or t return STORED end, getConditionsSet = function () return {currentType = 15, upcomingType = 15, transition = 0} end, getConditionsSetTo = function (w) w.currentType = world.weather or 15 w.upcomingType = w.currentType end, getCarID = function () return 'nohesi_traffic_audi_a6' end, log = function () end, FolderID = {}, getFolder = function () return 'X:' end, getPpTonemapGamma = function () return 1.4 end, CSPModuleID = {WeatherFX = 1}, INIConfig = {cspModule = function () return {get = function () return world.engine end} end},
   isInteriorView = function () return false end, isNativeVolumetricSunAvailable = function () return world.native end, isNativeVolumetricLightsAvailable = function () return world.native end,
   setVolumetricMedium = record 'medium', setVolumetricMediumOffset = record 'offset', setVolumetricSun = record 'sun', setVolumetricLights = record 'lights',
   setWeatherBouncedLightMultiplier = function (c) CALLS.spill = c.r end, setFogBlurMult = record 'fogBlur', setHeatShimmerMult = record 'shimmer',
   getCameraUpTo = function (v) v:set(0, 1, 0) end, getCameraSideTo = function (v) v:set(1, 0, 0) end, getCameraForwardTo = function (v) v:set(0, 0, 1) end,
   getCameraPositionTo = function (v) v:set(-5000, 10, 9000) end}
 local fmt = setmetatable({}, {__index = function () return {Float = 1} end})
-render = {TextureFormat = fmt, AntialiasingMode = {None = 0}}
-ui = {ExtraCanvas = function () return {updateWithShader = function (_, p) assert(p.shader:find('X:', 1, true) == 1 or p.values.gNear) return COMPILED end, encode = function () return 'data' end, dispose = function () end, gaussianBlurFrom = function (_, _, k) assert(({[15] = 1, [23] = 1, [35] = 1, [63] = 1})[k]) end} end}
+render = {TextureFormat = fmt, AntialiasingMode = {None = 0}, BlendMode = {AlphaBlend = 1}, DepthMode = {ReadOnly = 1}, on = function (e, f) MIRROR = f end, fullscreenPass = function (p) assert(p.values.gScale > 0 and p.textures.txDuskGold:find('.dds', 1, true)) CALLS.mirrorSky = true end}
+rgbm = function () return {} end
+ui = {ExtraCanvas = function () return {updateWithShader = function (_, p) assert(p.shader:find('X:', 1, true) == 1 or p.values.gNear) return COMPILED end, clear = function () end, encode = function () return 'data' end, dispose = function () end, gaussianBlurFrom = function (_, _, k) assert(({[15] = 1, [23] = 1, [35] = 1, [63] = 1})[k]) end} end}
 SAVED = {}
 io = {fileExists = function () return HASBASE end, createDir = function () end, save = function (n) SAVED[#SAVED + 1] = n end}
 JSON = {stringify = function () return '' end}

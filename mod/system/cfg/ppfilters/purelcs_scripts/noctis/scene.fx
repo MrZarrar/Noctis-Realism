@@ -1,6 +1,7 @@
 #include "road.hlsl"
 #include "cars.hlsl"
-// Shader cache does not notice changes in included files, so change this line with any change of road.hlsl, cars.hlsl or cabin.hlsl: q3
+#include "sky.hlsl"
+// Shader cache does not notice changes in included files, so change this line with any change of road.hlsl, cars.hlsl, sky.hlsl or cabin.hlsl: s1
 
 // Noctis scene pass. Works on the linear HDR picture before Pure exposes and tonemaps it. Values are scaled by gScale first, which
 // puts middle grey of the final picture near 0.18, and are scaled back at the end. Exposure and film curve stay with Pure.
@@ -52,23 +53,29 @@ float material(float3 world, float3 n, float ground, float z, float3 sun) {
   float large = cells(p / 13, 0.7).y * 0.6 + cells(p / 37, 0.1).x * 0.4;
   result *= 1 + (large - 0.5) * lerp(0.28, 0.34, ground);
   float streaks = cells(p / float2(2.9, 60), 0.33).z * 0.6 + cells(p / float2(11, 90), 0.9).y * 0.4;
+  [branch]
+  if (ground > 0.5) {
+    // Repairs: darker areas with a sealed edge. Cracks: thin lines where a smooth noise crosses its middle, only in worn parts. Oil
+    float patch_ = cells(p / 21, 0.33).w, seam = (patch_ - 0.665) * 21;
+    result *= 1 - 0.13 * smoothstep(0, 0.12, seam) - 0.22 * coarse * exp(-seam * seam * 60);
+    float worn = smoothstep(0.52, 0.66, cells(p / 29, 0.87).y);
+    float2 bent = p + (cells(p / 2.1, 0.4).xy - 0.5) * 0.7;
+    float crack = min(abs(cells(bent / 11, 0.55).w - 0.5) * 11, abs(cells(bent / 6.3, 0.15).w - 0.47) * 6.3);
+    result *= 1 - 0.5 * worn * fine * (1 - smoothstep(0.012, 0.04, crack));
+    result *= 1 - 0.3 * coarse * smoothstep(0.72, 0.86, cells(p / 3.7, 0.62).y) * smoothstep(0.5, 0.7, cells(p / 0.9, 0.12).z);
+  }
   return result * (1 - 0.34 * (1 - ground) * smoothstep(0.5, 0.78, streaks) * (1 - smoothstep(0.05, 0.4, pixel)));
 }
 
-float3 photo(Texture2D tx, float2 uv) {
-  float3 v = tx.SampleLevel(samLinearSimple, uv, 5.5).rgb;
-  return v * v * v * 1.5;
-}
+float3 toWorld(float3 v) { return float3(dot(v, gToWorldX.xyz), dot(v, gUp.xyz), dot(v, gToWorldZ.xyz)); }
 
 // What a car mirrors of the sky at dusk and at night. The game only knows Pure's sky there
 float3 skyTowards(float3 dir) {
-  float up = dot(dir, gUp.xyz);
-  float az = atan2(dot(dir, gToWorldX.xyz), dot(dir, gToWorldZ.xyz)), sunAz = atan2(dot(gSun.xyz, gToWorldX.xyz), dot(gSun.xyz, gToWorldZ.xyz));
-  float turn = (az - sunAz) / 6.2831853 * gTurn.x + 0.6, free = az / 6.2831853 * gTurn.x + gTurn.y;
-  float v = clamp((90 - degrees(asin(saturate(abs(up))))) / 93, 0.02, 0.96);
-  return (photo(txDuskGold, float2(turn, v)) * gMix.x + photo(txDuskRose, float2(turn, v)) * gMix.y + photo(txNightClear, float2(free, v)) * gMix.z
-    + photo(txNightClouds, float2(free, v)) * gMix.w) * smoothstep(-0.25, 0.15, up);
+  float3 world = toWorld(dir);
+  return __nr_photos(float3(world.x, abs(world.y) + 0.02, world.z), toWorld(gSun.xyz), 3.5).rgb * smoothstep(-0.12, 0.08, world.y);
 }
+
+float hash2(float2 p) { return frac(sin(dot(p, float2(127.1, 311.7))) * 43758.5453); }
 
 #include "cabin.hlsl"
 
@@ -81,7 +88,7 @@ float4 main(PS_IN pin) {
   float outside = smoothstep(gWet.z * 0.7, gWet.z * 1.15, z);
   float sky = depth >= SKY_DEPTH ? 1 : 0;
 
-  float road = 0, mirrored = 0;
+  float road = 0, mirrored = 0, tracks = 0;
   float4 car = 0;
   float3 here = __nr_viewDir(pin.Tex, gView) * z;
   float4 surface = z < 600 ? txSurface.SampleLevel(samLinearClamp, pin.Tex, 0) : 0;
@@ -102,6 +109,7 @@ float4 main(PS_IN pin) {
       road = max(road, smoothstep(0.78, 0.92, around)) * smoothstep(0.42, 0.8, around);
     }
     road *= 1 - car.x;
+    if (road > 0.01 && max(gWet.x, gSnow.x) > 0.02 && z < 90) tracks = __nr_tracks(here);
     [branch]
     if (road > 0.01) {
       // Grain of the asphalt breaks soft reflections up. They fade towards the camera, where the view gets too steep to mirror anything
@@ -120,6 +128,9 @@ float4 main(PS_IN pin) {
         float level = lerp(0.769, 0.500, saturate(gWet.x));
         float puddle = smoothstep(level - 0.09, level + 0.12, shape);
         float damp = saturate(gWet.x * 1.6) * lerp(0.75, 1, smoothstep(level - 0.2, level, shape));
+        // Tyres push the water away, and a drying road dries there first
+        damp *= 1 - 0.55 * tracks;
+        puddle *= 1 - 0.6 * tracks;
 
         float4 sharp = txWet.SampleLevel(samLinearClamp, pin.Tex, 0);
         float4 soft = 0;
@@ -177,6 +188,18 @@ float4 main(PS_IN pin) {
     c += bounced * own * 0.6 * gMaterial.w * outside;
   }
 
+  // Snow stays on what faces up, first in patches. Its brightness comes from the light around it, tyres clear it
+  [branch]
+  if (gSnow.x > 0.01 && surface.a > 0 && outside > 0 && z < 550) {
+    float2 at = float2(dot(here, gToWorldX.xyz) + gToWorldX.w, dot(here, gToWorldZ.xyz) + gToWorldZ.w);
+    float drift = cells(at / 17, 0.25).w * 0.5 + cells(at / 3.1, 0.71).y * 0.3 + cells(at / 0.7, 0.4).z * 0.2;
+    float cover = smoothstep(0.62 - 0.6 * gSnow.x, 0.85 - 0.6 * gSnow.x, drift) * smoothstep(0.55, 0.85, facingUp) * outside;
+    cover *= lerp(1, 0.55, car.x) * (1 - 0.8 * tracks) * (1 - smoothstep(2, 5, dot(c, LUMA)));
+    float around = exp2(txBase.SampleLevel(samLinearClamp, pin.Tex, 0));
+    float3 snow = max(max(around * 1.5, dot(c, LUMA) * 1.8) * (0.8 + 0.4 * cells(at / 0.45, 0.9).z), 0.004) * float3(0.93, 0.98, 1.07);
+    c = lerp(c, snow, saturate(cover * gSnow.y));
+  }
+
   // Paint of other cars. The game gives traffic one flat colour. Real paint is brightest where it faces the eye and falls off on
   // curves, mirrors the horizon with buildings in it, and gets darker towards the ground
   [branch]
@@ -209,12 +232,13 @@ float4 main(PS_IN pin) {
     c = lerp(c, lerp(paint_, around, coat), amount);
   }
 
-  // Cars mirror the sky of dusk and night, most of it at flat angles
+  // Cars mirror the sky of dusk and night, most of it at flat angles. It takes the place of the game's own sky there
   [branch]
   if (car.x > 0.01 && surface.a > 0 && gPaint * gHaze.w > 0.01) {
     float3 view = normalize(here);
     float3 mirror = 0.18 * pow(max(skyTowards(reflect(view, surface.rgb)), 1e-5) / 0.18, 1 / RESPONSE);
-    c += mirror * (0.03 + 0.5 * pow(1 - saturate(-dot(view, surface.rgb)), 4)) * car.x * gHaze.w * (1 - smoothstep(1, 3, dot(c, LUMA)));
+    float amount = (0.035 + 0.7 * pow(1 - saturate(-dot(view, surface.rgb)), 3.6)) * saturate(1.3 - bends * 5) * car.x * gHaze.w * (1 - smoothstep(1, 3, dot(c, LUMA)));
+    c = c * (1 - 0.6 * saturate(amount)) + mirror * amount;
   }
 
   float3 dir = normalize(__nr_viewDir(pin.Tex, gView));
@@ -257,6 +281,9 @@ float4 main(PS_IN pin) {
     + txGlowWide.SampleLevel(samLinearClamp, pin.Tex, 0).rgb * float3(0.6, 0.5, 0.43);
   c += halo * (gAir.w * lerp(0.12, 1, outside) * (1 + 1.3 * film));
 
+  // Rays of a low sun between buildings
+  c += txRays.SampleLevel(samLinearClamp, pin.Tex, 0).rgb * (gSky2.w * lerp(0.15, 1, outside) * lerp(1, 0.35, sky));
+
   // Film halation: light of lamps goes through the film, comes back from behind it and leaves a red edge
   c += txGlow.SampleLevel(samLinearClamp, pin.Tex, 0).rgb * float3(1, 0.26, 0.07) * (gFilm.x * gAir.w * lerp(0.12, 1, outside));
 
@@ -279,6 +306,14 @@ float4 main(PS_IN pin) {
     float amount = (1 - exp(-gMist.x * through * smoothstep(0.3, 0.75, patches))) * outside;
     float3 glowing = air.rgb / max(air.a, 0.05) * 1.15 + txGlowWide.SampleLevel(samLinearClamp, pin.Tex, 0).rgb * (gAir.w * 2.5);
     c = lerp(c, glowing, amount * saturate(air.a * 8) * 0.85);
+  }
+
+  // Spray behind cars. It glows in tail lights and headlights
+  [branch]
+  if (gSnow.z > 0 && outside > 0) {
+    float spray = txSpray.SampleLevel(samLinearClamp, pin.Tex, 0).r * outside;
+    float3 lit = air.rgb / max(air.a, 0.05) * 1.25 + txGlowWide.SampleLevel(samLinearClamp, pin.Tex, 0).rgb * (gAir.w * 5) + txGlow.SampleLevel(samLinearClamp, pin.Tex, 0).rgb * gAir.w * 1.5;
+    c = lerp(c, lit, spray * saturate(air.a * 8) * 0.8);
   }
 
   c = c / 0.18 + 1e-7;
@@ -321,6 +356,43 @@ float4 main(PS_IN pin) {
   float reach = lerp(1 - exp(-z / 900), 1, sky) * outside;
   c += (gCityLow.rgb * exp(-height * 7) + gCityHigh.rgb * exp(-height * 1.3)) * (catches * reach * (1 - painted) * (1 - 0.8 * gPaint * gHaze.w));
 
+  // Lit rooms in distant buildings that have none: only high up on dark walls, one window per room, and now and then somebody goes to bed
+  [branch]
+  if (gCity.x > 0.01 && z > 70 && z < 560 && surface.a > 0 && abs(facingUp) < 0.15) {
+    float up = dot(here, gUp.xyz);
+    float3 n = toWorld(surface.rgb);
+    float2 at = float2(dot(here, gToWorldX.xyz) + gToWorldX.w, dot(here, gToWorldZ.xyz) + gToWorldZ.w);
+    float2 p = float2(dot(at, normalize(float2(-n.z, n.x) + 1e-4)) / 3.3, (up + gMaterial.y) / 3.1), room_ = floor(p), inRoom = abs(frac(p) - 0.5);
+    float block_ = hash2(floor(at / 61)), h = hash2(room_ + block_ * 71), pixel = z * gView.y * gTexel.y * 2 / 3.1;
+    float on = step(0.80 - 0.12 * block_, frac(h + floor(gFilm.w / (90 + 200 * h)) * 0.37));
+    float pane = lerp(smoothstep(0.36, 0.30, inRoom.x) * smoothstep(0.30, 0.24, inRoom.y), 0.38, saturate(pixel * 2 - 0.5));
+    float dark = 1 - smoothstep(0.02, 0.06, max(dot(c, LUMA), 0.6 * exp2(base)));
+    float3 colour = lerp(float3(1, 0.62, 0.28), float3(0.75, 0.88, 1), step(0.72, frac(h * 13.7)));
+    c += colour * (on * pane * dark * gCity.x * (0.10 + 0.25 * frac(h * 7.3)) * smoothstep(7, 14, up + 2) * smoothstep(70, 130, z) * saturate(1.2 - bends * 8) * (1 - smoothstep(420, 560, z)));
+  }
+  // Neon signs breathe a bit, and some have a loose contact
+  [branch]
+  if (gCity.y > 0.01 && z > 12 && car.x < 0.1) {
+    float bright = dot(c, LUMA), pure_ = 1 - min(c.r, min(c.g, c.b)) / max(c.r, max(c.g, c.b));
+    float sign_ = smoothstep(0.35, 0.8, bright) * smoothstep(0.45, 0.75, pure_) * outside * (1 - sky);
+    float2 at = floor(float2(dot(here, gToWorldX.xyz) + gToWorldX.w, dot(here, gToWorldZ.xyz) + gToWorldZ.w) / 9);
+    float h = hash2(at), beat = 0.5 + 0.5 * sin(gFilm.w * (0.5 + 1.3 * h) + h * 40);
+    float loose = h > 0.9 ? step(0.12, frac(sin(floor(gFilm.w * 9) * 12.9 + h * 70) * 437.5)) : 1;
+    c *= 1 - gCity.y * sign_ * (0.22 * beat + 0.35 * (1 - loose));
+  }
+
+  // Lightning
+  c *= 1 + gTurn.z * lerp(1.6, 2.6, saturate(facingUp)) * outside * (1 - sky) * float3(0.85, 0.92, 1.1);
+
+  // Rainbow, while the sun comes out and the air is still full of drops. 42 degrees around the point opposite of the sun, a second one is
+  // fainter and the other way round
+  [branch]
+  if (gSnow.w > 0.001) {
+    float away = degrees(acos(clamp(-dot(dir, gSun.xyz), -1, 1)));
+    float3 bow = exp(-pow((away.xxx - float3(42.2, 41.2, 40.2)) / 0.75, 2)) + 0.35 * exp(-pow((away.xxx - float3(50.6, 52, 53.4)) / 1.1, 2));
+    c += (bow * float3(1, 0.85, 1.1) + 0.12 * smoothstep(41, 36, away)) * (gSnow.w * smoothstep(40, 260, z) * outside * smoothstep(-0.02, 0.06, dot(dir, gUp.xyz) + 0.04));
+  }
+
   // Light spread around the sun. It is drawn as a plain disc otherwise, a white ball. Walls and trees in front get a trace of it
   float sunAngle = acos(clamp(dot(dir, gSun.xyz), -1, 1));
   float3 sunTint = lerp(float3(1, 0.93, 0.8), float3(1, 0.68, 0.34), gSunset);
@@ -342,6 +414,9 @@ float4 main(PS_IN pin) {
   // Foliage: game greens are far too emerald, real leaves reflect plenty of red. Bright greens such as lamps are left alone
   luma = dot(c, LUMA);
   float green = saturate((c.g - max(c.r, c.b)) / c.g * 3.2 - 0.08) * gLook.x * saturate(1.6 - luma);
+  // Leaves let sunlight through: against the sun they glow yellow green
+  float leaf = saturate((c.g - max(c.r, c.b)) / c.g * 4) * (1 - sky) * outside * (1 - road) * (1 - car.x);
+  c += c * float3(1.25, 1.35, 0.25) * (leaf * gSky2.w * 0.9 * pow(saturate(dot(dir, gSun.xyz)), 5) + leaf * gCity.z * 0.35 * saturate(facingUp + 0.3));
   c.r = lerp(c.r, c.g * 0.93, green * 0.62);
   c.g *= 1 - 0.07 * green;
   c.b *= 1 - 0.12 * green;

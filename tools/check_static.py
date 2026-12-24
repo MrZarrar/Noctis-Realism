@@ -22,7 +22,7 @@ STUB = '''
 SamplerState samLinear, samLinearSimple, samLinearClamp, samPointClamp;
 struct PS_IN { float4 PosH : SV_POSITION; float2 Tex : TEXCOORD0; };
 cbuffer cb : register(b0) {
-  float4 gView, gUp, gParams, gTexel, gToWorldX, gToWorldZ, gSheen, gWhite, gLow, gHigh, gTone, gLook, gLand, gSky, gAir, gCityLow, gCityHigh, gWet, gSun, gMoon, gSkyLow, gSkyHigh, gSkyLit, gSkyShade, gMix, gTurn, gHaze, gMaterial, gCabin, gMist, gFilm, gAmbient, gCabS, gCabU, gCabL, gCarA0, gCarB0, gCarC0, gCarA1, gCarB1, gCarC1, gCarA2, gCarB2, gCarC2, gCarA3, gCarB3, gCarC3, gCarA4, gCarB4, gCarC4, gCarA5, gCarB5, gCarC5, gCarA6, gCarB6, gCarC6, gCarA7, gCarB7, gCarC7; float gScale, gSunset, gPaint, gCarD0, gCarD1, gCarD2, gCarD3, gCarD4, gCarD5, gCarD6, gCarD7;
+  float4 gView, gUp, gParams, gTexel, gToWorldX, gToWorldZ, gSheen, gWhite, gLow, gHigh, gTone, gLook, gLand, gSky, gAir, gCityLow, gCityHigh, gWet, gSun, gMoon, gSkyLow, gSkyHigh, gSkyLit, gSkyShade, gMix, gTurn, gHaze, gMaterial, gCabin, gMist, gFilm, gAmbient, gCabS, gCabU, gCabL, gCarA0, gCarB0, gCarC0, gCarA1, gCarB1, gCarC1, gCarA2, gCarB2, gCarC2, gCarA3, gCarB3, gCarC3, gCarA4, gCarB4, gCarC4, gCarA5, gCarB5, gCarC5, gCarA6, gCarB6, gCarC6, gCarA7, gCarB7, gCarC7; float gScale, gSunset, gPaint; float4x4 gTexToCamera; float4 gDrift, gTintLow, gTintHigh, gSky2, gSnow, gCity, gSunWorld, gMoonWorld, gCarA8, gCarB8, gCarC8, gCarA9, gCarB9, gCarC9, gCarA10, gCarB10, gCarC10, gCarA11, gCarB11, gCarC11, gCarA12, gCarB12, gCarC12, gCarA13, gCarB13, gCarC13, gCarA14, gCarB14, gCarC14, gCarA15, gCarB15, gCarC15, gCarE0, gCarE1, gCarE2, gCarE3, gCarE4, gCarE5, gCarE6, gCarE7, gCarE8, gCarE9, gCarE10, gCarE11, gCarE12, gCarE13, gCarE14, gCarE15;
 }
 '''
 TEX = {
@@ -32,6 +32,10 @@ TEX = {
     'sky.fx': 'Texture2D txInput, txDuskGold, txDuskRose, txNightClear, txNightClouds; Texture2D<float> txDepth; Texture3D txNoise3D;',
     'road.fx': 'Texture2D<float> txDepth;',
     'cabin_light.fx': 'Texture2D txInput, txBefore;',
+    'mirror_sky.fx': 'Texture2D txDuskGold, txDuskRose, txNightClear, txNightClouds; Texture3D txNoise3D;',
+    'spray.fx': 'Texture2D<float> txDepth; Texture3D txNoise3D;',
+    'rays.fx': 'Texture2D txInput; Texture2D<float> txDepth;',
+    'cabin_shadow.fx': 'Texture2D txSurface, txCabinLight; Texture2D<float> txDepth;',
     'surface.fx': 'Texture2D<float> txDepth;',
     'smooth.fx': 'Texture2D txSurface;',
     'average.fx': 'Texture2D txInput; Texture2D<float> txDepth;',
@@ -41,7 +45,7 @@ TEX = {
     'air.fx': 'Texture2D txInput; Texture2D<float> txDepth;',
     'glow.fx': 'Texture2D txInput; Texture2D<float> txDepth;',
     'wet.fx': 'Texture2D txInput, txAir, txRoad; Texture2D<float> txDepth; Texture3D txNoise3D;',
-    'scene.fx': 'Texture3D txNoise3D; Texture2D txWet, txWetSoft, txInput, txSheen, txSheenWide, txAir, txGlow, txGlowWide, txSurface, txBounce, txRoad, txCabinLight, txDuskGold, txDuskRose, txNightClear, txNightClouds; Texture2D<float> txDepth, txBase;',
+    'scene.fx': 'Texture3D txNoise3D; Texture2D txWet, txWetSoft, txInput, txSheen, txSheenWide, txAir, txGlow, txGlowWide, txSurface, txBounce, txRoad, txCabinLight, txCabinShadow, txSpray, txRays, txDuskGold, txDuskRose, txNightClear, txNightClouds; Texture2D<float> txDepth, txBase;',
 }
 fxcs = sorted(glob.glob(r'C:\Program Files (x86)\Windows Kits\10\bin\*\x64\fxc.exe'))
 report('fxc present', bool(fxcs), 'Windows SDK not found, shaders were not compiled')
@@ -57,6 +61,7 @@ for name, tex in TEX.items():
 
 # ---- Lua
 lua_files = glob.glob(SCRIPTS + '/**/*.lua', recursive=True)
+apps = glob.glob(os.path.join(ROOT, 'mod', 'apps', 'lua', '*', '*.lua'))
 cache = os.path.join(tempfile.gettempdir(), 'nr-luaparse')
 if not os.path.isdir(os.path.join(cache, 'node_modules', 'fengari')):
     os.makedirs(cache, exist_ok=True)
@@ -69,6 +74,9 @@ code = {f: re.sub(r'--[^\n]*', '', read(f)) for f in lua_files}
 sdk = read(os.path.join(AC, 'extension', 'internal', 'lua-sdk', 'ac_wfx_impl', 'lib.lua'))
 missing = {'%s.%s' % m for c in code.values() for m in re.findall(r'(?<![.\w])(ac|ui|render|io)\.([A-Za-z_]\w*)', c) if not re.search(r'\b%s\.%s\b' % m, sdk)}
 report('CSP calls exist in the installed SDK', not missing, sorted(missing))
+appSdk = read(os.path.join(AC, 'extension', 'internal', 'lua-sdk', 'ac_apps', 'lib.lua'))
+missing = {'%s.%s' % m for f in apps for m in re.findall(r'(?<![.\w])(ac|ui|render|io)\.([A-Za-z_]\w*)', re.sub(r'--[^\n]*', '', read(f))) if not re.search(r'\b%s\.%s\b' % m, appSdk)}
+report('app calls exist in the installed SDK', bool(apps) and not missing, sorted(missing))
 
 wfx = os.path.join(PURE, 'extension', 'weather', 'Pure LCS', 'pure')
 if os.path.isdir(wfx):

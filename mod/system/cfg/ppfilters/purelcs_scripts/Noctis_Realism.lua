@@ -45,6 +45,14 @@ NoctisScene = {
   ambient = vec4(0, 0, 0, 1),     -- colour of ambient light in the cabin, w: side of the passenger
   mist = vec4(0, 1.6, 1.2, 0),    -- low mist: density, height, height of the camera over the ground, drift
   film = vec4(0, 0, 0, 0),        -- halation, grain, time
+  drift = vec4(0, 0, 0, 0),       -- wind that moves clouds, light of the moon
+  tintLow = vec4(1, 1, 1, 0),     -- mood of the evening, near the horizon and overhead
+  tintHigh = vec4(1, 1, 1, 0),
+  sky2 = vec4(0, 0, 0, 0),        -- stars, aurora, time, rays of a low sun
+  snow = vec4(0, 1, 0, 0),        -- how much has settled, its strength, spray behind cars, rainbow
+  city = vec4(0, 0, 0, 0),        -- lit rooms, breathing neon, light through leaves
+  spray = 0,
+  morning = false,
   skyMix = vec4(0, 0, 0, 0),      -- brightness of each photograph: gold and rose dusk, clear and cloudy night
   skyTurn = vec4(1, 0, 0, 0),     -- side and turn, by chance, so evenings differ
   skyHaze = vec4(0, 0, 0, 0),
@@ -61,7 +69,7 @@ local mood = { snow = 0, grey = 0, night = 0, twilight = 0, overcast = 0, wet = 
 local cspEngine = ac.INIConfig.cspModule(ac.CSPModuleID.WeatherFX):get('PP_ENGINE', 'ENGINE', 2) == 2
 local mediumOffset = vec3()
 local cabinLight = rgb()
-local lastStatus, lastButton
+local lastStatus, lastButton, lastHue, running = nil, nil, nil, 0
 
 local lerp, saturate, invSat = math.lerp, math.saturateN, math.lerpInvSat
 
@@ -104,7 +112,20 @@ local function setTint(out, tints, amount, warmth)
   out.x, out.y, out.z = r * n, g * n, b * n
 end
 
-local get = pure.script.ui.getValue
+-- A preset multiplies sliders, they keep working on top of it
+local presets = {
+  {},
+  { ['Noctis look'] = 0.8, ['Dreamy sky'] = 0.75, ['Atmosphere'] = 0.75, ['Low mist'] = 0.5, ['Film look'] = 0.3, ['Lamp glow'] = 0.65, ['City glow'] = 0.6, ['Ambient light'] = 0.5, ['Moonlight'] = 0.8 },
+  { ['Dreamy sky'] = 1.35, ['Atmosphere'] = 1.25, ['Low mist'] = 1.9, ['Film look'] = 1.4, ['Lamp glow'] = 1.35, ['Sun glow'] = 1.35, ['Light rays'] = 1.5, ['Moonlight'] = 1.5, ['Contrast'] = 0.95 },
+  { ['City glow'] = 1.7, ['Lamp glow'] = 1.25, ['Bounced light'] = 1.5, ['Contrast'] = 1.06, ['Colour'] = 1.08, ['City windows'] = 1.5, ['Ambient light'] = 1.4, ['Road reflections'] = 1.25 },
+  { ['Film look'] = 1.9, ['Contrast'] = 1.08, ['Mood'] = 1.12, ['Local contrast'] = 1.15, ['Atmosphere'] = 1.15, ['Light rays'] = 1.3, ['Colour'] = 0.94 },
+}
+local rawGet, preset = pure.script.ui.getValue, presets[1]
+local function get(name)
+  local v = rawGet(name)
+  local k = preset[name]
+  return k and v * k or v
+end
 local cameraAt = vec3()
 
 -- Colour of distant haze under each photograph of the sky: gold and rose dusk, clear and cloudy night
@@ -113,6 +134,40 @@ local hazes = { { 0.1045, 0.0290, 0.0045 }, { 0.1452, 0.0272, 0.0130 }, { 0.0205
 -- Dusk and night have their own sky: photographs of clouds get dark and grey there. By day Pure's photographs stay
 local weather = ac.getConditionsSet and ac.getConditionsSet()
 local function isSnow(type) return type and type >= 9 and type <= 14 and 1 or 0 end
+
+-- Moods of an evening, near the horizon and overhead: as photographed, pink haze, deep red, purple storm, amber
+local evenings = {
+  { { 1, 1, 1 }, { 1, 1, 1 } },
+  { { 1.18, 0.86, 1.30 }, { 1.22, 0.86, 1.16 } },
+  { { 1.30, 0.66, 0.62 }, { 1.36, 0.70, 0.80 } },
+  { { 1.04, 0.78, 1.55 }, { 0.92, 0.80, 1.34 } },
+  { { 1.12, 1.06, 0.58 }, { 1.04, 1.02, 0.88 } },
+}
+local chance = os.time() % 7
+local tonight = ({ 1, 2, 3, 1, 4, 5, 2 })[chance + 1]
+local settled, flash, nextFlash, flashFor = nil, 0, 12, 0
+
+local function updateWeather(dt, y)
+  local s = NoctisScene
+  -- Snow settles within five minutes and melts in about eight. A session that starts in snow starts white
+  settled = settled and math.max(settled - (mood.snow > 0.1 and 0 or dt / 480), math.min(1, settled + mood.snow * dt / 300)) or mood.snow
+  settled = math.max(0, settled)
+  s.spray = get('Spray') * math.max(mood.wet * (0.35 + 0.65 * mood.rain), 0.55 * settled)
+  -- A rainbow needs drops in the air and a sun that is out, not too high
+  local bow = get('Rainbow') * mood.wet * (1 - mood.rain) * (1 - mood.overcast) * invSat(y, 0.02, 0.12) * invSat(y, 0.68, 0.55)
+  s.snow:set(settled * math.min(1, get('Settling snow')), math.min(1.2, get('Settling snow')), s.spray, 0.16 * bow)
+  -- Lightning in thunderstorms: two short flashes, then at least twelve seconds of nothing
+  local storm = weather and get('Lightning') * math.max(weather.currentType <= 2 and 1 - (weather.transition or 0) or 0, weather.upcomingType <= 2 and (weather.transition or 0) or 0) or 0
+  nextFlash = nextFlash - dt
+  if nextFlash < 0 then
+    nextFlash, flashFor = 12 + math.random() * 26, storm > 0.05 and 0.7 or 0
+    s.skyTurn.w = math.random() * 6.28
+  end
+  flashFor = math.max(0, flashFor - dt)
+  local at = 0.7 - flashFor
+  flash = flashFor > 0 and math.max(math.exp(-at * 9) * 0.7, at > 0.38 and math.exp(-(at - 0.38) * 7) or 0) or 0
+  s.skyTurn.z = flash * storm
+end
 
 local function updateSky(dt)
   local s = NoctisScene
@@ -127,14 +182,31 @@ local function updateSky(dt)
   s.skyTime = (s.skyTime + dt) % 36000
   -- Gold while the sun goes down, rose and violet after it, then night
   local rose, late, cloudy = invSat(y, -0.03, -0.12), invSat(y, -0.04, -0.2), lerp(mood.grey, 0.25, mood.snow)
+  -- Clouds come and go on a clear night
+  cloudy = math.max(cloudy, 0.32 * saturate(math.sin(s.skyTime / 210) * 0.8 + math.sin(s.skyTime / 83 + 2) * 0.4))
+  s.morning = ac.getSim().timeHours < 12
+  local wind = math.abs((s.skyTime / 1500 + 0.5) % 2 - 1) - 0.5
+  s.drift:set(wind * 0.62, wind * 0.34, get('Moonlight') * (1 - dusk) * invSat(pure.stellar.getMoonDirection().y, -0.02, 0.12) * (0.25 + 0.75 * ac.getMoonFraction()) * (1 - 0.5 * mood.grey), 0)
+  -- Mornings are cooler and clearer than evenings: more pink and blue, less orange
+  local choice = math.floor(rawGet('Evening mood') + 0.5)
+  local t = evenings[choice == 0 and tonight or math.min(choice, #evenings)]
+  local strong = math.min(1, dreamy)
+  for i, out in ipairs({ s.tintLow, s.tintHigh }) do
+    local a, m = t[i], s.morning and ({ { 1.02, 0.95, 1.42 }, { 0.90, 0.98, 1.22 } })[i] or { 1, 1, 1 }
+    local red, green, blue = lerp(1, a[1], strong) * m[1], lerp(1, a[2], strong) * m[2], lerp(1, a[3], strong) * m[3]
+    out:set(red, green, blue, 0)
+  end
   local bright = 2 ^ (-0.7 * (get('Mood') - 1))
   local lit = dusk * bright * lerp(1, 0.4, late) * (1 - 0.45 * mood.grey)
   local dark = (1 - dusk) * bright
   s.skyMix:set(lit * (1 - rose), lit * rose, dark * (1 - cloudy), dark * cloudy)
   s.skyColour = (0.45 + 0.55 * dreamy) * (1 - 0.35 * dusk * mood.grey)
   local everyNight = get('Aurora every night')
-  s.paint:set(math.min(1, dreamy * 2) * math.min(1, get('Noctis look')) * invSat(y, 0.03, -0.035), 0, (1 - dusk) * (1 - 0.8 * mood.grey),
-    aurora * (everyNight and 1 or mood.snow) * (1 - dusk) * (1 - (everyNight and 0.25 or 0.7) * mood.grey))
+  s.paint:set(math.min(1, dreamy * 2) * math.min(1, get('Noctis look')) * invSat(y, 0.03, -0.035), 0, 0, 0)
+  local low = invSat(y, -0.03, 0.03) * invSat(y, 0.5, 0.2) * (1 - mood.overcast) * (1 - 0.6 * mood.rain)
+  s.sky2:set((1 - dusk) * (1 - 0.8 * mood.grey), aurora * (everyNight and 1 or mood.snow) * (1 - dusk) * (1 - (everyNight and 0.25 or 0.7) * mood.grey),
+    s.skyTime, get('Light rays') * low * (0.35 + 0.65 * mood.twilight) * (0.7 + 0.6 * mood.haze))
+  updateWeather(dt, y)
   local m, h = s.skyMix, {}
   for i = 1, 3 do h[i] = hazes[1][i] * m.x + hazes[2][i] * m.y + hazes[3][i] * m.z + hazes[4][i] * m.w end
   s.skyHaze:set(h[1], h[2], h[3], s.paint.x)
@@ -205,7 +277,8 @@ local function updateScene()
   -- Mist comes with cool air: at dawn, dusk and night, and most of all on a road that has just been rained on
   s.mist:set(get('Low mist') * math.min(1, amount) * byTime(0, 0.012, 0.010) * (1 + 1.6 * mood.wet * (1 - mood.rain)) * (1 - 0.7 * mood.rain) + get('Low mist') * 0.006 * mood.wet * (1 - mood.rain),
     1.7, 1.25, s.skyTime * 0.0011 % 96)
-  s.film:set(get('Film look') * 1.5, get('Film look') * 0.045, s.skyTime * 24 % 97 - s.skyTime * 24 % 1, 0)
+  s.film:set(get('Film look') * 1.5, get('Film look') * 0.045, s.skyTime * 24 % 97 - s.skyTime * 24 % 1, s.skyTime)
+  s.city:set(get('City windows') * mood.night, 0.8 * math.min(1, get('City windows')) * math.max(mood.night, mood.twilight), math.min(1, amount) * (1 - mood.night) * (1 - mood.overcast), 0)
   local cabin, inside = get('Cabin realism') * math.min(1, amount), ac.isInteriorView()
   s.cabin:set(cabin * byTime(0.85, 0.95, 0.8), cabin * byTime(0.25, 2.6, 2.6), get('Windscreen film') * math.min(1, amount), inside and 1 or 0)
   local glow, hue = get('Ambient light') * byTime(0, 0.012, 0.075), get('Ambient colour') * 6
@@ -248,7 +321,8 @@ local function updatePure()
   set('nlp.level', byTime(1, 1, 1.15))
   set('vao.amount', 1.15)
   set('csp_lights.emissive', byTime(1, 1, 0.92))
-  set('csp_lights.displays', byTime(1, 1, 0.8))
+  -- Screens turn themselves down in the dark, the way they do in real cars
+  set('csp_lights.displays', byTime(1, 0.85, 0.55))
   pure.config.set('csp_lights.range', get('Headlight reach'), true)
 
   -- Light of dashboard screens on the cabin. Pure makes screens a lot brighter by day, so they stay readable in the sun, but not less
@@ -289,12 +363,12 @@ local function updateAir(dt)
   pure.script.ui.setString('Running', status)
   if status ~= lastStatus then
     lastStatus = status
-    ac.log('Noctis Realism 2.1: ' .. status)
+    ac.log('Noctis Realism 3.0: ' .. status)
   end
 end
 
 function init_pure_script()
-  pure.script.setVersion(2.1)
+  pure.script.setVersion(3.0)
   pure.script.setAuthor('MrZarrar')
   pure.script.resetSettingsWithNewVersion()
   if pure.system.isHDR() then pure.pp.forceYEBISBypass() end
@@ -303,6 +377,7 @@ function init_pure_script()
   add.addPage('Noctis')
   add.addStateString('Running', 'CSP engine, sun shafts, headlight beams')
   if not hasBaseLook then add.addText('Pure base look was not found, install Pure 3.59 again') end
+  add.addRadioButtons('Preset', 1, 'As set,Natural,Dreamy,Tokyo Night,Cinematic')
   add.addSliderFloat('Noctis look', 1.41, 0, 2, 'Colour and depth of Noctis over Pure. 0 turns these off for comparison')
   add.addSliderFloat('Wet look', 0.91, 0, 2, 'Puddles and damp asphalt in rain and until the road has dried. Only looks, grip does not change. 0 leaves it to the game')
   add.addSliderFloat('Surface detail', 1, 0, 2, 'Grain, relief and stains of asphalt and concrete on any map')
@@ -311,9 +386,17 @@ function init_pure_script()
   add.addSliderFloat('Mood', 1.05, 0, 2, 'Higher is darker and more dramatic, lower shows more')
   add.addSliderFloat('Atmosphere', 1.5, 0, 2.6, 'Haze that separates near from far and carries light')
   add.addSliderFloat('Dreamy sky', 1.16, 0, 1.8, 'Photographed skies at dusk and at night, higher is more colourful. 0 is the plain sky')
+  add.addSliderInteger('Evening mood', 0, 0, 5, 'Colour of sunsets. 0 by chance, 1 as photographed, 2 pink haze, 3 deep red, 4 purple storm, 5 amber')
+  add.addSliderFloat('Moonlight', 1, 0, 3, 'Light and a faint ring around the moon, and clouds that it lights')
+  add.addSliderFloat('Light rays', 1, 0, 3, 'Rays of a low sun between buildings and trees')
   add.addSliderFloat('Aurora', 1.06, 0, 2, 'Northern lights at night while it snows')
   add.addCheckbox('Aurora every night', false, 'Also without snow')
   add.addSliderFloat('City glow', 1.64, 0, 5, 'Amber horizon and violet night sky. 0 for tracks in the wild')
+  add.addSliderFloat('City windows', 0.7, 0, 2, 'Lit rooms in distant dark buildings, and neon signs that breathe')
+  add.addSliderFloat('Spray', 1, 0, 2.5, 'Water that cars throw up behind them, lit by their lamps')
+  add.addSliderFloat('Settling snow', 1, 0, 1.2, 'Snow stays on roads, barriers and roofs. Only looks, grip does not change')
+  add.addSliderFloat('Lightning', 1, 0, 2, 'Flashes in thunderstorms. 0 for none')
+  add.addSliderFloat('Rainbow', 1, 0, 3, 'After rain, when the sun comes out')
   add.addSliderFloat('Low mist', 1, 0, 3, 'Drifting mist on the ground at dawn, dusk and night, and after rain. Lamps light it')
   add.addSliderFloat('Film look', 0.7, 0, 2, 'Red halation around lamps, fine grain and slightly darker corners')
   add.addSliderFloat('Lamp glow', 1.39, 0, 6, 'Halos around street lamps, headlights and tail lights')
@@ -383,6 +466,26 @@ local function assignSkies()
   ac.log('Noctis Realism: photographed clouds in all weather')
 end
 
+-- Each car keeps its own ambient light. Pure loads its settings after the first frames, so this waits for them
+local kept
+local function rememberAmbient(dt)
+  running = running + dt
+  if running < 4 then return end
+  local hue, light = rawGet('Ambient colour'), rawGet('Ambient light')
+  if not kept then
+    kept = ac.storage({ hue = -1, light = -1 }, 'noctis_' .. (ac.getCarID(0) or '') .. '_')
+    if kept.hue >= 0 then
+      pure.script.ui.setValue('Ambient colour', kept.hue)
+      pure.script.ui.setValue('Ambient light', kept.light)
+      hue, light = kept.hue, kept.light
+    end
+    lastHue = hue + light * 10
+  elseif math.abs(hue + light * 10 - lastHue) > 1e-4 and running > 5 then
+    lastHue = hue + light * 10
+    kept.hue, kept.light = hue, light
+  end
+end
+
 function update_pure_script(dt)
   local ok, err = pcall(assignSkies)
   if not ok then
@@ -401,6 +504,12 @@ function update_pure_script(dt)
   pure.config.set('reflections.sky.luminance', 1 + 3.5 * day ^ 4, true)
   pure.config.set('reflections.sky.gamma', 1 + 0.4 * day ^ 2, true)
 
+  preset = presets[math.floor(rawGet('Preset') + 0.5)] or presets[1]
+  local remembered, why = pcall(rememberAmbient, dt)
+  if not remembered and running < 1e6 then
+    running = 1e6
+    ac.log('Noctis Realism: ambient light is not kept per car, ' .. tostring(why))
+  end
   updateMood(dt)
   NoctisScene.mood = mood
   local button = get('Capture frame for tuning')

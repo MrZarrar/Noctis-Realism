@@ -36,8 +36,13 @@ float3 __nr_cabin(float3 c, float2 uv, float3 here, float z) {
 
   // Grain of leather, stitches and carbon as they are in the textures, a bit clearer
   float3 near = 0;
+  float uneven = 0;
   [unroll]
-  for (int i = 0; i < 4; ++i) near += max(txInput.SampleLevel(samLinearClamp, uv + float2(i & 1 ? 2 : -2, i & 2 ? 2 : -2) * gTexel.xy, 0).rgb, 0);
+  for (int i = 0; i < 4; ++i) {
+    float3 tap = max(txInput.SampleLevel(samLinearClamp, uv + float2(i & 1 ? 2 : -2, i & 2 ? 2 : -2) * gTexel.xy, 0).rgb, 0);
+    near += tap;
+    uneven = max(uneven, abs(dot(tap, WEIGHTS) * gScale - luma) / (luma + 0.002));
+  }
   float fine = luma / (dot(near, WEIGHTS) * 0.25 * gScale + 1e-5);
   c *= lerp(1, clamp(fine, 0.6, 1.6), 0.4 * saturate(gCabin.x));
 
@@ -48,12 +53,19 @@ float3 __nr_cabin(float3 c, float2 uv, float3 here, float z) {
   float shape = clamp(dot(window, WEIGHTS) / max(dot(average, WEIGHTS), 1e-5), 0.55, 1.55) * lerp(0.6, 1.08, reach);
   c *= lerp(1, shape * lerp(0.25, 1, around.a), saturate(gCabin.x * 0.62) * plain);
 
+  // What it is made of, guessed from the picture: fabric and grained leather are uneven and matt, carbon and piano black are dark, even and
+  // glossy, metal is grey, bright and mirrors in its own colour
+  float even = 1 - smoothstep(0.05, 0.4, uneven), grey = 1 - smoothstep(0.08, 0.25, 1 - min(c.r, min(c.g, c.b)) / (max(c.r, max(c.g, c.b)) + 1e-5));
+  float metal = even * grey * smoothstep(0.05, 0.16, luma) * plain, lacquer = even * (1 - smoothstep(0.004, 0.03, luma));
+  float shadow = txCabinShadow.SampleLevel(samLinearClamp, uv, 0).r;
+  window *= lerp(1, shadow, saturate(gCabin.x));
+  c *= lerp(1, lerp(0.72, 1, shadow), saturate(gCabin.x) * plain);
   float3 own = 0.035 + 0.45 * c / (c + 0.03);
   float open = reach * lerp(0.3, 1, around.a);
   float3 view = here / max(length(here), 1e-5), mirrored = reflect(view, n);
-  float3 gloss = max(average + 1.5 * (x * mirrored.x + y * mirrored.y + l * mirrored.z), 0);
+  float3 gloss = lerp(1, c / (luma + 1e-5), metal * 0.8) * max(average + 1.5 * (x * mirrored.x + y * mirrored.y + l * mirrored.z), 0);
   float flat_ = pow(1 - saturate(-dot(view, n)), 5);
-  c += (own * window + gloss * (0.012 + 0.16 * flat_)) * (gCabin.y * open);
+  c += (own * window + gloss * (0.008 + 0.014 * even + 0.03 * lacquer + 0.34 * metal + (0.10 + 0.16 * even) * flat_)) * (gCabin.y * open);
   c += around.rgb * own * (0.8 * gCabin.x);
 
   // Ambient light: strips below the edge of the dashboard and in both doors, lamps in the footwells

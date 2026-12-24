@@ -4,7 +4,19 @@
 // Mirror image in wet asphalt, half resolution. Each road pixel sends a ray along the mirrored view direction through the depth of the
 // scene and takes the colour of what it hits: cars, lamps, walls, buildings. Rays that hit nothing see the sky. Result is
 // premultiplied by the road mask, so it can be blurred without mixing in anything that is not road.
-// gParams: x tilt by ripples, y brightest colour allowed
+// gParams: x tilt by ripples, y brightest colour allowed, z rain, w time
+// Rings of drops: one drop per cell, its ring grows and fades. Returns tilt
+float2 rings(float2 p, float time, float rain) {
+  float2 cell = floor(p), at = frac(p) - 0.5;
+  float h = frac(sin(dot(cell, float2(127.1, 311.7))) * 4375.85);
+  float turn = time * (0.9 + 0.5 * h) + h * 17, age = frac(turn);
+  float2 k = float2(frac(sin(floor(turn) * 7.7 + h * 91) * 437.5), frac(sin(floor(turn) * 3.1 + h * 57) * 941.3));
+  if (k.x * 0.9 + 0.1 > rain) return 0;
+  at -= (k - 0.5) * 0.45;
+  float r = length(at), wave = (r - age * 0.42) * 34;
+  return at / max(r, 1e-3) * sin(wave) * exp(-wave * wave * 0.16) * (1 - age) * (1 - age);
+}
+
 float2 project(float3 p) {
   return float2(p.x / (p.z * gView.x) * 0.5 + 0.5, 0.5 - p.y / (p.z * gView.y) * 0.5);
 }
@@ -20,8 +32,14 @@ float4 main(PS_IN pin) {
   float3 view = normalize(pos);
   float2 world = float2(dot(pos, gToWorldX.xyz) + gToWorldX.w, dot(pos, gToWorldZ.xyz) + gToWorldZ.w);
   float2 ripple = txNoise3D.SampleLevel(samLinearSimple, float3(world.x / 2.3, 0.4, world.y / 2.3), 0).xy - 0.5;
-  float3 side = normalize(float3(1, 0, 0) - gUp.xyz * gUp.x);
-  float3 n = normalize(gUp.xyz + side * (ripple.x * gParams.x) + cross(side, gUp.xyz) * (ripple.y * gParams.x * 0.5));
+  [branch]
+  if (gParams.z > 0.02 && pos.z < 24) {
+    float2 drops = rings(world / 0.31, gParams.w, gParams.z) + rings(world / 0.47 + 3.7, gParams.w * 0.8 + 5, gParams.z);
+    ripple += drops * (3.2 * (1 - smoothstep(9, 24, pos.z)));
+  }
+  // World axes, so rings stay round in every direction
+  float3 side = normalize(gToWorldX.xyz - gUp.xyz * dot(gToWorldX.xyz, gUp.xyz)), along = normalize(gToWorldZ.xyz - gUp.xyz * dot(gToWorldZ.xyz, gUp.xyz));
+  float3 n = normalize(gUp.xyz + side * (ripple.x * gParams.x) + along * (ripple.y * gParams.x * 0.7));
   float3 dir = reflect(view, n);
 
   float t = 0.12, before = 0;

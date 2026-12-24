@@ -1,8 +1,9 @@
 // Boxes around the nearest cars, camera at the origin, axes of the view. For car i: A centre and half width, B direction and half
-// length, C up and half height, D 1 for traffic, whose paint hardly mirrors anything, less for cars of other players, 0 for the own one. Half width 0: no car.
-#define NR_CARS(DO) DO(0) DO(1) DO(2) DO(3) DO(4) DO(5) DO(6) DO(7)
+// length, C up and half height. Half width 0: no car. E: x spray it throws up, y how much its way bends, z 1 for traffic, whose paint hardly
+// mirrors anything, less for cars of other players, 0 for the own one
+#define NR_CARS(DO) DO(0) DO(1) DO(2) DO(3) DO(4) DO(5) DO(6) DO(7) DO(8) DO(9) DO(10) DO(11) DO(12) DO(13) DO(14) DO(15)
 
-// x: 1 inside of a car, y: how much of the light from the sky a car takes from the ground next to and below it, z: x times D, w: height
+// x: 1 inside of a car, y: how much of the light from the sky a car takes from the ground next to and below it, z: x times E.z, w: height
 // over the ground
 void __nr_car(float3 pos, float3 normal, float4 a, float4 b, float4 c, float plain, inout float4 r) {
   float3 d = pos - a.xyz;
@@ -23,7 +24,23 @@ void __nr_car(float3 pos, float3 normal, float4 a, float4 b, float4 c, float pla
 
 float4 __nr_cars(float3 pos, float3 normal) {
   float4 r = 0;
-#define NR_CAR(i) __nr_car(pos, normal, gCarA##i, gCarB##i, gCarC##i, gCarD##i, r);
+#define NR_CAR(i) __nr_car(pos, normal, gCarA##i, gCarB##i, gCarC##i, gCarE##i.z, r);
   NR_CARS(NR_CAR)
+  return r;
+}
+
+// Where tyres of cars have just been: 1 in the middle of a track. They push water and snow aside
+float __nr_track(float3 pos, float4 a, float4 b, float4 c, float bend) {
+  float3 d = pos - a.xyz;
+  float back = -dot(d, b.xyz) - b.w * 0.6;
+  if (a.w <= 0 || back < 0 || back > 45) return 0;
+  float side = abs(dot(d, cross(b.xyz, c.xyz)) - bend * back * back * 0.5);
+  return smoothstep(0.24, 0.10, abs(side - a.w * 0.82)) * (1 - smoothstep(12, 45, back)) * (abs(dot(d, c.xyz) + c.w) < 0.6 ? 1 : 0);
+}
+
+float __nr_tracks(float3 pos) {
+  float r = 0;
+#define NR_TRACK(i) r = max(r, __nr_track(pos, gCarA##i, gCarB##i, gCarC##i, gCarE##i.y));
+  NR_CARS(NR_TRACK)
   return r;
 }
