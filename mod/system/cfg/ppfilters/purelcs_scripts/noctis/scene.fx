@@ -120,7 +120,8 @@ float4 main(PS_IN pin) {
   // One coloured lamp at night does not colour all of the air
   air.rgb = lerp(air.rgb, dot(air.rgb, LUMA), saturate(gLook.z * 2) * (1 - 0.7 * gPaint));
   float haze = gAir.x * (1 - exp(-z * gAir.y)) * lerp(1, exp(-height * 9), sky) * outside;
-  c = lerp(c, air.rgb / max(air.a, 0.05) * gAir.z, haze * saturate(air.a * 8));
+  // Under a painted sky the distance fades into its colour instead, further down: average light is grey and made hills grey blocks
+  c = lerp(c, air.rgb / max(air.a, 0.05) * gAir.z, haze * saturate(air.a * 8) * (1 - gPaint * gHaze.w));
 
   // Glow around lamps: a tight halo and a wide one, which turns warmer the way film and wet air do it. Only a trace of it in the cabin
   float3 halo = txGlow.SampleLevel(samLinearClamp, pin.Tex, 0).rgb
@@ -146,7 +147,8 @@ float4 main(PS_IN pin) {
   // At night only what is dark gets lifted, roads under lamps are bright enough
   float stops = lerp(gLand.x * outside * lerp(1, 1 - smoothstep(0.03, 0.3, luma), saturate(gLook.z * 2.8) * step(0, gLand.x)), gSky.x, sky);
   // Close under street lamps everything is near the top of the film curve, where paint turns into one flat colour. It needs room
-  stops -= 0.75 * saturate(gLook.z * 2.8) * smoothstep(0.05, 0.5, luma) * outside * (1 - sky);
+  // Lamps themselves stay bright
+  stops -= 1.5 * saturate(gLook.z * 2.8) * smoothstep(0, 1, log2(max(luma, 1e-4) / 0.035) / 4.6) * (1 - smoothstep(1.4, 3.5, luma)) * outside * (1 - sky);
   stops *= 1 - painted;
   c *= exp2(stops);
   luma *= exp2(stops);
@@ -155,11 +157,13 @@ float4 main(PS_IN pin) {
   // At night it does not brighten what lamps light up either: that turned paint and concrete into one flat colour
   c *= pow(clamp(luma, lerp(0.04, 0.002, sky), lerp(1.5, 0.2, saturate(gLook.z * 2.8) * (1 - sky))) / lerp(0.18, 0.3, sky), (contrast - 1) * (1 - painted));
 
+  c = lerp(c, gHaze.rgb, haze * gPaint * gHaze.w * (1 - sky));
+
   // Snow in front of a lit sky gets the glow of what is around it, otherwise it turns into black specks
   // Light of the city: an amber band above the horizon, violet sky over it. Clouds catch more of it, distant buildings stand in it
   float catches = lerp(1, 0.45 + 1.5 * sqrt(saturate(max(cloud, 0.7 * exp2(base)) / 0.03)), sky);
   float reach = lerp(1 - exp(-z / 900), 1, sky) * outside;
-  c += (gCityLow.rgb * exp(-height * 7) + gCityHigh.rgb * exp(-height * 1.3)) * (catches * reach * (1 - painted));
+  c += (gCityLow.rgb * exp(-height * 7) + gCityHigh.rgb * exp(-height * 1.3)) * (catches * reach * (1 - painted) * (1 - 0.8 * gPaint * gHaze.w));
 
   // Light spread around the sun. It is drawn as a plain disc otherwise, a white ball. Walls and trees in front get a trace of it
   float sunAngle = acos(clamp(dot(dir, gSun.xyz), -1, 1));

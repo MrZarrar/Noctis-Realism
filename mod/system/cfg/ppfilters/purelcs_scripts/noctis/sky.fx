@@ -1,25 +1,17 @@
-// Sky of dusk and night, painted into the HDR picture before anything else sees it, so haze, wet roads and glow all take its colours.
-// Colours change with height in five steps, separately for clear sky, lit clouds and their shade. Clouds are a flat layer lit from the
-// side of the sun and from below. Alpha: how much of a pixel is painted, scene.fx leaves its grading off there.
-// gParams: x amount, y share of clouds, z stars, w aurora. gTexel: x, y size of a pixel, z time in seconds, w share of the old sky that
-// stays on top (rain, snow, smoke and lamps in front of a black sky). gSunset: saturation
+// Sky of dusk and night, put into the HDR picture before anything else sees it, so haze, wet roads and glow all take its colours. Four
+// photographs of real skies, public domain (CC0) from Poly Haven, prepared by tools/make_skies.py. Stars and aurora are drawn.
+// Alpha of the result: how much of a pixel is replaced, scene.fx leaves its grading off there.
+// gMix: share of each photograph. gParams: x amount, z stars, w aurora. gTexel: x, y size of a pixel, z time in seconds, w share of the
+// old sky that stays on top (rain, snow, smoke and lamps in front of a black sky). gSunset: saturation
 static const float SKY_DEPTH = 0.9999995;
 
 // The texture is stored as BGRA. In this order x is the finest noise and w the smoothest
 float4 noise(float x, float y, float z) { return txNoise3D.SampleLevel(samLinearSimple, float3(x, z, y), 0).zyxw; }
 
-float3 ramp(float h, float3 a, float3 b, float3 c, float3 d, float3 e) {
-  float3 r = lerp(a, b, smoothstep(0, 0.07, h));
-  r = lerp(r, c, smoothstep(0.07, 0.2, h));
-  r = lerp(r, d, smoothstep(0.2, 0.45, h));
-  return lerp(r, e, smoothstep(0.45, 0.9, h));
-}
-
-float density(float2 p) {
-  float2 w = p + (float2(noise(p.x * 0.21, p.y * 0.21, 0.35).z, noise(p.x * 0.21, p.y * 0.21, 0.75).z) - 0.5) * 0.45;
-  return noise(w.x * 0.07, w.y * 0.10, 0.1).w * 0.36 + noise(w.x * 0.15, w.y * 0.24, 0.3).z * 0.27 + noise(w.x * 0.36, w.y * 0.55, 0.5).y * 0.21
-    + noise(w.x * 0.62, w.y * 0.95, 0.7).x * 0.11 + noise(w.x * 1.9, w.y * 2.7, 0.9).x * 0.05
-    + (noise(w.x * 4.7, w.y * 6.1, 0.2).x - 0.5) * 0.025;
+// Photographs cover -3 to 90 degrees of elevation. Colours are stored as (value / 1.5) ^ (1 / 3), alpha is the share of clouds
+float4 photo(Texture2D tx, float2 uv) {
+  float4 v = tx.SampleLevel(samLinearSimple, uv, 0);
+  return float4(v.rgb * v.rgb * v.rgb * 1.5, v.a);
 }
 
 float hash(float2 p, float k) { return frac(abs(sin(dot(p, float2(127.1, 311.7)) + k * 74.7)) * 4375.8545); }
@@ -62,32 +54,30 @@ float4 main(PS_IN pin) {
   cover /= 5;
 
   float3 dir = normalize(float3((pin.Tex.x * 2 - 1) * gView.x, (1 - pin.Tex.y * 2) * gView.y, 1));
-  float h = max(dot(dir, gUp.xyz), 0);
+  float up = dot(dir, gUp.xyz), h = max(up, 0);
   float2 level = float2(dot(dir, gToWorldX.xyz), dot(dir, gToWorldZ.xyz));
-  float2 sun = normalize(float2(dot(gSun.xyz, gToWorldX.xyz), dot(gSun.xyz, gToWorldZ.xyz)) + 1e-4);
-  float toward = dot(level / max(length(level), 1e-4), sun) * 0.5 + 0.5;
+  float2 sun = float2(dot(gSun.xyz, gToWorldX.xyz), dot(gSun.xyz, gToWorldZ.xyz));
   float az = atan2(level.x, level.y);
-
-  float2 p = level / (h + 0.09) + gTexel.z * float2(0.0016, 0.0007);
-  float d = density(p), from = 1 - gParams.y;
-  float alpha = smoothstep(from - 0.05, from + 0.10, d) * smoothstep(0, 0.05, h + 0.012);
-  float thick = smoothstep(from + 0.02, from + 0.26, d);
-  float edge = saturate((d - density(p + sun * 0.22)) * 7 + 0.55) * (1 - 0.72 * thick);
-  float hs = h * lerp(1.35, 0.8, toward);
-  float3 sky = ramp(hs, gA0.rgb, gA1.rgb, gA2.rgb, gA3.rgb, gA4.rgb) * lerp(0.62, 1.08, toward);
-  float3 cloud = lerp(ramp(hs, gC0.rgb, gC1.rgb, gC2.rgb, gC3.rgb, gC4.rgb), ramp(hs, gB0.rgb, gB1.rgb, gB2.rgb, gB3.rgb, gB4.rgb), edge)
-    * lerp(0.72, 1.08, toward);
+  // Skies of dusk turn with the sun, so their glow is where it went down. gTurn: x side, y turn at night, both by chance
+  float turn = (az - atan2(sun.x, sun.y)) / 6.2831853 * gTurn.x, free = az / 6.2831853 * gTurn.x + gTurn.y;
+  float v = clamp((90 - degrees(asin(clamp(up, -1, 1)))) / 93, 0.0005, 0.9995);
+  float4 mixed = 0;
+  [branch] if (gMix.x > 0.003) mixed += photo(txDuskGold, float2(turn + 0.596, v)) * gMix.x;
+  [branch] if (gMix.y > 0.003) mixed += photo(txDuskRose, float2(turn + 0.605, v)) * gMix.y;
+  [branch] if (gMix.z > 0.003) mixed += photo(txNightClear, float2(free, v)) * gMix.z;
+  [branch] if (gMix.w > 0.003) mixed += photo(txNightClouds, float2(free, v)) * gMix.w;
+  float3 sky = mixed.rgb;
+  float alpha = saturate(mixed.a);
 
   [branch]
   if (gParams.z > 0.01)
-    sky += (stars(az, h, 170, 0.982, 100) * 0.45 + stars(az, h, 80, 0.988, 169) * 0.9) * smoothstep(0.03, 0.3, h) * gParams.z * 0.6 * float3(0.85, 0.93, 1.1);
+    sky += (1 - alpha) * (stars(az, h, 170, 0.982, 100) * 0.45 + stars(az, h, 80, 0.988, 169) * 0.9) * smoothstep(0.03, 0.3, h) * gParams.z * 0.6 * float3(0.85, 0.93, 1.1);
   [branch]
   if (gParams.w > 0.01) {
     float3 a = (aurora(az, h, 0, 0.10, 0.42) * 0.22 + aurora(az, h, 0.37, 0.30, 0.36) * 0.13) * gParams.w;
-    sky += a;
-    cloud += a * 0.35;
+    sky += a * (1 - 0.8 * alpha);
   }
-  float3 c = max(lerp(sky, cloud, alpha * 0.93), 1e-5);
+  float3 c = max(sky, 1e-5);
   c = max(lerp(dot(c, float3(0.2126, 0.7152, 0.0722)), c, gSunset), 1e-5);
   // Banding shows on such dark and smooth colours
   c *= 1 + (frac(52.9829189 * frac(dot(pin.PosH.xy, float2(0.06711056, 0.00583715)))) - 0.5) * 0.035;

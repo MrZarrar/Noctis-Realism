@@ -81,15 +81,13 @@ local function create(size)
   }
   b.passSky = {
     async = true, cacheKey = 1,
-    textures = { txInput = 'dynamic::pp::hdr', ['txDepth.1'] = 'dynamic::pp::depth', txNoise3D = folder .. 'noise3D.dds' },
-    values = { gView = b.view, gUp = b.up, gParams = s.paint, gTexel = b.skyTexel, gSun = b.sun, gToWorldX = b.toWorldX, gToWorldZ = b.toWorldZ,
+    textures = { txInput = 'dynamic::pp::hdr', ['txDepth.1'] = 'dynamic::pp::depth', txNoise3D = folder .. 'noise3D.dds',
+      txDuskGold = folder .. 'dusk_gold.dds', txDuskRose = folder .. 'dusk_rose.dds',
+      txNightClear = folder .. 'night_clear.dds', txNightClouds = folder .. 'night_clouds.dds' },
+    values = { gView = b.view, gUp = b.up, gParams = s.paint, gMix = s.skyMix, gTurn = s.skyTurn, gTexel = b.skyTexel, gSun = b.sun, gToWorldX = b.toWorldX, gToWorldZ = b.toWorldZ,
       gScale = 1, gSunset = 1 },
     shader = folder .. 'sky.fx'
   }
-  for i, colour in ipairs(s.palette) do
-    local row = math.floor((i - 1) / 5) + 1
-    b.passSky.values['g' .. ('ABC'):sub(row, row) .. ((i - 1) % 5)] = colour
-  end
   b.passScene = {
     async = true, cacheKey = 1,
     textures = { txInput = 'dynamic::pp::hdr', ['txDepth.1'] = 'dynamic::pp::depth', txSheen = b.sheen, ['txBase.1'] = b.base,
@@ -98,7 +96,7 @@ local function create(size)
     values = {
       gView = b.view, gUp = b.up, gSheen = b.sheenValues, gScale = 1,
       gWhite = s.white, gLow = s.low, gHigh = s.high, gTone = s.tone, gLook = s.look, gLand = s.land, gSky = s.sky,
-      gAir = s.air, gCityLow = s.cityLow, gCityHigh = s.cityHigh, gSun = b.sun, gSkyLow = s.skyLow, gSkyHigh = s.skyHigh, gSkyLit = s.skyLit, gSkyShade = s.skyShade, gMoon = b.moon, gSunset = 0, gPaint = 0,
+      gAir = s.air, gCityLow = s.cityLow, gCityHigh = s.cityHigh, gSun = b.sun, gSkyLow = s.skyLow, gSkyHigh = s.skyHigh, gSkyLit = s.skyLit, gSkyShade = s.skyShade, gMoon = b.moon, gSunset = 0, gPaint = 0, gHaze = s.skyHaze,
       gWet = s.wet, gToWorldX = b.toWorldX, gToWorldZ = b.toWorldZ
     },
     shader = folder .. 'scene.fx'

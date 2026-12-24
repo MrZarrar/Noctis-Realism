@@ -39,8 +39,10 @@ NoctisScene = {
   air = vec4(0, 0, 1, 0),         -- amount of haze, 1 / distance, its brightness, strength of glow
   cityLow = vec4(0, 0, 0, 0),     -- light of the city at the horizon and higher up
   cityHigh = vec4(0, 0, 0, 0),
-  paint = vec4(0, 0.5, 0, 0),     -- painted sky: amount, share of clouds, stars, aurora
-  palette = {},                   -- 15 colours: sky, lit clouds, shaded clouds, each from the horizon up
+  paint = vec4(0, 0, 0, 0),       -- own sky: amount, unused, stars, aurora
+  skyMix = vec4(0, 0, 0, 0),      -- brightness of each photograph: gold and rose dusk, clear and cloudy night
+  skyTurn = vec4(1, 0, 0, 0),     -- side and turn, by chance, so evenings differ
+  skyHaze = vec4(0, 0, 0, 0),
   skyTime = 0,
   skyColour = 1,
   sun = 0,                        -- strength of light spread around the sun
@@ -48,7 +50,7 @@ NoctisScene = {
   glowFrom = 2,                   -- brightness where glow starts
 }
 
-for i = 1, 15 do NoctisScene.palette[i] = vec4(0, 0, 0, 0) end
+NoctisScene.skyTurn:set(os.time() % 2 * 2 - 1, os.time() % 997 / 997, 0, 0)
 
 local mood = { snow = 0, grey = 0, night = 0, twilight = 0, overcast = 0, wet = 0, rain = 0, haze = 0 }
 local cspEngine = ac.INIConfig.cspModule(ac.CSPModuleID.WeatherFX):get('PP_ENGINE', 'ENGINE', 2) == 2
@@ -94,29 +96,8 @@ end
 
 local get = pure.script.ui.getValue
 
--- Colours of the painted sky as they end up on the screen: sky, lit clouds, shaded clouds, each from the horizon up
-local palettes = {
-  dusk = {
-    { { 0.8000, 0.3813, 0.0467 }, { 0.8000, 0.1933, 0.0467 }, { 0.3813, 0.1051, 0.1503 }, { 0.1051, 0.0765, 0.2085 }, { 0.0339, 0.0467, 0.1503 } },
-    { { 1.2615, 0.5048, 0.0491 }, { 1.3375, 0.2869, 0.0314 }, { 1.1143, 0.1724, 0.0804 }, { 0.6529, 0.1300, 0.2030 }, { 0.2436, 0.0980, 0.2189 } },
-    { { 0.2294, 0.0726, 0.0514 }, { 0.1653, 0.0514, 0.0565 }, { 0.0963, 0.0418, 0.0726 }, { 0.0565, 0.0372, 0.0842 }, { 0.0288, 0.0288, 0.0671 } },
-  },
-  night = {
-    { { 0.1861, 0.0398, 0.0512 }, { 0.0910, 0.0217, 0.0512 }, { 0.0217, 0.0112, 0.0435 }, { 0.0036, 0.0069, 0.0294 }, { 0.0010, 0.0030, 0.0148 } },
-    { { 0.3103, 0.0713, 0.0623 }, { 0.2223, 0.0496, 0.0713 }, { 0.1060, 0.0276, 0.0667 }, { 0.0380, 0.0143, 0.0496 }, { 0.0130, 0.0083, 0.0309 } },
-    { { 0.0438, 0.0149, 0.0289 }, { 0.0255, 0.0101, 0.0255 }, { 0.0099, 0.0060, 0.0192 }, { 0.0033, 0.0036, 0.0136 }, { 0.0016, 0.0022, 0.0087 } },
-  },
-  rain = {
-    { { 0.2049, 0.0317, 0.0574 }, { 0.1076, 0.0196, 0.0615 }, { 0.0385, 0.0120, 0.0534 }, { 0.0144, 0.0077, 0.0385 }, { 0.0058, 0.0049, 0.0254 } },
-    { { 0.3624, 0.0690, 0.0828 }, { 0.2565, 0.0480, 0.0925 }, { 0.1293, 0.0299, 0.0975 }, { 0.0603, 0.0206, 0.0781 }, { 0.0299, 0.0151, 0.0561 } },
-    { { 0.0503, 0.0132, 0.0279 }, { 0.0279, 0.0084, 0.0279 }, { 0.0132, 0.0054, 0.0231 }, { 0.0068, 0.0038, 0.0172 }, { 0.0038, 0.0029, 0.0119 } },
-  },
-  snow = {
-    { { 0.0211, 0.0280, 0.0396 }, { 0.0072, 0.0135, 0.0280 }, { 0.0025, 0.0061, 0.0180 }, { 0.0010, 0.0029, 0.0116 }, { 0.0005, 0.0015, 0.0072 } },
-    { { 0.0374, 0.0416, 0.0505 }, { 0.0222, 0.0294, 0.0416 }, { 0.0128, 0.0173, 0.0294 }, { 0.0064, 0.0101, 0.0189 }, { 0.0034, 0.0054, 0.0128 } },
-    { { 0.0079, 0.0105, 0.0165 }, { 0.0046, 0.0067, 0.0134 }, { 0.0022, 0.0040, 0.0092 }, { 0.0011, 0.0022, 0.0061 }, { 0.0007, 0.0014, 0.0044 } },
-  },
-}
+-- Colour of distant haze under each photograph of the sky: gold and rose dusk, clear and cloudy night
+local hazes = { { 0.1045, 0.0290, 0.0045 }, { 0.1452, 0.0272, 0.0130 }, { 0.0205, 0.0118, 0.0133 }, { 0.0158, 0.0097, 0.0087 } }
 
 -- Dusk and night have their own sky: photographs of clouds get dark and grey there. By day Pure's photographs stay
 local weather = ac.getConditionsSet and ac.getConditionsSet()
@@ -133,20 +114,19 @@ local function updateSky(dt)
   local dreamy, aurora = get('Dreamy sky'), get('Aurora')
   local dusk = invSat(y, -0.22, -0.06)
   s.skyTime = (s.skyTime + dt) % 36000
-  s.skyColour = (0.55 + 0.45 * dreamy) * lerp(0.68, 1, dusk)
-  s.paint:set(math.min(1, dreamy * 2) * math.min(1, get('Noctis look')) * invSat(y, 0.03, -0.035),
-    lerp(lerp(lerp(0.47, 0.56, dusk), 0.62, mood.grey), 0.36, mood.snow),
-    (1 - dusk) * (1 - 0.9 * mood.grey),
-    aurora * (get('Aurora every night') and 1 or mood.snow) * (1 - dusk) * (1 - (get('Aurora every night') and 0.25 or 0.7) * mood.grey))
-  local darker = 2 ^ (-0.7 * (get('Mood') - 1))
-  for i = 0, 14 do
-    local row, k, c = math.floor(i / 5) + 1, i % 5 + 1, {}
-    for j = 1, 3 do
-      local v = lerp(palettes.night[row][k][j], palettes.rain[row][k][j], mood.grey)
-      c[j] = lerp(lerp(v, palettes.snow[row][k][j], mood.snow), palettes.dusk[row][k][j] * (row == 2 and 0.9 or 0.68), dusk * (1 - 0.55 * mood.grey)) * darker
-    end
-    s.palette[i + 1]:set(c[1], c[2], c[3], 0)
-  end
+  -- Gold while the sun goes down, rose and violet after it, then night
+  local rose, late, cloudy = invSat(y, -0.03, -0.12), invSat(y, -0.04, -0.2), lerp(mood.grey, 0.25, mood.snow)
+  local bright = 2 ^ (-0.7 * (get('Mood') - 1))
+  local lit = dusk * bright * lerp(1, 0.4, late) * (1 - 0.45 * mood.grey)
+  local dark = (1 - dusk) * bright
+  s.skyMix:set(lit * (1 - rose), lit * rose, dark * (1 - cloudy), dark * cloudy)
+  s.skyColour = (0.45 + 0.55 * dreamy) * (1 - 0.35 * dusk * mood.grey)
+  local everyNight = get('Aurora every night')
+  s.paint:set(math.min(1, dreamy * 2) * math.min(1, get('Noctis look')) * invSat(y, 0.03, -0.035), 0, (1 - dusk) * (1 - 0.8 * mood.grey),
+    aurora * (everyNight and 1 or mood.snow) * (1 - dusk) * (1 - (everyNight and 0.25 or 0.7) * mood.grey))
+  local m, h = s.skyMix, {}
+  for i = 1, 3 do h[i] = hazes[1][i] * m.x + hazes[2][i] * m.y + hazes[3][i] * m.z + hazes[4][i] * m.w end
+  s.skyHaze:set(h[1], h[2], h[3], s.paint.x)
 end
 
 -- Colours of the sky by day, under clouds, at twilight and at night, and how much of them. Real skies get these colours at the best
@@ -195,7 +175,7 @@ local function updateScene()
   -- These were tuned on frames captured in the game with tools/preview_frame.py. Pure leaves dusk and rain very dark, so the world
   -- needs light there. Mood above 1 takes it away again
   local darker = 1.3 * (get('Mood') - 1)
-  s.land:set(amount * (byTime(-0.28, 0.42, 0.5) + 1.5 * mood.overcast + 0.5 * mood.rain * (1 - mood.night)) - darker, math.min(0.95, 0.85 * get('Paint colour') * lerp(byTime(0.2, 0.45, 0.35), 0.75, mood.wet * mood.night)), 0,
+  s.land:set(amount * (byTime(-0.28, 0.42, 0.2) + 1.5 * mood.overcast + 0.5 * mood.rain * (1 - mood.night)) - darker, math.min(0.95, 0.85 * get('Paint colour') * lerp(byTime(0.2, 0.45, 0.35), 0.75, mood.wet * mood.night)), 0,
     math.min(1, 0.45 * get('Paint colour')))
   s.sky:set(amount * (byTime(-0.12, 0.18, 0) - 0.1 * mood.overcast) - 0.5 * darker, 1 + amount * byTime(0.28, 0.4, 0.2),
     get('Colour') * (1 + amount * byTime(0.1, 0.45, 0.1)), byTime(1.03, 1.05, 1.08))
@@ -286,7 +266,7 @@ local function updateAir(dt)
   pure.script.ui.setString('Running', status)
   if status ~= lastStatus then
     lastStatus = status
-    ac.log('Noctis Realism 1.2.1: ' .. status)
+    ac.log('Noctis Realism 1.3.0: ' .. status)
   end
 end
 
@@ -304,7 +284,7 @@ function init_pure_script()
   add.addSliderFloat('Wet look', 1.03, 0, 2, 'Damp asphalt with puddles that mirror cars, lamps and sky. Only looks, grip does not change. 0 is a dry road')
   add.addSliderFloat('Mood', 1.03, 0, 2, 'Higher is darker and more dramatic, lower shows more')
   add.addSliderFloat('Atmosphere', 1.5, 0, 2.6, 'Haze that separates near from far and carries light')
-  add.addSliderFloat('Dreamy sky', 1, 0, 1.8, 'Painted clouds and colours at dusk and at night, a touch of pink by day. 0 is the plain sky')
+  add.addSliderFloat('Dreamy sky', 1, 0, 1.8, 'Photographed skies at dusk and at night, higher is more colourful. 0 is the plain sky')
   add.addSliderFloat('Aurora', 1, 0, 2, 'Northern lights at night while it snows')
   add.addCheckbox('Aurora every night', false, 'Also without snow')
   add.addSliderFloat('City glow', 1.64, 0, 5, 'Amber horizon and violet night sky. 0 for tracks in the wild')
