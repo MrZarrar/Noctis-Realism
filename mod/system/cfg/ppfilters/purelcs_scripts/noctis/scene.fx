@@ -48,7 +48,8 @@ float4 main(PS_IN pin) {
       if (gSheen.x > 0) c += sheenAt(pin.Tex, z) * (road * gSheen.x * smoothstep(3.5, 11, z) * (0.45 + 0.55 * grain));
 
       // Wet asphalt. Water darkens the stone and mirrors the world by Fresnel: hardly anything straight down, nearly all of it far
-      // ahead. Puddles are smooth, the damp surface between them blurs the image. Their shapes are fixed to the ground
+      // ahead. Puddles are smooth, the damp surface between them stretches lights towards the camera. A share of the clear image stays
+      // everywhere, otherwise reflections jump between blurry and sharp while driving. Their shapes are fixed to the ground
       [branch]
       if (gWet.x > 0) {
         float2 world = float2(dot(pos, gToWorldX.xyz) + gToWorldX.w, dot(pos, gToWorldZ.xyz) + gToWorldZ.w);
@@ -56,12 +57,15 @@ float4 main(PS_IN pin) {
           + txNoise3D.SampleLevel(samLinearSimple, float3(world.x / 9, 0.6, world.y / 9), 0).x * 0.25
           + txNoise3D.SampleLevel(samLinearSimple, float3(world.x / 2.3, 0.1, world.y / 2.3), 0).y * 0.09;
         float level = lerp(0.769, 0.500, saturate(gWet.x));
-        float puddle = smoothstep(level - 0.02, level + 0.09, shape);
+        float puddle = smoothstep(level - 0.09, level + 0.12, shape);
         float damp = saturate(gWet.x * 1.6) * lerp(0.75, 1, smoothstep(level - 0.2, level, shape));
 
         float4 sharp = txWet.SampleLevel(samLinearClamp, pin.Tex, 0);
-        float4 soft = txWetSoft.SampleLevel(samLinearClamp, pin.Tex, 0);
-        float3 mirror = lerp(soft.rgb / max(soft.a, 1e-3), sharp.a > 0.02 ? sharp.rgb / sharp.a : soft.rgb / max(soft.a, 1e-3), puddle);
+        float4 soft = 0;
+        [unroll]
+        for (int k = -4; k <= 4; ++k) soft += txWetSoft.SampleLevel(samLinearClamp, pin.Tex + float2(0, k * 0.0085), 0) * (5 - abs(k)) / 25.;
+        float3 streak = soft.rgb / max(soft.a, 1e-3);
+        float3 mirror = lerp(streak, sharp.a > 0.02 ? sharp.rgb / sharp.a : streak, lerp(lerp(0.3, 0.6, smoothstep(12, 60, z)), 1, puddle));
         float facing = saturate(-dot(normalize(pos), gUp.xyz));
         float fresnel = 0.03 + 0.97 * pow(1 - facing, 4.4);
         float amount = saturate(road * fresnel * max(puddle, damp * 0.75 * (0.5 + 0.5 * grain)) * gWet.y * saturate(soft.a * 20));

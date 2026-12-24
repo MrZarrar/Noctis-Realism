@@ -44,6 +44,14 @@ float4 main(PS_IN pin) {
         if (p.z > __nr_viewZ(uv, gView, gUp)) b = m; else a = m;
       }
       if (__nr_viewZ(uv, gView, gUp) > gWet.z) colour = txInput.SampleLevel(samLinearClamp, uv, 0).rgb;
+      // Drops on the windscreen are part of the picture, and each would show up as a spark on the road
+      [branch]
+      if (gWet.z > 2 && colour.r >= 0) {
+        float3 around = 0;
+        [unroll]
+        for (int k = 0; k < 4; ++k) around += txInput.SampleLevel(samLinearClamp, uv + float2(k & 1 ? 5 : -5, k & 2 ? 5 : -5) * gTexel.xy * 0.5, 0).rgb;
+        colour = min(colour, around * 0.75);
+      }
       break;
     }
     // Close behind something thick: the underside of a car, which the screen does not show. It is dark there

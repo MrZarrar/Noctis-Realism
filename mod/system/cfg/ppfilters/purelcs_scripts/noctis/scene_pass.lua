@@ -185,7 +185,7 @@ local function draw(params, exposure, mainPass, updateExposure, size, input)
     b.passWet.textures.txInput = input
     b.passWet.values.gScale = s.scale
     if not b.wet:updateWithShader(b.passWet) then return input end
-    b.wetSoft:gaussianBlurFrom(b.wet, 23)
+    b.wetSoft:gaussianBlurFrom(b.wet, 15)
   end
 
   b.passScene.textures.txInput = input

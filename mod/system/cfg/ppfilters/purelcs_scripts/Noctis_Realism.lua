@@ -201,7 +201,7 @@ local function updateAir(dt)
   pure.script.ui.setString('Running', status)
   if status ~= lastStatus then
     lastStatus = status
-    ac.log('Noctis Realism 1.0.2: ' .. status)
+    ac.log('Noctis Realism 1.0.3: ' .. status)
   end
 end
 

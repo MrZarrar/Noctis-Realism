@@ -76,12 +76,13 @@ def wet_road(c, z, d, up, s, tan, base):
     air = blur(np.minimum(c, 4) * cover, 45) / np.maximum(blur(cover, 45), .05); on = (x > 2) & (x < w - 2) & (y > 2) & (y < h - 2) & (pick(Z, x, y) >= 9999) & (dr[:, 2] > .01)
     out[miss] = np.where(on[:, None], pick(c, x, y), pick(air, x, y))[miss]
     mir = np.zeros_like(c); mir[ys, xs] = np.minimum(out, 60) * road[ys, xs][:, None]; al = road[..., None].copy()
-    soft = blur(mir, 10) / np.maximum(blur(al, 10), 1e-3); sharp = np.where(al > .02, mir / np.maximum(al, 1e-3), soft)
+    tap = lambda a: sum(np.roll(a, -round(k * .0085 * h), 0) * (5 - abs(k)) / 25 for k in range(-4, 5))
+    soft = tap(blur(mir, 6)) / np.maximum(tap(blur(al, 6)), 1e-3); sharp = np.where(al > .02, mir / np.maximum(al, 1e-3), soft)
     grain = np.clip(lum(c)[..., 0] / 2 ** base[..., 0], .2, 3) ** .8; shape = noise(wx / 46, wz / 46, .3, 3) * .66 + noise(wx / 9, wz / 9, .6, 0) * .25 + noise(wx / 2.3, wz / 2.3, .1, 1) * .09
-    W = np.clip(s['wet'], 0, 1); level = lerp(.769, .500, W); pud = smooth(level - .02, level + .09, shape); damp = min(1, W * 1.6) * lerp(.75, 1, smooth(level - .2, level, shape))
+    W = np.clip(s['wet'], 0, 1); level = lerp(.769, .500, W); pud = smooth(level - .09, level + .12, shape); damp = min(1, W * 1.6) * lerp(.75, 1, smooth(level - .2, level, shape))
     fr = .02 + .98 * (1 - np.clip(-(V @ up), 0, 1)) ** 5; am = np.clip(road * fr * np.maximum(pud, damp * .62 * (.5 + .5 * grain)) * s['mirror'], 0, 1)[..., None]
     c = c * lerp(1, .55, road * np.maximum(pud * .9, min(1, W * 1.6) * .8) * min(1, s['mirror']))[..., None]
-    return lerp(c, lerp(soft, sharp, pud[..., None]), am), road[..., None]
+    return lerp(c, lerp(soft, sharp, lerp(lerp(.3, .6, smooth(12, 60, Z)), 1, pud)[..., None]), am), road[..., None]
 
 def scene(frame, meta, s):
     up = np.array(meta['up']); h, w = frame.shape[:2]
