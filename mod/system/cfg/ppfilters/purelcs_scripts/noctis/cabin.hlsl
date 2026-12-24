@@ -77,9 +77,12 @@ float3 __nr_cabin(float3 c, float2 uv, float3 here, float z) {
     float3 p = __nr_inCar(here), m = __nr_inCar(n);
     float s = gAmbient.w;
     p.x *= s; m.x *= s;                                         // x now goes from the driver to the passenger
-    float light = __nr_strip(p, m, float3(-0.5, -0.40, 0.62), float3(1.2, -0.40, 0.62)) + 0.8 * __nr_strip(p, m, float3(-0.46, -0.42, -0.2), float3(-0.46, -0.36, 0.5))
-      + 0.8 * __nr_strip(p, m, float3(1.16, -0.42, -0.2), float3(1.16, -0.36, 0.5)) + 1.3 * __nr_strip(p, m, float3(-0.2, -1.0, 0.55), float3(0.2, -1.0, 0.55))
-      + 1.3 * __nr_strip(p, m, float3(0.6, -1.0, 0.55), float3(0.95, -1.0, 0.55));
+    p += float3(gCabS.w, gCabU.w, gCabL.w);                     // from the eyes of the driver, also when the head moves
+    // gFit: both doors, dashboard and floor of this car, measured
+    float left = gFit.x, right = gFit.y, dash = gFit.z, floor_ = gFit.w;
+    float light = __nr_strip(p, m, float3(left, -0.40, dash), float3(right, -0.40, dash)) + 0.8 * __nr_strip(p, m, float3(left + 0.03, -0.42, -0.2), float3(left + 0.03, -0.36, dash - 0.1))
+      + 0.8 * __nr_strip(p, m, float3(right - 0.03, -0.42, -0.2), float3(right - 0.03, -0.36, dash - 0.1)) + 1.3 * __nr_strip(p, m, float3(left + 0.3, floor_, dash), float3(left + 0.7, floor_, dash))
+      + 1.3 * __nr_strip(p, m, float3(right - 0.6, floor_, dash), float3(right - 0.25, floor_, dash));
     c += gAmbient.rgb * (light * lerp(0.35, 1, around.a) * smoothstep(0.25, -0.25, height)) * (0.2 + own + 0.4 * flat_) * plain;
   }
   return c;

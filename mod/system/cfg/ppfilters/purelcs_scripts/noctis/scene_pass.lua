@@ -67,6 +67,46 @@ end
 
 -- Axes of the car around the camera, and where the camera is in it
 local cabin = { side = vec4(1, 0, 0, 0), up = vec4(0, 1, 0, 0), look = vec4(0, 0, 1, 0) }
+-- Cabins differ a lot, so this one is measured: rays from the eyes of the driver find both doors, the dashboard and the floor. Ambient light
+-- goes where those are. Positions in the car: x to the passenger, y up, z ahead
+local fit = { car = -1, tries = 0, box = vec4(), left = -0.5, right = 1.2, dash = 0.62, floor = -1.0, dashHeight = -0.40 }
+local rayFrom, rayTo = vec3(), vec3()
+local function measureCabin(car, index, toPassenger)
+  fit.car, fit.left, fit.right, fit.dash, fit.floor, fit.dashHeight = index, -0.5, 1.2, 0.62, -1.0, -0.40
+  local ok, err = pcall(function ()
+    local root = ac.findNodes('carRoot:' .. index)
+    local p, e, a, u, l = car.position, car.driverEyesPosition, car.side, car.up, car.look
+    -- Which way the axis for sides points is checked by where the eyes are, see below
+    local eyeSide = -toPassenger * math.abs(e.x)
+    local function cast(x, y, z, dx, dy, dz, length)
+      x = x * toPassenger + eyeSide; dx = dx * toPassenger
+      y, z = y + e.y, z + e.z
+      rayFrom:set(p.x + a.x * x + u.x * y + l.x * z, p.y + a.y * x + u.y * y + l.y * z, p.z + a.z * x + u.z * y + l.z * z)
+      rayTo:set(a.x * dx + u.x * dy + l.x * dz, a.y * dx + u.y * dy + l.y * dz, a.z * dx + u.z * dy + l.z * dz)
+      local hit = root:raycast(render.createRay(rayFrom, rayTo, length), nil, nil, nil, nil, -1)
+      return hit and hit > 0 and hit or nil
+    end
+    local function nearest(low, high, ...)
+      local best
+      for _, v in ipairs({ ... }) do if v and v >= low and v <= high and (not best or v < best) then best = v end end
+      return best
+    end
+    -- Doors, below the windows and ahead of the seat
+    local l1, l2 = cast(0, -0.40, 0.30, -1, 0, 0, 1.2), cast(0, -0.45, 0.42, -1, 0, 0, 1.2)
+    local r1, r2 = cast(0.35, -0.40, 0.42, 1, 0, 0, 1.8), cast(0.35, -0.48, 0.46, 1, 0, 0, 1.8)
+    local d1, d2 = cast(0.42, -0.36, 0.1, 0, 0, 1, 1.6), cast(0.60, -0.40, 0.1, 0, 0, 1, 1.6)
+    local f1, f2 = cast(0.10, -0.45, 0.40, 0, -1, 0, 1.2), cast(0.70, -0.45, 0.40, 0, -1, 0, 1.2)
+    local left, right, dash, floor = nearest(0.18, 0.9, l1, l2), nearest(0.25, 1.4, r1, r2), nearest(0.2, 1.2, d1, d2), nearest(0.15, 0.9, f1, f2)
+    fit.left = left and -left + 0.03 or fit.left
+    fit.right = right and 0.35 + right - 0.03 or fit.right
+    fit.dash = dash and 0.1 + dash - 0.03 or fit.dash
+    fit.floor = floor and -0.45 - floor + 0.06 or fit.floor
+    ac.log(string.format('Noctis Realism: cabin of %s, doors %.2f and %.2f, dashboard %.2f, floor %.2f%s', ac.getCarID(index) or '?', fit.left, fit.right, fit.dash, fit.floor,
+      left and right and dash and floor and '' or ', partly guessed'))
+  end)
+  if not ok then ac.log('Noctis Realism: cabin was not measured, ' .. tostring(err)) end
+end
+
 local function updateCabin(s)
   local sim = ac.getSim()
   local car = sim.focusedCar >= 0 and ac.getCar(sim.focusedCar)
@@ -77,6 +117,15 @@ local function updateCabin(s)
   toView(cabin.look, l.x, l.y, l.z, 0)
   -- Sides are found from where the driver sits. X of car space is mirrored in some views, so it is taken from the axis itself
   s.ambient.w = car.driverEyesPosition.x > 0 and -1 or 1
+  if fit.car ~= sim.focusedCar then measureCabin(car, sim.focusedCar, s.ambient.w) end
+  -- The head moves, the car around it does not: where the eyes would be from here
+  local p, e = car.position, car.driverEyesPosition
+  local x, y, z = camPos.x - p.x, camPos.y - p.y, camPos.z - p.z
+  local moved = (x * a.x + y * a.y + z * a.z) * s.ambient.w + math.abs(e.x)
+  if moved ~= moved or math.abs(moved) > 0.5 then moved = 0 end
+  local rise, ahead = math.clampN(x * u.x + y * u.y + z * u.z - e.y, -0.4, 0.4), math.clampN(x * l.x + y * l.y + z * l.z - e.z, -0.5, 0.5)
+  cabin.side.w, cabin.up.w, cabin.look.w = moved, rise, ahead
+  fit.box:set(fit.left, fit.right, fit.dash, fit.floor)
 end
 
 -- Mirrors are drawn by the game with Pure's sky. This puts the same sky there as in front of the car
@@ -145,9 +194,6 @@ local function create(size)
     glowTemp = ui.ExtraCanvas(eighth, 1, none, hdr),
     wet = ui.ExtraCanvas(half, 1, none, hdr),
     wetSoft = ui.ExtraCanvas(half, 1, none, hdr),
-    openRaw = ui.ExtraCanvas(small, 1, none, render.TextureFormat.R8.UNorm),
-    open = ui.ExtraCanvas(small, 1, none, render.TextureFormat.R8.UNorm),
-    smallTexel = vec4(1 / small.x, 1 / small.y, 0, 0),
     baseRaw = ui.ExtraCanvas(small, 1, none, render.TextureFormat.R16.Float),
     base = ui.ExtraCanvas(small, 1, none, render.TextureFormat.R16.Float),
     road = ui.ExtraCanvas(half, 1, none, render.TextureFormat.R8.UNorm),
@@ -266,9 +312,6 @@ local function create(size)
     async = true, cacheKey = 1, textures = { txInput = 'dynamic::pp::hdr', ['txDepth.1'] = 'dynamic::pp::depth' },
     values = { gView = b.view, gUp = b.up, gParams = b.starParams, gScale = 1 }, shader = folder .. 'star.fx'
   }
-  b.passOpen = {
-    async = true, cacheKey = 1, textures = { ['txDepth.1'] = 'dynamic::pp::depth' }, values = { gTexel = b.smallTexel }, shader = folder .. 'open.fx'
-  }
   b.passSpray = {
     async = true, cacheKey = 1, textures = { ['txDepth.1'] = 'dynamic::pp::depth', txNoise3D = folder .. 'noise3D.dds' },
     values = { gView = b.view, gUp = b.up, gTexel = quarterTexel, gWet = s.wet, gParams = b.sprayParams }, shader = folder .. 'spray.fx'
@@ -286,12 +329,12 @@ local function create(size)
     textures = { txInput = 'dynamic::pp::hdr', ['txDepth.1'] = 'dynamic::pp::depth', txSheen = b.sheen, ['txBase.1'] = b.base, ['txRoof.1'] = b.base,
       txSheenWide = b.sheenWide, txAir = b.air, txGlow = b.glow, txGlowWide = b.glowWide,
       txWet = b.wet, txWetSoft = b.wetSoft, txNoise3D = folder .. 'noise3D.dds',
-      txRoad = b.road, txWhite = b.white, txStar = b.star, ['txOpen.1'] = b.open, txCabinLight = b.cabinLight, txCabinShadow = b.cabinShadow, txSpray = b.spray, txRays = b.rays, txSurface = b.surface, txBounce = b.bounce, txDuskGold = skies[1], txDuskRose = skies[2], txNightClear = skies[3], txNightClouds = skies[4] },
+      txRoad = b.road, txWhite = b.white, txStar = b.star, txCabinLight = b.cabinLight, txCabinShadow = b.cabinShadow, txSpray = b.spray, txRays = b.rays, txSurface = b.surface, txBounce = b.bounce, txDuskGold = skies[1], txDuskRose = skies[2], txNightClear = skies[3], txNightClouds = skies[4] },
     values = {
       gView = b.view, gUp = b.up, gTexel = vec4(1 / size.x, 1 / size.y, 0, 0), gMaterial = s.material, gCabin = s.cabin, gMist = s.mist, gFilm = s.film, gAmbient = s.ambient, gCabS = cabin.side, gCabU = cabin.up, gCabL = cabin.look, gMix = s.skyMix, gTurn = s.skyTurn, gDrift = s.drift, gTintLow = s.tintLow, gTintHigh = s.tintHigh, gSky2 = s.sky2, gSnow = s.snow, gCity = s.city, gSheen = b.sheenValues, gScale = 1,
       gWhite = s.white, gLow = s.low, gHigh = s.high, gTone = s.tone, gLook = s.look, gLand = s.land, gSky = s.sky,
       gAir = s.air, gCityLow = s.cityLow, gCityHigh = s.cityHigh, gSun = b.sun, gSkyLow = s.skyLow, gSkyHigh = s.skyHigh, gSkyLit = s.skyLit, gSkyShade = s.skyShade, gMoon = b.moon, gSunset = 0, gPaint = 0, gHaze = s.skyHaze,
-      gCamera = s.camera, gRoof = roof.matrix, gRoofAt = roof.pos, gWet = s.wet, gToWorldX = b.toWorldX, gToWorldZ = b.toWorldZ
+      gCamera = s.camera, gFit = fit.box, gRoof = roof.matrix, gRoofAt = roof.pos, gWet = s.wet, gToWorldX = b.toWorldX, gToWorldZ = b.toWorldZ
     },
     shader = folder .. 'scene.fx'
   }
@@ -410,8 +453,6 @@ local function draw(params, exposure, mainPass, updateExposure, size, input)
   b.passBase.values.gScale = s.scale
   if not b.baseRaw:updateWithShader(b.passBase) then return input end
   b.base:gaussianBlurFrom(b.baseRaw, 23)
-  if not b.openRaw:updateWithShader(b.passOpen) then return input end
-  b.open:gaussianBlurFrom(b.openRaw, 15)
 
   b.passAir.textures.txInput, b.passGlow.textures.txInput = input, input
   b.passAir.values.gScale, b.passGlow.values.gScale = s.scale, s.scale

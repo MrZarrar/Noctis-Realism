@@ -354,7 +354,7 @@ local function updateAir(dt)
   end
   if sun then
     local open = 1 - saturate(pure.world.getCloudShadow())
-    ac.setVolumetricSun(get('Sun shafts') * open * lerp(0.6, 3, mood.haze) * byTime(1, 1.5, 0), lerp(0.7, 0.4, mood.haze), 500)
+    ac.setVolumetricSun(get('Sun shafts') * open * lerp(0.6, 3, mood.haze) * byTime(0.8, 0.45, 0), lerp(0.7, 0.4, mood.haze), 500)
   end
   if lights then
     ac.setVolumetricLights(get('Headlight beams') * lerp(2.4, 3, mood.haze), 1, 0.35, lerp(0.7, 1, mood.haze))
@@ -373,12 +373,12 @@ local function updateAir(dt)
   pure.script.ui.setString('Running', status)
   if status ~= lastStatus then
     lastStatus = status
-    ac.log('Noctis Realism 3.2: ' .. status)
+    ac.log('Noctis Realism 3.3: ' .. status)
   end
 end
 
 function init_pure_script()
-  pure.script.setVersion(3.2)
+  pure.script.setVersion(3.3)
   pure.script.setAuthor('MrZarrar')
   pure.script.resetSettingsWithNewVersion()
   if pure.system.isHDR() then pure.pp.forceYEBISBypass() end
@@ -399,7 +399,7 @@ function init_pure_script()
   add.addSliderFloat('Mood', 0.8, 0, 2, 'Higher is darker and more dramatic, lower shows more')
   add.addSliderFloat('Atmosphere', 1.28, 0, 2.6, 'Haze that separates near from far and carries light')
   add.addSliderFloat('Dreamy sky', 1.03, 0, 1.8, 'Photographed skies at dusk and at night, higher is more colourful. 0 is the plain sky')
-  add.addSliderFloat('Living clouds', 1.56, 0, 2, 'Clouds move, form and dissolve. 0 holds them still')
+  add.addSliderFloat('Living clouds', 1.56, 0, 2, 'Clouds of dusk and night move, form and dissolve. 0 holds them still')
   add.addSliderInteger('Evening mood', 0, 0, 6, 'Colour of sunsets. 0 by chance, 1 as photographed, 2 pink haze, 3 deep red, 4 purple storm, 5 amber, 6 blue hour')
   add.addSliderFloat('Moonlight', 1, 0, 3, 'Light and a faint ring around the moon, and clouds that it lights')
   add.addSliderFloat('Light rays', 1, 0, 3, 'Rays of a low sun between buildings and trees')
