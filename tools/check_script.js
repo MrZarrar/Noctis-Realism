@@ -117,7 +117,7 @@ for (const contrast of [0.8, 1, 1.25, 1.6, 1.9]) for (const cabin of [0, 0.7, 2.
   let last = 0
   for (let ev = -16; ev < 12; ev += 1 / 16) {
     let v = 0.18 * 2 ** (ev * 0.61 + stops)
-    v *= (Math.min(Math.max(v, 0.002), 1.5) / pivot) ** (contrast - 1)
+    v *= (Math.min(Math.max(v, 0.04), 1.5) / pivot) ** (contrast - 1)
     v *= 1 + cabin * 0.012 / (0.012 + v)
     if (v > 0.45) v = 0.1 * v + 0.9 * (1.03 - 0.58 * Math.exp((0.45 - v) / 0.58))
     if (!(v > last)) { console.error(`tones out of order: contrast ${contrast} cabin ${cabin} ev ${ev}`); process.exit(1) }

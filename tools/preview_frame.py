@@ -31,9 +31,9 @@ def settings(m, inside=False):
     return dict(
         white=tint((1, 1, 1), (1, 1, 1.01), (1.01, 1, 1), (1, .99, 1.03)), low=tint((.89, 1, 1.14), (.92, 1, 1.10), (.88, .99, 1.18), (.85, .99, 1.19)),
         high=tint((1.085, 1, .82), (1.03, 1, .94), (1.14, .98, .78), (1.05, .985, .92)), shoulder=by(.5, .6, .8), top=by(1.03, 1.08, 1.3),
-        contrast=1 + by(.18, .18, .16), local=.3, colour=1 + by(.12, .18, .08), cabin=.6 * by(2.7, 2.7, .5), near=near,
-        foliage=.5 * (1 - .7 * n), calm=by(.15, .3, .1), nightvision=.35 * n, land=by(-.08, .42, 0) + .15 * o, paint=.85 * by(.4, .9, 1), keep=.45,
-        sky=by(-.28, .4, 0) - .1 * o, skycontrast=1 + by(.35, .4, .3), skycolour=1 + by(.22, .45, .1), wet=lerp(by(.22, .38, .5), .85, wet), mirror=1.1,
+        contrast=1 + by(.18, .18, .16), local=.3, colour=1 + by(.06, .18, .08), cabin=.6 * by(2.7, 2.7, .5), near=near,
+        foliage=.5 * (1 - .7 * n), calm=by(.15, .3, .1), nightvision=.35 * n, land=by(-.28, .42, .5) + 1.5 * o, floor=.04, paint=.85 * by(.2, .75, .75), keep=.45,
+        sky=by(-.12, .18, 0) - .1 * o, skycontrast=1 + by(.28, .4, .2), skycolour=1 + by(.1, .45, .1), wet=lerp(by(.1, .42, .62), .85, wet), mirror=1.1,
         air=min(.9, by(.34, .34, .26) + .05 * o + .25 * hz), dist=lerp(by(1500, 1200, 700), 350, hz), airgain=by(.95, 1.05, 1.1), glow=by(.008, .011, .012), glowfrom=by(14, 10, 10),
         city=n * 1.05 * (.75 + .5 * max(hz, o)), curve=dict(toe=by(-.45, -.42, -.25), gain=.05, mix=by(-.25, -.25, -.35)))
 
@@ -105,7 +105,7 @@ def scene(frame, meta, s):
     c = .18 * lerp(c ** R, c / pk * pk ** R, lerp(np.maximum(s['keep'], paint), .15, sky)) * s['white']
     l = lum(c); det = np.log2(l) - ((base - np.log2(.18)) * R + np.log2(.18)); c = c * 2 ** (s['local'] * det / (1 + abs(det)) * lerp(lerp(.3, 1, out), 1.6, sky))
     g = 2 ** lerp(s['land'] * out, s['sky'], sky); l = np.maximum(lum(c), 1e-6) * g; c = c * g
-    c = c * (np.clip(l, .002, 1.5) / lerp(.18, .3, sky)) ** (lerp(lerp(1 + (s['contrast'] - 1) * .4, s['contrast'], out), s['skycontrast'], sky) - 1)
+    c = c * (np.clip(l, lerp(s['floor'], .002, sky), 1.5) / lerp(.18, .3, sky)) ** (lerp(lerp(1 + (s['contrast'] - 1) * .4, s['contrast'], out), s['skycontrast'], sky) - 1)
     catch = lerp(1, .55 + .9 * smooth(.001, .02, lum(c)), sky); reach = lerp(1 - np.exp(-z / 900), 1, sky) * out
     c = c + s['city'] * (np.array([.062, .034, .022]) * np.exp(-height * 7) + np.array([.0085, .0072, .0165]) * np.exp(-height * 1.3)) * catch * reach
     l = lum(c); G = c[..., 1:2]; gr = np.clip((G - np.maximum(c[..., :1], c[..., 2:])) / G * 3.2 - .08, 0, 1) * s['foliage'] * np.clip(1.6 - l, 0, 1)
