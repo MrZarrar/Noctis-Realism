@@ -1,7 +1,7 @@
 #include "road.hlsl"
 #include "cars.hlsl"
 #include "sky.hlsl"
-// Shader cache does not notice changes in included files, so change this line with any change of road.hlsl, cars.hlsl, sky.hlsl or cabin.hlsl: u2
+// Shader cache does not notice changes in included files, so change this line with any change of road.hlsl, cars.hlsl, sky.hlsl or cabin.hlsl: u3
 
 // Noctis scene pass. Works on the linear HDR picture before Pure exposes and tonemaps it. Values are scaled by gScale first, which
 // puts middle grey of the final picture near 0.18, and are scaled back at the end. Exposure and film curve stay with Pure.
@@ -107,9 +107,9 @@ float covered(float3 at) {
   float2 uv = float2(p.x, -p.y) * 0.5 + 0.5;
   float r = 0;
   [unroll]
-  for (int i = 0; i < 8; ++i) {
-    float d = txRoof.SampleLevel(samLinearClamp, uv + float2(cos(i * 2.4), sin(i * 2.4)) * sqrt((i + 0.5) / 8) * gRoofAt.w, 0);
-    r += smoothstep(0.75, 1.1, (d - p.z) / (q.z - p.z)) / 8;
+  for (int i = 0; i < 5; ++i) {
+    float d = txRoof.SampleLevel(samLinearClamp, uv + float2(cos(i * 2.4), sin(i * 2.4)) * sqrt((i + 0.5) / 5) * gRoofAt.w, 0);
+    r += smoothstep(0.75, 1.1, (d - p.z) / (q.z - p.z)) / 5;
   }
   float2 rim = saturate(min(uv, 1 - uv) * 30);
   return smoothstep(0.35, 0.8, r) * rim.x * rim.y;
@@ -132,7 +132,7 @@ float4 main(PS_IN pin) {
   // There the picture is smoothed along the edge, never across it. Single bright dots go anywhere
   float crease = 0;
   [branch]
-  if (outside > 0 && z < 160) {
+  if (outside > 0 && z < 90) {
     float flat_ = 0, most = 0;
     [unroll]
     for (int d = 0; d < 2; ++d) {
@@ -153,8 +153,8 @@ float4 main(PS_IN pin) {
       float2 along = float2(-slope.y, slope.x) / max(steep, 1e-4) * gTexel.xy;
       float3 line_ = c;
       [unroll]
-      for (int m = 1; m <= 4; ++m) line_ += max(txInput.SampleLevel(samLinearClamp, pin.Tex + along * m * 1.3, 0).rgb, 0) + max(txInput.SampleLevel(samLinearClamp, pin.Tex - along * m * 1.3, 0).rgb, 0);
-      c = lerp(c, line_ / 9, 0.9 * smoothstep(0.6, 1.6, steep) * outside);
+      for (int m = 1; m <= 3; ++m) line_ += max(txInput.SampleLevel(samLinearClamp, pin.Tex + along * m * 1.7, 0).rgb, 0) + max(txInput.SampleLevel(samLinearClamp, pin.Tex - along * m * 1.7, 0).rgb, 0);
+      c = lerp(c, line_ / 7, 0.9 * smoothstep(0.6, 1.6, steep) * outside);
     }
     c *= lerp(1, min(1, (most * 1.08 + 1e-5) / (dot(c, LUMA) + 1e-5)), outside);
   }
@@ -171,7 +171,7 @@ float4 main(PS_IN pin) {
   [branch]
   if (outside > 0 && z < 130) car = __nr_cars(here, surface.rgb);
   [branch]
-  if (gRoofAt.w > 0 && surface.a > 0 && outside > 0 && z < 300) roofed = covered(here + surface.rgb * 0.6);
+  if (gRoofAt.w > 0 && surface.a > 0 && outside > 0 && z < 220 && (gTurn.z > 0.01 || max(gWet.x, gSnow.x) > 0.01 && dot(surface.rgb, gUp.xyz) > 0.5)) roofed = covered(here + surface.rgb * 0.6);
 
   // Snow stays on what faces up, first in patches. There is no wet road where it lies
   float white_ = 0, drift = 0;
