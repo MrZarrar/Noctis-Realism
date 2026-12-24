@@ -1,4 +1,4 @@
-# Noctis Realism 3.0.0 beta
+# Noctis Realism 3.1.0 beta
 
 A night and day look for Assetto Corsa, built as a PP filter with a script for Pure 3.59 LCS on Custom Shaders Patch. Pure does the sky, clouds, weather, light and exposure. Noctis adds reflections of lamps on dry and damp roads, colour and depth, and drives light in the air.
 
@@ -80,6 +80,16 @@ Time, weather, rain and wetness come from the game or the server. Profiles conta
 The test drive is in [docs/TESTING.md](docs/TESTING.md).
 
 ## Changelog
+
+### 3.1.0 beta, 24 December 2026
+
+- Living clouds, by day, at dusk and at night: they travel, change shape, build up and thin out within minutes. Banks of two photographs form and dissolve in the same sky. Slider "Living clouds", 0 holds them still.
+- Places under bridges, decks and roofs stay dry and free of snow, and lightning does not reach them. A map of the track from above finds them. It is drawn again every 50 metres, only in wet, snowy or stormy weather.
+- Dotted lines of bright pixels along barriers are smoothed.
+- Trees are dark shapes at sunset, they were bright green. Low sunlight on walls is softer, it still had red patches in 3.0.
+- Stronger spray, brighter snow at night, more clouds on clear nights, lit rooms no longer show up in trees.
+
+Checked offline on No Hesi 110 and 415, Shutoko and Magione. The heaviest scene, night rain on No Hesi 110, draws about 2 W more than 3.0 and holds 60 FPS. Falling rain and snow under roofs belong to the game and are not changed. Not checked inside a long tunnel or online yet.
 
 ### 3.0.0 beta, 24 December 2026
 

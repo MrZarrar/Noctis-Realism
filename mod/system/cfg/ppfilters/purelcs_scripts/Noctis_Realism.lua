@@ -183,7 +183,7 @@ local function updateSky(dt)
   -- Gold while the sun goes down, rose and violet after it, then night
   local rose, late, cloudy = invSat(y, -0.03, -0.12), invSat(y, -0.04, -0.2), lerp(mood.grey, 0.25, mood.snow)
   -- Clouds come and go on a clear night
-  cloudy = math.max(cloudy, 0.24 + 0.16 * math.sin(s.skyTime / 210))
+  cloudy = math.max(cloudy, 0.46 + 0.2 * math.sin(s.skyTime / 210))
   s.morning = ac.getSim().timeHours < 12
   local wind = math.abs((s.skyTime / 1100 + 0.5) % 2 - 1) - 0.5
   s.drift:set(wind * 0.9, wind * 0.5, get('Moonlight') * (1 - dusk) * invSat(pure.stellar.getMoonDirection().y, -0.02, 0.12) * (0.25 + 0.75 * ac.getMoonFraction()) * (1 - 0.5 * mood.grey), get('Living clouds'))

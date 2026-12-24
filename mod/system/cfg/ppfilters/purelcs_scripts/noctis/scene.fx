@@ -1,7 +1,7 @@
 #include "road.hlsl"
 #include "cars.hlsl"
 #include "sky.hlsl"
-// Shader cache does not notice changes in included files, so change this line with any change of road.hlsl, cars.hlsl, sky.hlsl or cabin.hlsl: u3
+// Shader cache does not notice changes in included files, so change this line with any change of road.hlsl, cars.hlsl, sky.hlsl or cabin.hlsl: u4
 
 // Noctis scene pass. Works on the linear HDR picture before Pure exposes and tonemaps it. Values are scaled by gScale first, which
 // puts middle grey of the final picture near 0.18, and are scaled back at the end. Exposure and film curve stay with Pure.
@@ -451,11 +451,12 @@ float4 main(PS_IN pin) {
   // Lit rooms in distant buildings that have none: only high up on dark walls, one window per room, and now and then somebody goes to bed
   [branch]
   if (gCity.x > 0.01 && z > 70 && z < 560 && surface.a > 0 && abs(facingUp) < 0.15) {
-    // Only on walls: places two metres away have to lie on the same plane, which rules out trees, fences and masts
+    // Only on walls: places two and five metres away have to lie on the same plane, which rules out trees, fences and masts
     float wall = 1;
     [unroll]
-    for (int e = 0; e < 6; ++e) {
-      float2 way = float2(e < 4 ? (e & 1 ? 1 : -1) : 0, e < 4 ? (e & 2 ? 0.6 : -0.6) : (e & 1 ? 1.2 : -1.2)) * (2 / z);
+    for (int e2 = 0; e2 < 12; ++e2) {
+      int e = e2 % 6;
+      float2 way = float2(e < 4 ? (e & 1 ? 1 : -1) : 0, e < 4 ? (e & 2 ? 0.6 : -0.6) : (e & 1 ? 1.2 : -1.2)) * ((e2 < 6 ? 2 : 4.6) / z);
       float2 to = pin.Tex + way / gView.xy * 0.5;
       float there = __nr_viewZ(to, gView, gUp);
       wall *= smoothstep(0.5 + 0.004 * z, 0.2 + 0.001 * z, abs(dot(surface.rgb, __nr_viewDir(to, gView) * there - here)));
