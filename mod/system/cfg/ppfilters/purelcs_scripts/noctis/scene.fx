@@ -1,7 +1,7 @@
 #include "road.hlsl"
 #include "cars.hlsl"
 #include "sky.hlsl"
-// Shader cache does not notice changes in included files, so change this line with any change of road.hlsl, cars.hlsl, sky.hlsl or cabin.hlsl: w3
+// Shader cache does not notice changes in included files, so change this line with any change of road.hlsl, cars.hlsl, sky.hlsl or cabin.hlsl: w7
 
 // Noctis scene pass. Works on the linear HDR picture before Pure exposes and tonemaps it. Values are scaled by gScale first, which
 // puts middle grey of the final picture near 0.18, and are scaled back at the end. Exposure and film curve stay with Pure.
@@ -122,7 +122,7 @@ float4 main(PS_IN pin) {
       flat_ = max(flat_, abs(z / __nr_viewZ(pin.Tex + o, gView, gUp) + z / __nr_viewZ(pin.Tex - o, gView, gUp) - 2));
       most = max(most, max(dot(max(txInput.SampleLevel(samPointClamp, pin.Tex + o, 0).rgb, 0), LUMA), dot(max(txInput.SampleLevel(samPointClamp, pin.Tex - o, 0).rgb, 0), LUMA)));
     }
-    crease = smoothstep(0.0004, 0.0012, flat_);
+    crease = smoothstep(0.0004, 0.0012, flat_) * (1 - smoothstep(25, 55, z)); // a far road is never quite flat
     [branch]
     if (flat_ > 0.0007) {
       float2 slope = 0;
@@ -172,6 +172,8 @@ float4 main(PS_IN pin) {
     if (gWet.x > 0) {
       float around = txWetSoft.SampleLevel(samLinearClamp, pin.Tex, 0).a;
       road = max(road, smoothstep(0.78, 0.92, around)) * smoothstep(0.42, 0.8, around);
+      // Far away one pixel covers metres, and single ones decide by chance
+      road = lerp(road, smoothstep(0.3, 0.75, around), smoothstep(30, 70, z));
       // Edges of ledges and barriers are no road, outlines of lane markings are in the middle of one
       road *= 1 - crease * (1 - smoothstep(0.8, 0.95, around));
     }
@@ -195,7 +197,8 @@ float4 main(PS_IN pin) {
           + txNoise3D.SampleLevel(samLinearSimple, float3(world.x / 9, 0.6, world.y / 9), 0).x * 0.25
           + txNoise3D.SampleLevel(samLinearSimple, float3(world.x / 2.3, 0.1, world.y / 2.3), 0).y * 0.09;
         float level = lerp(0.769, 0.500, saturate(gWet.x));
-        float puddle = smoothstep(level - 0.09, level + 0.12, shape);
+        // Puddles smaller than a pixel turn into dashes, further out there is an even film of water
+        float puddle = lerp(smoothstep(level - 0.09, level + 0.12, shape), 0.6 * saturate(gWet.x * 1.4), smoothstep(28, 70, z));
         float damp = saturate(gWet.x * 1.6) * lerp(0.75, 1, smoothstep(level - 0.2, level, shape));
         // Tyres push the water away, and a drying road dries there first
         damp *= 1 - 0.55 * tracks;
@@ -209,7 +212,7 @@ float4 main(PS_IN pin) {
         [unroll]
         for (int k = -4; k <= 4; ++k) soft += txWetSoft.SampleLevel(samLinearClamp, pin.Tex + float2(0, k * 0.0085), 0) * (5 - abs(k)) / 25.;
         float3 streak = soft.rgb / max(soft.a, 1e-3);
-        float3 mirror = lerp(streak, sharp.a > 0.02 ? sharp.rgb / sharp.a : streak, lerp(lerp(0.3, 0.6, smoothstep(12, 60, z)), 1, puddle) * lerp(0.25, 1, smoothstep(5, 14, z)));
+        float3 mirror = lerp(streak, sharp.a > 0.02 ? sharp.rgb / sharp.a : streak, lerp(lerp(0.3, 0.6, smoothstep(12, 60, z)), 1, puddle) * lerp(0.25, 1, smoothstep(5, 14, z)) * (1 - 0.85 * smoothstep(35, 90, z)));
         float facing = saturate(-dot(normalize(pos), gUp.xyz));
         float fresnel = 0.03 + 0.97 * pow(1 - facing, 4.4);
         float amount = saturate(road * fresnel * max(puddle, damp * 0.75 * (0.5 + 0.5 * grain)) * gWet.y * saturate(soft.a * 20));
@@ -218,6 +221,20 @@ float4 main(PS_IN pin) {
         mirrored = amount;
       }
     }
+  }
+
+  // Drops on cars are one or two pixels wide and as bright as the sky, a cloud of hard white dots. Real ones glisten: they are allowed to be
+  // a bit brighter than the paint around them. Lamps are coloured or far brighter and stay
+  [branch]
+  if (car.x > 0.01 && gWet.x > 0.03 && z < 60) {
+    float own = dot(c, LUMA) + 1e-7, level = 0, wide = clamp(16 / z, 1.6, 7);
+    [unroll]
+    for (int w = 0; w < 12; ++w)
+      level += log2(dot(max(txInput.SampleLevel(samLinearClamp, pin.Tex + float2(cos(w * 2.4), sin(w * 2.4)) * sqrt((w + 0.7) / 12) * wide * gTexel.xy, 0).rgb, 0), LUMA) + 1e-7) / 12;
+    // Most of the contrast between a drop and what is around it goes, both ways. Edges of the car and panel gaps keep theirs
+    float over = own / exp2(level), pure_ = 1 - min(c.r, min(c.g, c.b)) / (max(c.r, max(c.g, c.b)) + 1e-7);
+    float drops = car.x * saturate(gWet.x * 4) * (1 - 0.7 * crease) * saturate(1.4 - bends * 3) * (1 - smoothstep(0.45, 0.75, pure_)) * (1 - smoothstep(4, 9, own * gScale));
+    c *= pow(clamp(over, 0.1, 20), -0.68 * drops);
   }
 
   // Pure's gamma and film curve compress the scene by about this power on the way to the screen. Everything below works on values with
@@ -329,7 +346,7 @@ float4 main(PS_IN pin) {
     float up = dot(m, gUp.xyz), edge = pow(1 - saturate(-dot(view, surface.rgb)), 3);
     float4 above = txAir.SampleLevel(samLinearClamp, float2(0.5 + m.x * 0.3, 0.12), 0);
     float3 sky_ = above.rgb / max(above.a, 0.05);
-    c += sky_ * ((0.022 + 0.30 * edge) * smoothstep(-0.05, 0.45, up) * car.x * (1 - 0.7 * car.z) * saturate(1.3 - bends * 7) * smoothstep(0.1, 0.4, car.w)
+    c += sky_ * ((0.012 + 0.26 * edge * edge) * smoothstep(-0.05, 0.45, up) * car.x * (1 - 0.7 * car.z) * saturate(1.3 - bends * 7) * smoothstep(0.1, 0.4, car.w)
       * min(1, gCamera.x) * (1 - 0.6 * saturate(gLook.z * 2.8)) * (1 - smoothstep(0.2, 0.9, dot(c, LUMA))));
   }
 
@@ -611,7 +628,7 @@ float4 main(PS_IN pin) {
     float dark = lerp(0.7, 1.15, saturate(gLook.z * 2.8)) * (1 - 0.8 * car.x) * lerp(0.35, 1, outside) * lerp(1, 0.4, sky);
     float y = x > 0 ? min(x * (1 + harder), x + lerp(1.5, 0.35, road)) : x * (1 + harder * dark);
     // A camera exposes for the car: its shade is lifted until it has shape. Tyres and grilles stay the darkest
-    y += 1.5 * strength * car.x * smoothstep(-0.6, -3.2, x) * smoothstep(-9, -5, x);
+    y += 0.75 * strength * car.x * smoothstep(-1.2, -3.8, x) * smoothstep(-9, -5.5, x);
     // The same for the cabin, less of it
     y += 0.9 * strength * (1 - outside) * smoothstep(-0.4, -2.6, x) * smoothstep(-9, -5, x);
     // Clouds of the night are nearly black over a city

@@ -1,9 +1,10 @@
 #include "road.hlsl"
 #include "cars.hlsl"
-// Shader cache does not notice changes in included files, so change this line with any change of road.hlsl or cars.hlsl: s2
+// Shader cache does not notice changes in included files, so change this line with any change of road.hlsl or cars.hlsl: s3
 
 // Spray that cars throw up on wet roads, and powder on snow. Quarter resolution, how much of it a view ray goes through. Colour is added by
-// scene.fx, from the light around. A plume is four soft balls behind a car, wider and thinner with distance. gParams.x: time
+// scene.fx, from the light around. A plume is four soft balls behind a car, wider and thinner with distance. The own car throws up less, or it
+// drives in fog of its own. gParams.x: time
 float4 main(PS_IN pin) {
   float3 dir = normalize(__nr_viewDir(pin.Tex, gView));
   float z = __nr_viewZ(__nr_snap(pin.Tex, gTexel.xy * 0.25), gView, gUp), way = z / dir.z, amount = 0;
@@ -13,7 +14,7 @@ float4 main(PS_IN pin) {
       float3 at = gCarA##i.xyz - gCarB##i.xyz * far + cross(gCarB##i.xyz, gCarC##i.xyz) * (gCarE##i.y * far * far * 0.5) - gCarC##i.xyz * (gCarC##i.w - 0.45 - 0.22 * k); \
       float t = dot(at, dir); \
       float d2 = max(dot(at, at) - t * t, 0); \
-      amount += gCarE##i.x * (1.1 - 0.22 * k) * exp(-d2 / (r * r)) * saturate((way - t) / r * 0.5 + 0.5) * saturate(t + 1); \
+      amount += gCarE##i.x * (gCarE##i.z > 0 ? 1 : 0.38) * (1.1 - 0.22 * k) * exp(-d2 / (r * r)) * saturate((way - t) / r * 0.5 + 0.5) * saturate(t + 1); \
     } }
   NR_CARS(NR_PLUME)
   [branch]

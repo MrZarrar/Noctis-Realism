@@ -80,6 +80,13 @@ appSdk = read(os.path.join(AC, 'extension', 'internal', 'lua-sdk', 'ac_apps', 'l
 missing = {'%s.%s' % m for f in apps for m in re.findall(r'(?<![.\w])(ac|ui|render|io)\.([A-Za-z_]\w*)', re.sub(r'--[^\n]*', '', read(f))) if not re.search(r'\b%s\.%s\b' % m, appSdk)}
 report('app calls exist in the installed SDK', bool(apps) and not missing, sorted(missing))
 
+chase = os.path.join(ROOT, 'mod', 'extension', 'lua', 'chaser-camera', 'noctis', 'camera.lua')
+chaseSdk = read(os.path.join(AC, 'extension', 'internal', 'lua-sdk', 'ac_chaser_camera', 'lib.lua'))
+missing = {'%s.%s' % m for m in re.findall(r'(?<![.\w])(ac|math|quat)\.([a-zA-Z_]\w*)', re.sub(r'--[^\n]*', '', read(chase))) if not re.search(r'\b%s\.%s\b' % m, chaseSdk) and m[0] != 'math'}
+report('camera calls exist in the installed SDK', not missing - {'ac.Camera'}, sorted(missing))
+p = subprocess.run(['node', os.path.join(ROOT, 'tools', 'check_camera.js'), cache, chase], capture_output=True, text=True)
+report('chase camera behaves in a Lua VM', p.returncode == 0, p.stderr)
+
 wfx = os.path.join(PURE, 'extension', 'weather', 'Pure LCS', 'pure')
 if os.path.isdir(wfx):
     api = read(os.path.join(wfx, 'sdk', 'pure_sdk.lua'))

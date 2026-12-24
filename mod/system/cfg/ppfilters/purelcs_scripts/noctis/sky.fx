@@ -1,5 +1,5 @@
 #include "sky.hlsl"
-// Shader cache does not notice changes in included files, so change this line with any change of sky.hlsl: v1
+// Shader cache does not notice changes in included files, so change this line with any change of sky.hlsl: w1
 
 // Puts the sky of dusk and night into the HDR picture before anything else sees it, so haze, wet roads and glow all take its colours.
 // Alpha of the result: how much of a pixel is replaced, scene.fx leaves its grading off there.

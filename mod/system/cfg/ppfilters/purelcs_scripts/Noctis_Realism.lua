@@ -290,7 +290,7 @@ local function updateScene()
   s.mist:set(get('Low mist') * math.min(1, amount) * byTime(0, 0.012, 0.010) * (1 + 1.6 * mood.wet * (1 - mood.rain)) * (1 - 0.7 * mood.rain) + get('Low mist') * 0.006 * mood.wet * (1 - mood.rain),
     1.7, 1.25, s.skyTime * 0.0011 % 96)
   s.film:set(get('Film look') * 1.5, get('Film look') * 0.045, s.skyTime * 24 % 97 - s.skyTime * 24 % 1, s.skyTime)
-  s.city:set(get('City windows') * mood.night, 0.8 * math.min(1, get('City windows')) * math.max(mood.night, mood.twilight), 0.5 * math.min(1, amount) * (1 - mood.night) * (1 - mood.twilight) * (1 - mood.overcast), 0.9 * math.min(1, amount) * mood.twilight)
+  s.city:set(get('City windows') * mood.night, 0.8 * math.min(1, get('City windows')) * math.max(mood.night, mood.twilight), 0.5 * math.min(1, amount) * (1 - mood.night) * (1 - mood.twilight) * (1 - mood.overcast), math.min(1, amount) * math.max(0.9 * mood.twilight, 0.62 * mood.overcast, 0.2 * (1 - mood.night)))
   local look = get('Camera look') * math.min(1, amount)
   s.camera:set(look, byTime(0.13, 0.095, 0.06), byTime(1.40, 1.45, 1.62), 2.2 * get('Lamp stars') * math.min(1, amount) * math.max(mood.night, 0.7 * mood.twilight))
   local cabin, inside = get('Cabin realism') * math.min(1, amount), ac.isInteriorView()
@@ -394,6 +394,7 @@ function init_pure_script()
   add.addRadioButtons('Preset', 1, 'As set,Natural,Dreamy,Tokyo Night,Cinematic')
   add.addSliderFloat('Noctis look', 1.41, 0, 2, 'Colour and depth of Noctis over Pure. 0 turns these off for comparison')
   add.addSliderFloat('Camera look', 1.03, 0, 1.6, 'As if filmed: black shade, lamps and sunlight that burn out, strong colours. 0 is how eyes see it')
+  add.addSliderFloat('Chase camera', 1, 0, 2, 'Camera behind the car: how much it feels acceleration, braking, corners and speed. 0 is a fixed one')
   add.addSliderFloat('Lamp stars', 0.02, 0, 3, 'Small stars around lamps, as a lens draws them')
   add.addSliderFloat('Wet look', 0.99, 0, 2, 'Puddles and damp asphalt in rain and until the road has dried. Only looks, grip does not change. 0 leaves it to the game')
   add.addSliderFloat('Surface detail', 1.19, 0, 2, 'Grain, relief and stains of asphalt and concrete on any map')
@@ -524,6 +525,8 @@ function update_pure_script(dt)
   pure.config.set('reflections.sky.gamma', 1 + 0.4 * day ^ 2, true)
 
   preset = presets[math.floor(rawGet('Preset') + 0.5)] or presets[1]
+  -- Read by extension/lua/chaser-camera/noctis
+  if ac.store then ac.store('noctis.chase', rawGet('Chase camera')) end
   local remembered, why = pcall(rememberAmbient, dt)
   if not remembered and running < 1e6 then
     running = 1e6
