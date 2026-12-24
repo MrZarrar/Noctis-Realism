@@ -145,12 +145,15 @@ float4 main(PS_IN pin) {
   float cloud = luma;
   // At night only what is dark gets lifted, roads under lamps are bright enough
   float stops = lerp(gLand.x * outside * lerp(1, 1 - smoothstep(0.03, 0.3, luma), saturate(gLook.z * 2.8) * step(0, gLand.x)), gSky.x, sky);
+  // Close under street lamps everything is near the top of the film curve, where paint turns into one flat colour. It needs room
+  stops -= 0.75 * saturate(gLook.z * 2.8) * smoothstep(0.05, 0.5, luma) * outside * (1 - sky);
   stops *= 1 - painted;
   c *= exp2(stops);
   luma *= exp2(stops);
   float contrast = lerp(lerp(1 + (gTone.x - 1) * 0.4, gTone.x, outside), gSky.y, sky);
   // Contrast stops darkening the ground a bit above black, or black cars and wet asphalt lose all shape
-  c *= pow(clamp(luma, lerp(0.04, 0.002, sky), 1.5) / lerp(0.18, 0.3, sky), (contrast - 1) * (1 - painted));
+  // At night it does not brighten what lamps light up either: that turned paint and concrete into one flat colour
+  c *= pow(clamp(luma, lerp(0.04, 0.002, sky), lerp(1.5, 0.2, saturate(gLook.z * 2.8) * (1 - sky))) / lerp(0.18, 0.3, sky), (contrast - 1) * (1 - painted));
 
   // Snow in front of a lit sky gets the glow of what is around it, otherwise it turns into black specks
   // Light of the city: an amber band above the horizon, violet sky over it. Clouds catch more of it, distant buildings stand in it

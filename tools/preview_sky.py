@@ -18,7 +18,7 @@ def deep(m):
     return {**m,'sky':q(m['sky'],m.get('g',.62)),'lit':q(m['lit'],m.get('g',.62)*1.05),'shade':q(m['shade'],m.get('g',.62)*1.1)}
 def density(x,y,cover,t=0):
     wx=x+(N(x*.21,y*.21,.35,2)-.5)*.45; wy=y+(N(x*.21,y*.21,.75,2)-.5)*.45
-    d=N(wx*.07,wy*.10,.1,3)*.36+N(wx*.15,wy*.24,.3,2)*.27+N(wx*.36,wy*.55,.5,1)*.21+N(wx*.62,wy*.95,.7,0)*.11+N(wx*1.9,wy*2.7,.9,0)*.05
+    d=N(wx*.07,wy*.10,.1,3)*.36+N(wx*.15,wy*.24,.3,2)*.27+N(wx*.36,wy*.55,.5,1)*.21+N(wx*.62,wy*.95,.7,0)*.11+N(wx*1.9,wy*2.7,.9,0)*.05+(N(wx*4.7,wy*6.1,.2,0)-.5)*.025
     return d
 def paint(D,up,sun,m,t=0):
     h=np.maximum((D@up),0); hz=D-(D@up)[...,None]*up; hz/=np.maximum(np.linalg.norm(hz,axis=-1,keepdims=True),1e-4)
@@ -46,5 +46,5 @@ def paint(D,up,sun,m,t=0):
             col=mix(mix(np.array([.16,1.0,.42]),np.array([.10,.80,.66]),sm(.05,.22,v)[...,None]),np.array([.60,.16,.62]),sm(.12,.42,v)[...,None])
             A=A+(band*rays*str_)[...,None]*col*(.20 if k==0 else .12)
         sky=sky+A*m['aurora']; c=c+A*.35*m['aurora']
-    if m['stars'] or m['cover'] > .6: o=mix(sky,c,a[...,None]*.93); g=(o*[.2126,.7152,.0722]).sum(-1,keepdims=True); return g+(o-g)*.8
+    if m['stars'] or m['cover'] > .6: o=mix(sky,c,a[...,None]*.93); g=(o*[.2126,.7152,.0722]).sum(-1,keepdims=True); return g+(o-g)*.68
     return mix(sky*.68,c*.9,a[...,None]*.93)

@@ -133,11 +133,11 @@ local function updateSky(dt)
   local dreamy, aurora = get('Dreamy sky'), get('Aurora')
   local dusk = invSat(y, -0.22, -0.06)
   s.skyTime = (s.skyTime + dt) % 36000
-  s.skyColour = (0.55 + 0.45 * dreamy) * lerp(0.8, 1, dusk)
+  s.skyColour = (0.55 + 0.45 * dreamy) * lerp(0.68, 1, dusk)
   s.paint:set(math.min(1, dreamy * 2) * math.min(1, get('Noctis look')) * invSat(y, 0.03, -0.035),
     lerp(lerp(lerp(0.47, 0.56, dusk), 0.62, mood.grey), 0.36, mood.snow),
     (1 - dusk) * (1 - 0.9 * mood.grey),
-    aurora * (get('Aurora every night') and 1 or mood.snow) * (1 - dusk) * (1 - 0.7 * mood.grey))
+    aurora * (get('Aurora every night') and 1 or mood.snow) * (1 - dusk) * (1 - (get('Aurora every night') and 0.25 or 0.7) * mood.grey))
   local darker = 2 ^ (-0.7 * (get('Mood') - 1))
   for i = 0, 14 do
     local row, k, c = math.floor(i / 5) + 1, i % 5 + 1, {}
@@ -195,7 +195,7 @@ local function updateScene()
   -- These were tuned on frames captured in the game with tools/preview_frame.py. Pure leaves dusk and rain very dark, so the world
   -- needs light there. Mood above 1 takes it away again
   local darker = 1.3 * (get('Mood') - 1)
-  s.land:set(amount * (byTime(-0.28, 0.42, 0.5) + 1.5 * mood.overcast + 0.5 * mood.rain * (1 - mood.night)) - darker, math.min(0.95, 0.85 * get('Paint colour') * lerp(byTime(0.2, 0.5, 0.5), 0.75, mood.wet * mood.night)), 0,
+  s.land:set(amount * (byTime(-0.28, 0.42, 0.5) + 1.5 * mood.overcast + 0.5 * mood.rain * (1 - mood.night)) - darker, math.min(0.95, 0.85 * get('Paint colour') * lerp(byTime(0.2, 0.45, 0.35), 0.75, mood.wet * mood.night)), 0,
     math.min(1, 0.45 * get('Paint colour')))
   s.sky:set(amount * (byTime(-0.12, 0.18, 0) - 0.1 * mood.overcast) - 0.5 * darker, 1 + amount * byTime(0.28, 0.4, 0.2),
     get('Colour') * (1 + amount * byTime(0.1, 0.45, 0.1)), byTime(1.03, 1.05, 1.08))
@@ -286,7 +286,7 @@ local function updateAir(dt)
   pure.script.ui.setString('Running', status)
   if status ~= lastStatus then
     lastStatus = status
-    ac.log('Noctis Realism 1.2.0: ' .. status)
+    ac.log('Noctis Realism 1.2.1: ' .. status)
   end
 end
 

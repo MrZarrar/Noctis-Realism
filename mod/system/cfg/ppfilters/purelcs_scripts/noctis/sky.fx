@@ -5,7 +5,8 @@
 // stays on top (rain, snow, smoke and lamps in front of a black sky). gSunset: saturation
 static const float SKY_DEPTH = 0.9999995;
 
-float4 noise(float x, float y, float z) { return txNoise3D.SampleLevel(samLinearSimple, float3(x, z, y), 0); }
+// The texture is stored as BGRA. In this order x is the finest noise and w the smoothest
+float4 noise(float x, float y, float z) { return txNoise3D.SampleLevel(samLinearSimple, float3(x, z, y), 0).zyxw; }
 
 float3 ramp(float h, float3 a, float3 b, float3 c, float3 d, float3 e) {
   float3 r = lerp(a, b, smoothstep(0, 0.07, h));
@@ -17,7 +18,8 @@ float3 ramp(float h, float3 a, float3 b, float3 c, float3 d, float3 e) {
 float density(float2 p) {
   float2 w = p + (float2(noise(p.x * 0.21, p.y * 0.21, 0.35).z, noise(p.x * 0.21, p.y * 0.21, 0.75).z) - 0.5) * 0.45;
   return noise(w.x * 0.07, w.y * 0.10, 0.1).w * 0.36 + noise(w.x * 0.15, w.y * 0.24, 0.3).z * 0.27 + noise(w.x * 0.36, w.y * 0.55, 0.5).y * 0.21
-    + noise(w.x * 0.62, w.y * 0.95, 0.7).x * 0.11 + noise(w.x * 1.9, w.y * 2.7, 0.9).x * 0.05;
+    + noise(w.x * 0.62, w.y * 0.95, 0.7).x * 0.11 + noise(w.x * 1.9, w.y * 2.7, 0.9).x * 0.05
+    + (noise(w.x * 4.7, w.y * 6.1, 0.2).x - 0.5) * 0.025;
 }
 
 float hash(float2 p, float k) { return frac(abs(sin(dot(p, float2(127.1, 311.7)) + k * 74.7)) * 4375.8545); }
