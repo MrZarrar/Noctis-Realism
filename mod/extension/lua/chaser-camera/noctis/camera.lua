@@ -63,7 +63,7 @@ function script.update(dt, cameraIndex)
   end
 
   -- Metres the car is further away or closer, degrees the view tips
-  local away = pull.update((ahead > 0 and ahead * 0.95 or ahead * 0.38) * strength, dt)
+  local away = pull.update((ahead > 0 and ahead * 0.95 or ahead * 0.28) * strength, dt)
   local tip = dive.update(ahead * (ahead > 0 and 0.7 or 2.4) * strength, dt)
   local roll = lean.update(sideways * 1.1 * strength, dt)
   local shift = sway.update(sideways * 0.16 * strength, dt)

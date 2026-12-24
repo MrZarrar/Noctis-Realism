@@ -95,12 +95,19 @@ local function measureCabin(car, index, toPassenger)
     local l1, l2 = cast(0, -0.40, 0.30, -1, 0, 0, 1.2), cast(0, -0.45, 0.42, -1, 0, 0, 1.2)
     local r1, r2 = cast(0.35, -0.40, 0.42, 1, 0, 0, 1.8), cast(0.35, -0.48, 0.46, 1, 0, 0, 1.8)
     local d1, d2 = cast(0.42, -0.36, 0.1, 0, 0, 1, 1.6), cast(0.60, -0.40, 0.1, 0, 0, 1, 1.6)
-    local f1, f2 = cast(0.10, -0.45, 0.40, 0, -1, 0, 1.2), cast(0.70, -0.45, 0.40, 0, -1, 0, 1.2)
-    local left, right, dash, floor = nearest(0.18, 0.9, l1, l2), nearest(0.25, 1.4, r1, r2), nearest(0.2, 1.2, d1, d2), nearest(0.15, 0.9, f1, f2)
+    -- The floor is the lowest thing found: seats and the steering column are in the way of some rays
+    local f1, f2, f3 = cast(0.10, -0.50, 0.45, 0, -1, 0, 1), cast(0.70, -0.50, 0.45, 0, -1, 0, 1), cast(0.60, -0.50, 0.30, 0, -1, 0, 1)
+    -- Arms of the driver and armrests are in front of a door, so the further one of two hits counts
+    local function furthest(low, high, a, b)
+      a, b = a and a >= low and a <= high and a or nil, b and b >= low and b <= high and b or nil
+      return a and b and math.max(a, b) or a or b
+    end
+    local left, right, dash, floor = furthest(0.32, 0.9, l1, l2), furthest(0.4, 1.4, r1, r2), nearest(0.2, 1.2, d1, d2), math.max(f1 or 0, f2 or 0, f3 or 0)
+    if floor < 0.25 or floor > 0.9 then floor = nil end
     fit.left = left and -left + 0.03 or fit.left
     fit.right = right and 0.35 + right - 0.03 or fit.right
     fit.dash = dash and 0.1 + dash - 0.03 or fit.dash
-    fit.floor = floor and -0.45 - floor + 0.06 or fit.floor
+    fit.floor = floor and -0.50 - floor + 0.06 or fit.floor
     ac.log(string.format('Noctis Realism: cabin of %s, doors %.2f and %.2f, dashboard %.2f, floor %.2f%s', ac.getCarID(index) or '?', fit.left, fit.right, fit.dash, fit.floor,
       left and right and dash and floor and '' or ', partly guessed'))
   end)
