@@ -1,7 +1,7 @@
 #include "road.hlsl"
 #include "cars.hlsl"
 #include "sky.hlsl"
-// Shader cache does not notice changes in included files, so change this line with any change of road.hlsl, cars.hlsl, sky.hlsl or cabin.hlsl: w2
+// Shader cache does not notice changes in included files, so change this line with any change of road.hlsl, cars.hlsl, sky.hlsl or cabin.hlsl: w3
 
 // Noctis scene pass. Works on the linear HDR picture before Pure exposes and tonemaps it. Values are scaled by gScale first, which
 // puts middle grey of the final picture near 0.18, and are scaled back at the end. Exposure and film curve stay with Pure.
@@ -425,7 +425,7 @@ float4 main(PS_IN pin) {
     float patches = txNoise3D.SampleLevel(samLinearSimple, float3(at.x / 138 + gMist.w, 0.4 + gMist.w * 0.3, at.y / 138), 0).z * 0.65
       + txNoise3D.SampleLevel(samLinearSimple, float3(at.x / 46 - gMist.w * 2, 0.8, at.y / 46 + gMist.w), 0).y * 0.35;
     // Far away patches are too small to be seen one by one, they would turn into lines along the horizon
-    patches = lerp(0.5, patches, saturate(1.3 - way * (rise > 0 ? min(1, 1.6 * top / rise) : 1) / 110));
+    patches = lerp(0.5, patches, saturate(1.3 - way * (rise > 0 ? min(1, 1.6 * top / rise) : 1) / 40));
     float amount = (1 - exp(-gMist.x * through * smoothstep(0.3, 0.75, patches))) * outside;
     float3 glowing = air.rgb / max(air.a, 0.05) * 1.15 + txGlowWide.SampleLevel(samLinearClamp, pin.Tex, 0).rgb * (gAir.w * 2.5);
     c = lerp(c, glowing, amount * saturate(air.a * 8) * 0.85);
@@ -612,6 +612,8 @@ float4 main(PS_IN pin) {
     float y = x > 0 ? min(x * (1 + harder), x + lerp(1.5, 0.35, road)) : x * (1 + harder * dark);
     // A camera exposes for the car: its shade is lifted until it has shape. Tyres and grilles stay the darkest
     y += 1.5 * strength * car.x * smoothstep(-0.6, -3.2, x) * smoothstep(-9, -5, x);
+    // The same for the cabin, less of it
+    y += 0.9 * strength * (1 - outside) * smoothstep(-0.4, -2.6, x) * smoothstep(-9, -5, x);
     // Clouds of the night are nearly black over a city
     y -= 0.9 * strength * painted * saturate(gLook.z * 2.8);
     // Asphalt is far darker than the game draws it, and grey

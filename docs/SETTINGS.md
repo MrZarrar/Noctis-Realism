@@ -8,17 +8,17 @@ Open the Pure PP app, page Noctis. The line "Running" shows which CSP parts are 
 |---|---|---|---|
 | Preset | As set | 5 looks | Natural, Dreamy, Tokyo Night and Cinematic multiply the sliders below. "As set" is the sliders alone |
 | Noctis look | 1.41 | 0 to 2 | Strength of Noctis colour and depth over Pure. At 0 the scene pass is off and Pure's settings are not moved. Above 1 only the tints and colour get stronger |
-| Camera look | 1 | 0 to 1.6 | As if filmed: black shade, lamps and sunlight that burn out, strong colours. 0 is how eyes see it |
-| Lamp stars | 1 | 0 to 3 | Small stars around lamps, as a lens draws them |
+| Camera look | 1.03 | 0 to 1.6 | As if filmed: black shade, lamps and sunlight that burn out, strong colours. 0 is how eyes see it |
+| Lamp stars | 0.02 | 0 to 3 | Small stars around lamps, as a lens draws them |
 | Wet look | 0.99 | 0 to 2 | Puddles and damp asphalt that mirror cars, lamps and sky, in rain and for about four minutes after it. Only looks, grip does not change. 0 leaves it to the game |
 | Surface detail | 1.19 | 0 to 2 | Grain, relief and stains of asphalt and concrete on any map |
 | Bounced light | 0.88 | 0 to 2.5 | Lit walls, tail lights and signs light what is next to them |
 | Car shine | 1 | 0 to 2.5 | Lamps slide over the paint of all cars, yours too |
 | Shade under cars | 1 | 0 to 1.6 | Traffic stands on the road in place of floating |
-| Mood | 0.8 | 0 to 2 | Higher is darker and more dramatic, lower shows more |
+| Mood | 0.7 | 0 to 2 | Higher is darker and more dramatic, lower shows more |
 | Atmosphere | 1.28 | 0 to 2.6 | Haze that separates near from far and carries light |
-| Dreamy sky | 1.03 | 0 to 1.8 | Photographed skies at dusk and at night, higher is more colourful. 0 is the plain sky |
-| Living clouds | 1.56 | 0 to 2 | Clouds move, form and dissolve. 0 holds them still |
+| Dreamy sky | 1.26 | 0 to 1.8 | Photographed skies at dusk and at night, higher is more colourful. 0 is the plain sky |
+| Living clouds | 1.56 | 0 to 2 | Clouds of dusk and night move, form and dissolve. 0 holds them still |
 | Evening mood | 0 | 0 to 6 | Colour of sunsets. 0 by chance, 1 as photographed, 2 pink haze, 3 deep red, 4 purple storm, 5 amber, 6 blue hour |
 | Moonlight | 1 | 0 to 3 | Light and a faint ring around the moon, and clouds that it lights |
 | Light rays | 1 | 0 to 3 | Rays of a low sun between buildings and trees |
@@ -30,27 +30,27 @@ Open the Pure PP app, page Noctis. The line "Running" shows which CSP parts are 
 | Lightning | 1 | 0 to 2 | Flashes in thunderstorms. 0 for none |
 | Rainbow | 1 | 0 to 3 | After rain, when the sun comes out |
 | Low mist | 1 | 0 to 3 | Drifting mist on the ground at dawn, dusk and night, and after rain. Lamps light it |
-| Film look | 0.7 | 0 to 2 | Red halation around lamps, fine grain and slightly darker corners |
+| Film look | 1.14 | 0 to 2 | Red halation around lamps, fine grain and slightly darker corners |
 | Lamp glow | 1.39 | 0 to 6 | Halos around street lamps, headlights and tail lights |
-| Contrast | 1.21 | 0.6 to 1.6 | Contrast around middle grey |
-| Local contrast | 1.52 | 0 to 3 | Depth of asphalt, concrete and clouds |
+| Contrast | 1.1 | 0.6 to 1.6 | Contrast around middle grey |
+| Local contrast | 2.07 | 0 to 3 | Depth of asphalt, concrete and clouds |
 | Colour | 1.03 | 0 to 2 | Saturation. Vivid colours are changed less |
 | Paint colour | 1.02 | 0 to 1.4 | Takes white shine off car paint under lamps, so yellow stays yellow. 0 is how the game draws it |
-| White balance | 0.4 | 0 to 1.8 | How far eyes get used to orange street light. 0 leaves everything orange |
-| Warmth | 0.04 | -1 to 1 | White balance, cool to warm |
+| White balance | 0.79 | 0 to 1.8 | How far eyes get used to orange street light. 0 leaves everything orange |
+| Warmth | 0.11 | -1 to 1 | White balance, cool to warm |
 | Natural foliage | 0.5 | 0 to 1 | Moves emerald greens towards olive, less at night |
-| Cabin realism | 1 | 0 to 2 | Light of the windows shapes the cabin: passing lamps, sunsets, shade in seams and footwells |
+| Cabin realism | 1.27 | 0 to 2 | Light of the windows shapes the cabin: passing lamps, sunsets, shade in seams and footwells |
 | Ambient light | 0 | 0 to 3 | Coloured light strips in dashboard, doors and footwells at dusk and night. 0 for cars without |
 | Ambient colour | 0.75 | 0 to 1 | Red 0, amber 0.08, green 0.33, ice blue 0.55, blue 0.66, violet 0.75, pink 0.9. Colour and light are kept for each car you change them in. The slider itself shows the common value after a restart |
-| Windscreen film | 0.37 | 0 to 3 | Traces of dust and wipers that catch lamps and the sun |
+| Windscreen film | 1.23 | 0 to 3 | Traces of dust and wipers that catch lamps and the sun |
 | Cabin light | 0.45 | 0 to 2 | Lifts dark parts of the cabin only |
 | Screen light in cabin | 1.73 | 0 to 3 | How much gauges and screens light up the cabin around them |
 | Soft highlights | 0.7 | 0 to 1.5 | Calms lamps, sun and their glare |
 | Road reflections | 1.17 | 0 to 2 | Streaks of lamps and tail lights on dry and damp roads. Strong at night, weak by day. 0 also saves GPU time |
 | Headlight reach | 1.01 | 0.5 to 1.5 | Range of dynamic lights |
 | Headlight beams | 1.48 | 0 to 2 | Light in the air in front of lamps. Needs the CSP engine |
-| Sun glow | 0.38 | 0 to 3 | Light spread around the sun, orange when it is low |
-| Sun shafts | 0.89 | 0 to 2 | Sunlight in the air. Needs the CSP engine |
+| Sun glow | 0.63 | 0 to 3 | Light spread around the sun, orange when it is low |
+| Sun shafts | 0.81 | 0 to 2 | Sunlight in the air. Needs the CSP engine |
 | Capture frame for tuning | off | click | Each click saves the current picture with real light and depth to `Documents\Assetto Corsa\cfg\extension\state\noctis_realism`. Nothing is sent anywhere |
 | Clouds in clear weather | on | on or off | Photographed clouds in place of an empty sky. Takes effect after a restart of the session |
 | Match virtual mirror | on | on or off | The virtual mirror goes through the same processing as the road. Off uses Pure's separate mirror shader |
