@@ -91,9 +91,9 @@ local get = pure.script.ui.getValue
 -- Colours of the sky by day, under clouds, at twilight and at night, and how much of them. Real skies get these colours at the best
 -- hours of the year, here they come every day
 local skyColours = {
-  skyLow = { { 1.55, 0.90, 0.80 }, { 1.42, 0.90, 0.90 }, { 1.80, 0.76, 0.60 }, { 1.62, 0.72, 0.98 } },
-  skyHigh = { { 0.62, 0.88, 1.75 }, { 0.88, 0.88, 1.42 }, { 1.05, 0.76, 1.50 }, { 0.92, 0.74, 1.70 } },
-  skyLit = { { 1.45, 0.95, 0.74 }, { 1.42, 0.94, 0.80 }, { 1.40, 0.90, 0.78 }, { 1.32, 0.92, 0.88 } },
+  skyLow = { { 1.55, 0.90, 0.80 }, { 1.42, 0.90, 0.90 }, { 1.80, 0.76, 0.60 }, { 1.40, 0.80, 0.98 } },
+  skyHigh = { { 0.62, 0.88, 1.75 }, { 0.88, 0.88, 1.42 }, { 1.05, 0.76, 1.50 }, { 0.70, 0.82, 1.62 } },
+  skyLit = { { 1.45, 0.95, 0.74 }, { 1.42, 0.94, 0.80 }, { 1.40, 0.90, 0.78 }, { 1.42, 0.90, 0.88 } },
   skyShade = { { 0.72, 0.98, 1.36 }, { 0.76, 0.96, 1.34 }, { 0.80, 0.90, 1.38 }, { 0.80, 0.94, 1.26 } },
 }
 local skyAmounts = { 0.62, 0.6, 0.5, 0.66 }
@@ -225,7 +225,7 @@ local function updateAir(dt)
   pure.script.ui.setString('Running', status)
   if status ~= lastStatus then
     lastStatus = status
-    ac.log('Noctis Realism 1.1.2: ' .. status)
+    ac.log('Noctis Realism 1.1.3: ' .. status)
   end
 end
 
@@ -310,7 +310,7 @@ local function assignSkies()
     local w = PURE__2DCLOUDS_get_weather(name)
     for _, section in ipairs(w and w.sections or {}) do
       if type(section) == 'table' and (section.sunangle or 0) <= -9 and (section.sunangle or 0) >= -90 then
-        section.staticLighting, section.staticLightingValue = true, 0.5
+        section.staticLighting, section.staticLightingValue = true, 50
       end
     end
   end

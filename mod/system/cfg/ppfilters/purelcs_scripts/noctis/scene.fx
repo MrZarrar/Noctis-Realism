@@ -144,7 +144,7 @@ float4 main(PS_IN pin) {
 
   // Snow in front of a lit sky gets the glow of what is around it, otherwise it turns into black specks
   // Light of the city: an amber band above the horizon, violet sky over it. Clouds catch more of it, distant buildings stand in it
-  float catches = lerp(1, 0.55 + 1.0 * saturate(max(cloud, 0.7 * exp2(base)) / 0.02), sky);
+  float catches = lerp(1, 0.45 + 1.5 * sqrt(saturate(max(cloud, 0.7 * exp2(base)) / 0.03)), sky);
   float reach = lerp(1 - exp(-z / 900), 1, sky) * outside;
   c += (gCityLow.rgb * exp(-height * 7) + gCityHigh.rgb * exp(-height * 1.3)) * (catches * reach);
 

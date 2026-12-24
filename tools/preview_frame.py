@@ -36,9 +36,9 @@ def settings(m, inside=False):
         sky=by(-.12, .18, 0) - .1 * o, skycontrast=1 + by(.28, .4, .2), skycolour=1 + by(.1, .45, .1), wet=lerp(by(.1, .42, .62), .85, wet), mirror=1.1,
         air=min(.9, by(.34, .34, .26) + .05 * o + .25 * hz), dist=lerp(by(1500, 1200, 700), 350, hz), airgain=by(.95, 1.05, 1.1), glow=by(.008, .011, .012), glowfrom=by(14, 10, 10),
         dream=lerp(lerp(lerp(.62, .6, o), .66, n), .5, t), skykeep=lerp(lerp(lerp(.9, .5, o), 0, n), .35, t),
-        skylow=tint((1.55, 0.90, 0.80), (1.42, 0.90, 0.90), (1.80, 0.76, 0.60), (1.62, 0.72, 0.98)),
-        skyhigh=tint((0.62, 0.88, 1.75), (0.88, 0.88, 1.42), (1.05, 0.76, 1.50), (0.92, 0.74, 1.70)),
-        skylit=tint((1.45, 0.95, 0.74), (1.42, 0.94, 0.80), (1.40, 0.90, 0.78), (1.32, 0.92, 0.88)),
+        skylow=tint((1.55, 0.90, 0.80), (1.42, 0.90, 0.90), (1.80, 0.76, 0.60), (1.40, 0.80, 0.98)),
+        skyhigh=tint((0.62, 0.88, 1.75), (0.88, 0.88, 1.42), (1.05, 0.76, 1.50), (0.70, 0.82, 1.62)),
+        skylit=tint((1.45, 0.95, 0.74), (1.42, 0.94, 0.80), (1.40, 0.90, 0.78), (1.42, 0.90, 0.88)),
         skyshade=tint((0.72, 0.98, 1.36), (0.76, 0.96, 1.34), (0.80, 0.90, 1.38), (0.80, 0.94, 1.26)),
         city=n * 1.05 * (.75 + .5 * max(hz, o)), curve=dict(toe=by(-.45, -.42, -.25), gain=.05, mix=by(-.25, -.25, -.35)))
 
@@ -111,9 +111,10 @@ def scene(frame, meta, s):
     c = c / .18 + 1e-7; pk = c.max(-1, keepdims=True)
     c = .18 * lerp(c ** R, c / pk * pk ** R, lerp(np.maximum(s['keep'], paint), .15, sky)) * s['white']
     l = lum(c); det = np.log2(l) - ((base - np.log2(.18)) * R + np.log2(.18)); c = c * 2 ** (s['local'] * det / (1 + abs(det)) * lerp(lerp(.3, 1, out), 1.6, sky))
+    cl = lum(c)
     g = 2 ** lerp(s['land'] * out * lerp(1, 1 - smooth(.03, .3, lum(c)), min(1, s['nightvision'] * 2.8) * (s['land'] >= 0)), s['sky'], sky); l = np.maximum(lum(c), 1e-6) * g; c = c * g
     c = c * (np.clip(l, lerp(s['floor'], .002, sky), 1.5) / lerp(.18, .3, sky)) ** (lerp(lerp(1 + (s['contrast'] - 1) * .4, s['contrast'], out), s['skycontrast'], sky) - 1)
-    catch = lerp(1, .55 + .9 * smooth(.001, .02, lum(c)), sky); reach = lerp(1 - np.exp(-z / 900), 1, sky) * out
+    catch = lerp(1, .45 + 1.5 * np.sqrt(np.clip(np.maximum(cl, .7 * 2 ** ((base - np.log2(.18)) * R + np.log2(.18))) / .03, 0, 1)), sky); reach = lerp(1 - np.exp(-z / 900), 1, sky) * out
     c = c + s['city'] * (np.array([.054, .033, .0165]) * np.exp(-height * 7) + np.array([.0072, .0078, .0135]) * np.exp(-height * 1.3)) * catch * reach
     hz = s['air'] * (1 - np.exp(-z / s['dist'])) * lerp(1, np.exp(-height * 9), sky) * out     # direction of the sun is not captured, so that part is left out
     hue = lerp(s['skylow'], s['skyhigh'], smooth(.02, .5, np.abs((d @ up)[..., None]))) * lerp(s['skyshade'], s['skylit'], lerp(.5, smooth(-1.3, 1.1, det), sky))
