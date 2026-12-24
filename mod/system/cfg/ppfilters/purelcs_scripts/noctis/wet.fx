@@ -33,8 +33,12 @@ float4 main(PS_IN pin) {
     float3 p = pos + dir * t;
     uv = project(p);
     if (p.z < 0.5 || any(uv < 0.002 || uv > 0.998)) break;
-    float behind = p.z - __nr_viewZ(uv, gView, gUp);
-    if (behind > 0 && behind < 0.35 + (t - before) * 1.2) {
+    float sceneZ = __nr_viewZ(uv, gView, gUp);
+    float behind = p.z - sceneZ;
+    // Far ahead one pixel covers metres of road, so a ray always seems to be behind the very spot it starts from. Road is not something
+    // to hit, or it mirrors only itself from about 20 m on and wetness appears to fill in while driving
+    bool ground = dot(__nr_viewDir(uv, gView) * sceneZ - pos, gUp.xyz) < min(0.004 * pos.z, 0.3) + 0.02 * max(sceneZ - pos.z, 0);
+    if (!ground && behind > 0 && behind < 0.35 + (t - before) * 1.2) {
       float a = before, b = t;
       [unroll]
       for (int j = 0; j < 5; ++j) {
@@ -55,7 +59,7 @@ float4 main(PS_IN pin) {
       break;
     }
     // Close behind something thick: the underside of a car, which the screen does not show. It is dark there
-    under = under || behind > 0 && t < 2.5 && p.z - behind > gWet.z;
+    under = under || !ground && behind > 0 && t < 2.5 && p.z - behind > gWet.z;
     before = t;
     t *= 1.21;
   }

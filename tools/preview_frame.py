@@ -70,7 +70,8 @@ def wet_road(c, z, d, up, s, tan, base):
     pick = lambda a, x, y: a[np.clip(y.astype(int), 0, h - 1), np.clip(x.astype(int), 0, w - 1)]
     for _ in range(46):
         q = p0 + dr * tt; x, y = proj(q); live &= (q[:, 2] > .5) & (x > 2) & (x < w - 2) & (y > 2) & (y < h - 2)
-        behind = q[:, 2] - pick(Z, x, y); hit = live & (behind > 0) & (behind < .35 + (tt - t0) * 1.2)
+        behind = q[:, 2] - pick(Z, x, y); ground = ((pick(d / d[..., 2:] * Z[..., None], x, y) - p0) @ up) < np.minimum(.004 * p0[:, 2], .3) + .02 * np.maximum(pick(Z, x, y) - p0[:, 2], 0)
+        hit = live & ~ground & (behind > 0) & (behind < .35 + (tt - t0) * 1.2)
         if hit.any():
             i = np.nonzero(hit)[0]; a, b_ = np.full(len(i), float(t0)), np.full(len(i), tt)
             for _ in range(5):
