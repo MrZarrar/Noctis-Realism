@@ -57,6 +57,7 @@ NoctisScene = {
   skyTurn = vec4(1, 0, 0, 0),     -- side and turn, by chance, so evenings differ
   skyHaze = vec4(0, 0, 0, 0),
   skyTime = 0,
+  camera = vec4(0, 0.13, 1, 0),   -- strength, what counts as the middle, contrast, stars of lamps
   skyColour = 1,
   sun = 0,                        -- strength of light spread around the sun
   sunset = 0,                     -- 1 when it is orange
@@ -280,6 +281,8 @@ local function updateScene()
     1.7, 1.25, s.skyTime * 0.0011 % 96)
   s.film:set(get('Film look') * 1.5, get('Film look') * 0.045, s.skyTime * 24 % 97 - s.skyTime * 24 % 1, s.skyTime)
   s.city:set(get('City windows') * mood.night, 0.8 * math.min(1, get('City windows')) * math.max(mood.night, mood.twilight), 0.5 * math.min(1, amount) * (1 - mood.night) * (1 - mood.twilight) * (1 - mood.overcast), 0.9 * math.min(1, amount) * mood.twilight)
+  local look = get('Camera look') * math.min(1, amount)
+  s.camera:set(look, byTime(0.13, 0.095, 0.06), byTime(1.40, 1.45, 1.62), 2.2 * get('Lamp stars') * math.min(1, amount) * math.max(mood.night, 0.7 * mood.twilight))
   local cabin, inside = get('Cabin realism') * math.min(1, amount), ac.isInteriorView()
   s.cabin:set(cabin * byTime(0.85, 0.95, 0.8), cabin * byTime(0.25, 1.9, 2.6), get('Windscreen film') * math.min(1, amount), inside and 1 or 0)
   local glow, hue = get('Ambient light') * byTime(0, 0.012, 0.075), get('Ambient colour') * 6
@@ -380,6 +383,8 @@ function init_pure_script()
   if not hasBaseLook then add.addText('Pure base look was not found, install Pure 3.59 again') end
   add.addRadioButtons('Preset', 1, 'As set,Natural,Dreamy,Tokyo Night,Cinematic')
   add.addSliderFloat('Noctis look', 1.41, 0, 2, 'Colour and depth of Noctis over Pure. 0 turns these off for comparison')
+  add.addSliderFloat('Camera look', 1, 0, 1.6, 'As if filmed: black shade, lamps and sunlight that burn out, strong colours. 0 is how eyes see it')
+  add.addSliderFloat('Lamp stars', 1, 0, 3, 'Small stars around lamps, as a lens draws them')
   add.addSliderFloat('Wet look', 0.99, 0, 2, 'Puddles and damp asphalt in rain and until the road has dried. Only looks, grip does not change. 0 leaves it to the game')
   add.addSliderFloat('Surface detail', 1.19, 0, 2, 'Grain, relief and stains of asphalt and concrete on any map')
   add.addSliderFloat('Bounced light', 0.88, 0, 2.5, 'Lit walls, tail lights and signs light what is next to them')
@@ -407,7 +412,7 @@ function init_pure_script()
   add.addSliderFloat('Local contrast', 1.52, 0, 3, 'Depth of asphalt, concrete and clouds')
   add.addSliderFloat('Colour', 1.03, 0, 2, 'Vivid colours are changed less')
   add.addSliderFloat('Paint colour', 1.02, 0, 1.4, 'Takes white shine off car paint under lamps, so yellow stays yellow. 0 is how the game draws it')
-  add.addSliderFloat('White balance', 1, 0, 1.8, 'How far eyes get used to orange street light. 0 leaves everything orange')
+  add.addSliderFloat('White balance', 0.4, 0, 1.8, 'How far eyes get used to orange street light. 0 leaves everything orange')
   add.addSliderFloat('Warmth', 0.04, -1, 1, 'White balance')
   add.addSliderFloat('Natural foliage', 0.5, 0, 1, 'Moves emerald greens towards olive')
   add.addSliderFloat('Cabin realism', 1, 0, 2, 'Light of the windows shapes the cabin: passing lamps, sunsets, shade in seams and footwells')

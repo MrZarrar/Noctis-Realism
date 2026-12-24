@@ -8,6 +8,8 @@ Open the Pure PP app, page Noctis. The line "Running" shows which CSP parts are 
 |---|---|---|---|
 | Preset | As set | 5 looks | Natural, Dreamy, Tokyo Night and Cinematic multiply the sliders below. "As set" is the sliders alone |
 | Noctis look | 1.41 | 0 to 2 | Strength of Noctis colour and depth over Pure. At 0 the scene pass is off and Pure's settings are not moved. Above 1 only the tints and colour get stronger |
+| Camera look | 1 | 0 to 1.6 | As if filmed: black shade, lamps and sunlight that burn out, strong colours. 0 is how eyes see it |
+| Lamp stars | 1 | 0 to 3 | Small stars around lamps, as a lens draws them |
 | Wet look | 0.99 | 0 to 2 | Puddles and damp asphalt that mirror cars, lamps and sky, in rain and for about four minutes after it. Only looks, grip does not change. 0 leaves it to the game |
 | Surface detail | 1.19 | 0 to 2 | Grain, relief and stains of asphalt and concrete on any map |
 | Bounced light | 0.88 | 0 to 2.5 | Lit walls, tail lights and signs light what is next to them |
@@ -34,7 +36,7 @@ Open the Pure PP app, page Noctis. The line "Running" shows which CSP parts are 
 | Local contrast | 1.52 | 0 to 3 | Depth of asphalt, concrete and clouds |
 | Colour | 1.03 | 0 to 2 | Saturation. Vivid colours are changed less |
 | Paint colour | 1.02 | 0 to 1.4 | Takes white shine off car paint under lamps, so yellow stays yellow. 0 is how the game draws it |
-| White balance | 1 | 0 to 1.8 | How far eyes get used to orange street light. 0 leaves everything orange |
+| White balance | 0.4 | 0 to 1.8 | How far eyes get used to orange street light. 0 leaves everything orange |
 | Warmth | 0.04 | -1 to 1 | White balance, cool to warm |
 | Natural foliage | 0.5 | 0 to 1 | Moves emerald greens towards olive, less at night |
 | Cabin realism | 1 | 0 to 2 | Light of the windows shapes the cabin: passing lamps, sunsets, shade in seams and footwells |

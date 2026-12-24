@@ -1,7 +1,7 @@
 #include "road.hlsl"
 #include "cars.hlsl"
 #include "sky.hlsl"
-// Shader cache does not notice changes in included files, so change this line with any change of road.hlsl, cars.hlsl, sky.hlsl or cabin.hlsl: v1
+// Shader cache does not notice changes in included files, so change this line with any change of road.hlsl, cars.hlsl, sky.hlsl or cabin.hlsl: v2
 
 // Noctis scene pass. Works on the linear HDR picture before Pure exposes and tonemaps it. Values are scaled by gScale first, which
 // puts middle grey of the final picture near 0.18, and are scaled back at the end. Exposure and film curve stay with Pure.
@@ -419,6 +419,8 @@ float4 main(PS_IN pin) {
   // Rays of a low sun between buildings
   c += txRays.SampleLevel(samLinearClamp, pin.Tex, 0).rgb * (gSky2.w * lerp(0.15, 1, outside) * lerp(1, 0.35, sky));
 
+  c += txStar.SampleLevel(samLinearClamp, pin.Tex, 0).rgb * (gCamera.w * lerp(0.25, 1, outside));
+
   // Film halation: light of lamps goes through the film, comes back from behind it and leaves a red edge
   c += txGlow.SampleLevel(samLinearClamp, pin.Tex, 0).rgb * float3(1, 0.26, 0.07) * (gFilm.x * gAir.w * lerp(0.12, 1, outside));
 
@@ -608,6 +610,43 @@ float4 main(PS_IN pin) {
   soft = lerp(soft, max(soft, min(peak, 4.5)), sky * smoothstep(3, 12, peak));
   c *= lerp(1, soft / peak, gHigh.w);
   c = lerp(c, max(c.r, max(c.g, c.b)), 0.35 * smoothstep(5, 50, peak));
+
+  // Camera. Eyes even out bright and dark, a camera does not: shade goes to black, lamps and sunlit concrete burn out, colours get stronger.
+  // What counts as the middle follows how bright it is around, so a dark road is not all black
+  [branch]
+  if (gCamera.x > 0) {
+    float around = 0.18 * pow(max(txWhite.Load(int3(0, 0, 0)).a, 1e-5) / 0.18, RESPONSE);
+    float middle = lerp(gCamera.y, clamp(around * 0.85, gCamera.y * 0.34, gCamera.y * 1.5), 0.75);
+    float strength = gCamera.x * lerp(0.5, 1, outside);
+    luma = max(dot(c, LUMA), 1e-6);
+    float x = log2(luma / middle), harder = (gCamera.z - 1) * strength;
+    // Black is reached softly. Nothing gets more than one and a half stops brighter
+    float y = x > 0 ? min(x * (1 + harder), x + 1.5) : x * (1 + harder * 1.15);
+    // Clouds of the night are nearly black over a city
+    y -= 0.9 * strength * painted * saturate(gLook.z * 2.8);
+    c *= exp2(y - x);
+    luma = dot(c, LUMA);
+    c = max(lerp(luma, c, 1 + 0.26 * strength * lerp(0.45, 1, saturate(gLook.z * 2.8))), 1e-6);
+    float3 gold = lerp(float3(1.055, 1, 0.846), float3(1.025, 1, 0.93), saturate(gLook.z * 2.8));
+    c *= lerp(1, gold / dot(gold, LUMA), strength * smoothstep(-1.5, 2.5, log2(luma / 0.18)));
+
+    // A low sun mirrors itself between the lenses: a few faint spots on the other side of the picture
+    [branch]
+    if (gSun.w > 0.01 && gSun.z > 0.1) {
+      float2 at = float2(gSun.x / (gSun.z * gView.x), -gSun.y / (gSun.z * gView.y));
+      float seen = 0;
+      [unroll]
+      for (int g = 0; g < 8; ++g) seen += txDepth.SampleLevel(samPointClamp, at * 0.5 + 0.5 + float2(cos(g * 2.4), sin(g * 2.4)) * sqrt(g / 8.) * 0.012, 0) >= SKY_DEPTH ? 0.125 : 0;
+      seen *= smoothstep(1.05, 0.85, max(abs(at.x), abs(at.y)));
+      [branch]
+      if (seen > 0) {
+        float2 here_ = (pin.Tex * 2 - 1) * float2(gView.x / gView.y, 1), from = at * float2(gView.x / gView.y, 1);
+        float a = length(here_ + from * 0.42), b = length(here_ + from * 0.75), d = length(here_ + from * 0.2);
+        c += (float3(0.05, 0.10, 0.62) * smoothstep(0.085, 0.02, a) + float3(0.30, 0.10, 0.42) * smoothstep(0.05, 0.015, b) + float3(0.10, 0.30, 0.25) * smoothstep(0.035, 0.01, d))
+          * (0.11 * seen * strength * saturate(gSun.w));
+      }
+    }
+  }
 
   // Fine grain, most of it in the middle tones, and lenses are a bit darker in the corners
   float grain_ = frac(sin(dot(floor(pin.PosH.xy), float2(12.9898, 78.233)) + gFilm.z * 61.7) * 43758.5453) + frac(sin(dot(floor(pin.PosH.xy), float2(39.346, 11.135)) + gFilm.z * 83.1) * 24634.6345) - 1;
