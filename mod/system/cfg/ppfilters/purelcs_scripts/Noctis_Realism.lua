@@ -305,7 +305,7 @@ local function updatePure()
     pure.config.set(key, 1 + (value - 1) * amount, true)
   end
   local clear = 1 - mood.overcast
-  set('light.sun.saturation', byTime(1.02, 1.1, 1))
+  set('light.sun.saturation', byTime(1.02, 0.75, 1))
   set('light.sky.saturation', byTime(1.08, 1.15, 0.9))
   set('light.directional_ambient.saturation', byTime(1, 1.2, 1))
   set('clouds_render.shadows_strength', lerp(1, 1.15, clear))
