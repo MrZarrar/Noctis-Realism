@@ -36,15 +36,18 @@ float __nr_roadMask(float2 uv, float2 texel, float3 pos, float4 view, float4 up)
   float3 r = __nr_viewPos(uv + float2(texel.x, 0), view, up);
   float3 t = __nr_viewPos(uv - float2(0, texel.y), view, up);
   float3 b = __nr_viewPos(uv + float2(0, texel.y), view, up);
-  float3 n = cross(r - l, b - t);
+  // At an edge only one of two neighbours is on the same surface, so the closer one gives the slope. Otherwise every lane marking,
+  // which lies a bit above asphalt, gets a dry outline
+  float3 across = r - l, down = b - t;
+  float2 dx = abs(float2(pos.z - l.z, r.z - pos.z)), dy = abs(float2(pos.z - t.z, b.z - pos.z));
+  if (max(dx.x, dx.y) > 1.6 * min(dx.x, dx.y) + 0.01) across = dx.x < dx.y ? pos - l : r - pos;
+  if (max(dy.x, dy.y) > 1.6 * min(dy.x, dy.y) + 0.01) down = dy.x < dy.y ? pos - t : b - pos;
+  float3 n = cross(across, down);
   n /= max(length(n), 1e-12);
   float level = dot(n, up.xyz);
   if (level < 0) { n = -n; level = -level; }
 
-  // Neighbours have to be in the same plane, otherwise it is an outline of something
-  float bend = max(max(abs(dot(l - pos, n)), abs(dot(r - pos, n))), max(abs(dot(t - pos, n)), abs(dot(b - pos, n))));
-  float limit = 0.05 + 0.003 * pos.z;
-  float mask = smoothstep(0.95, 0.99, level) * (1 - smoothstep(140, 280, pos.z)) * (1 - saturate((bend - limit) / limit));
+  float mask = smoothstep(0.95, 0.99, level) * (1 - smoothstep(140, 280, pos.z));
   [branch]
   if (mask < 0.01 || dot(pos, n) > -0.2) return 0;
 

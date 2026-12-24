@@ -17,6 +17,7 @@ local function create(size)
   local s = NoctisScene
   local b = {
     output = ui.ExtraCanvas(size, 1, none, hdr),
+    painted = ui.ExtraCanvas(size, 1, none, hdr),
     source = ui.ExtraCanvas(quarter, 1, none, hdr),
     sheenRaw = ui.ExtraCanvas(quarter, 1, none, hdr),
     sheen = ui.ExtraCanvas(quarter, 1, none, hdr),
@@ -32,7 +33,7 @@ local function create(size)
     baseRaw = ui.ExtraCanvas(small, 1, none, render.TextureFormat.R16.Float),
     base = ui.ExtraCanvas(small, 1, none, render.TextureFormat.R16.Float),
     quarter = quarter,
-    view = vec4(), up = vec4(), params = vec4(), toWorldX = vec4(), toWorldZ = vec4(), sheenValues = vec4(), glowParams = vec4(), wetParams = vec4(), sun = vec4(), moon = vec4(),
+    view = vec4(), up = vec4(), params = vec4(), toWorldX = vec4(), toWorldZ = vec4(), sheenValues = vec4(), glowParams = vec4(), wetParams = vec4(), sun = vec4(), moon = vec4(), skyTexel = vec4(),
   }
   b.passSource = {
     async = true, cacheKey = 1,
@@ -78,6 +79,17 @@ local function create(size)
     },
     shader = folder .. 'wet.fx'
   }
+  b.passSky = {
+    async = true, cacheKey = 1,
+    textures = { txInput = 'dynamic::pp::hdr', ['txDepth.1'] = 'dynamic::pp::depth', txNoise3D = folder .. 'noise3D.dds' },
+    values = { gView = b.view, gUp = b.up, gParams = s.paint, gTexel = b.skyTexel, gSun = b.sun, gToWorldX = b.toWorldX, gToWorldZ = b.toWorldZ,
+      gScale = 1, gSunset = 1 },
+    shader = folder .. 'sky.fx'
+  }
+  for i, colour in ipairs(s.palette) do
+    local row = math.floor((i - 1) / 5) + 1
+    b.passSky.values['g' .. ('ABC'):sub(row, row) .. ((i - 1) % 5)] = colour
+  end
   b.passScene = {
     async = true, cacheKey = 1,
     textures = { txInput = 'dynamic::pp::hdr', ['txDepth.1'] = 'dynamic::pp::depth', txSheen = b.sheen, ['txBase.1'] = b.base,
@@ -86,7 +98,7 @@ local function create(size)
     values = {
       gView = b.view, gUp = b.up, gSheen = b.sheenValues, gScale = 1,
       gWhite = s.white, gLow = s.low, gHigh = s.high, gTone = s.tone, gLook = s.look, gLand = s.land, gSky = s.sky,
-      gAir = s.air, gCityLow = s.cityLow, gCityHigh = s.cityHigh, gSun = b.sun, gSkyLow = s.skyLow, gSkyHigh = s.skyHigh, gSkyLit = s.skyLit, gSkyShade = s.skyShade, gMoon = b.moon, gSunset = 0,
+      gAir = s.air, gCityLow = s.cityLow, gCityHigh = s.cityHigh, gSun = b.sun, gSkyLow = s.skyLow, gSkyHigh = s.skyHigh, gSkyLit = s.skyLit, gSkyShade = s.skyShade, gMoon = b.moon, gSunset = 0, gPaint = 0,
       gWet = s.wet, gToWorldX = b.toWorldX, gToWorldZ = b.toWorldZ
     },
     shader = folder .. 'scene.fx'
@@ -153,6 +165,23 @@ local function draw(params, exposure, mainPass, updateExposure, size, input)
   b.toWorldX:set(camSide.x, camUp.x, camLook.x, camPos.x % 9522)
   b.toWorldZ:set(camSide.z, camUp.z, camLook.z, camPos.z % 9522)
 
+  local sun = pure.stellar.getSunDirection()
+  b.sun:set(sun.x * camSide.x + sun.y * camSide.y + sun.z * camSide.z, sun.x * camUp.x + sun.y * camUp.y + sun.z * camUp.z,
+    sun.x * camLook.x + sun.y * camLook.y + sun.z * camLook.z, s.sun)
+  local moon = pure.stellar.getMoonDirection()
+  b.moon:set(moon.x * camSide.x + moon.y * camSide.y + moon.z * camSide.z, moon.x * camUp.x + moon.y * camUp.y + moon.z * camUp.z,
+    moon.x * camLook.x + moon.y * camLook.y + moon.z * camLook.z, 0.25 + 0.35 * s.mood.night)
+
+  -- Painted sky goes in first, so all passes below see it
+  local paint = 0
+  if s.paint.x > 0.01 then
+    b.skyTexel:set(1 / size.x, 1 / size.y, s.skyTime, s.mood.night)
+    b.passSky.textures.txInput = input
+    b.passSky.values.gScale, b.passSky.values.gSunset = s.scale, s.skyColour
+    if b.painted:updateWithShader(b.passSky) then input, paint = b.painted, 1 end
+  end
+  b.passScene.values.gPaint, b.passScene.values.gSunset = paint, s.sunset
+
   local sheenReady = false
   if s.sheen > 0 then
     b.params:set(s.roughness, 40 / s.scale, 0, 0)
@@ -190,13 +219,6 @@ local function draw(params, exposure, mainPass, updateExposure, size, input)
 
   b.passScene.textures.txInput = input
   b.passScene.values.gScale = s.scale
-  b.passScene.values.gSunset = s.sunset
-  local sun = pure.stellar.getSunDirection()
-  b.sun:set(sun.x * camSide.x + sun.y * camSide.y + sun.z * camSide.z, sun.x * camUp.x + sun.y * camUp.y + sun.z * camUp.z,
-    sun.x * camLook.x + sun.y * camLook.y + sun.z * camLook.z, s.sun)
-  local moon = pure.stellar.getMoonDirection()
-  b.moon:set(moon.x * camSide.x + moon.y * camSide.y + moon.z * camSide.z, moon.x * camUp.x + moon.y * camUp.y + moon.z * camUp.z,
-    moon.x * camLook.x + moon.y * camLook.y + moon.z * camLook.z, 0.25 + 0.35 * s.mood.night)
   return b.output:updateWithShader(b.passScene) and b.output or input
 end
 

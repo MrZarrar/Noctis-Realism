@@ -1,5 +1,5 @@
 #include "road.hlsl"
-// Shader cache does not notice changes in included files, so change this line with any change of road.hlsl: p3
+// Shader cache does not notice changes in included files, so change this line with any change of road.hlsl: p4
 
 // Noctis scene pass. Works on the linear HDR picture before Pure exposes and tonemaps it. Values are scaled by gScale first, which
 // puts middle grey of the final picture near 0.18, and are scaled back at the end. Exposure and film curve stay with Pure.
@@ -30,7 +30,9 @@ float3 sheenAt(float2 uv, float z) {
 }
 
 float4 main(PS_IN pin) {
-  float3 c = max(txInput.SampleLevel(samPointClamp, pin.Tex, 0).rgb, 0);
+  float4 input = txInput.SampleLevel(samPointClamp, pin.Tex, 0);
+  float3 c = max(input.rgb, 0);
+  float painted = saturate(input.a * gPaint); // share of sky.fx in this pixel, it has its final colours already
   float depth = txDepth.SampleLevel(samPointClamp, pin.Tex, 0);
   float z = depth >= SKY_DEPTH ? 1e6 : gView.z / (gUp.w - depth * gView.w);
   float outside = smoothstep(gWet.z * 0.7, gWet.z * 1.15, z);
@@ -41,6 +43,13 @@ float4 main(PS_IN pin) {
   if (outside > 0 && z < 280) {
     float3 pos = __nr_viewDir(pin.Tex, gView) * z;
     road = __nr_roadMask(pin.Tex, 0.25 / gSheen.zw, pos, gView, gUp);
+    // What is around a pixel has a vote. Level blades of grass do not sparkle, edges of the road are smooth, and thin outlines of lane
+    // markings in the middle of a road belong to it
+    [branch]
+    if (gWet.x > 0) {
+      float around = txWetSoft.SampleLevel(samLinearClamp, pin.Tex, 0).a;
+      road = max(road, smoothstep(0.78, 0.92, around)) * smoothstep(0.42, 0.8, around);
+    }
     [branch]
     if (road > 0.01) {
       // Grain of the asphalt breaks soft reflections up. They fade towards the camera, where the view gets too steep to mirror anything
@@ -109,7 +118,7 @@ float4 main(PS_IN pin) {
   float height = max(dot(dir, gUp.xyz), 0);
   float4 air = txAir.SampleLevel(samLinearClamp, pin.Tex, 0);
   // One coloured lamp at night does not colour all of the air
-  air.rgb = lerp(air.rgb, dot(air.rgb, LUMA), saturate(gLook.z * 2));
+  air.rgb = lerp(air.rgb, dot(air.rgb, LUMA), saturate(gLook.z * 2) * (1 - 0.7 * gPaint));
   float haze = gAir.x * (1 - exp(-z * gAir.y)) * lerp(1, exp(-height * 9), sky) * outside;
   c = lerp(c, air.rgb / max(air.a, 0.05) * gAir.z, haze * saturate(air.a * 8));
 
@@ -129,24 +138,25 @@ float4 main(PS_IN pin) {
   // is nearly black between clouds, many stops below them: every faint cloud would turn into a flat shape with a hard edge
   float base = (txBase.SampleLevel(samLinearClamp, pin.Tex, 0) - log2(0.18)) * RESPONSE + log2(0.18);
   float detail = log2(luma) - base;
-  c *= exp2(gTone.y * detail / (1 + abs(detail)) * lerp(lerp(0.3, 1, outside), 1.6 * saturate(luma / 0.06), sky));
+  c *= exp2(gTone.y * detail / (1 + abs(detail)) * lerp(lerp(0.3, 1, outside), 1.6 * saturate(luma / 0.06), sky) * (1 - painted));
 
   // Mood: the world gets darker against the sky, and clouds get dark cores with glowing edges. gLand.x and gSky.x are in stops
   luma = max(dot(c, LUMA), 1e-6);
   float cloud = luma;
   // At night only what is dark gets lifted, roads under lamps are bright enough
   float stops = lerp(gLand.x * outside * lerp(1, 1 - smoothstep(0.03, 0.3, luma), saturate(gLook.z * 2.8) * step(0, gLand.x)), gSky.x, sky);
+  stops *= 1 - painted;
   c *= exp2(stops);
   luma *= exp2(stops);
   float contrast = lerp(lerp(1 + (gTone.x - 1) * 0.4, gTone.x, outside), gSky.y, sky);
   // Contrast stops darkening the ground a bit above black, or black cars and wet asphalt lose all shape
-  c *= pow(clamp(luma, lerp(0.04, 0.002, sky), 1.5) / lerp(0.18, 0.3, sky), contrast - 1);
+  c *= pow(clamp(luma, lerp(0.04, 0.002, sky), 1.5) / lerp(0.18, 0.3, sky), (contrast - 1) * (1 - painted));
 
   // Snow in front of a lit sky gets the glow of what is around it, otherwise it turns into black specks
   // Light of the city: an amber band above the horizon, violet sky over it. Clouds catch more of it, distant buildings stand in it
   float catches = lerp(1, 0.45 + 1.5 * sqrt(saturate(max(cloud, 0.7 * exp2(base)) / 0.03)), sky);
   float reach = lerp(1 - exp(-z / 900), 1, sky) * outside;
-  c += (gCityLow.rgb * exp(-height * 7) + gCityHigh.rgb * exp(-height * 1.3)) * (catches * reach);
+  c += (gCityLow.rgb * exp(-height * 7) + gCityHigh.rgb * exp(-height * 1.3)) * (catches * reach * (1 - painted));
 
   // Light spread around the sun. It is drawn as a plain disc otherwise, a white ball. Walls and trees in front get a trace of it
   float sunAngle = acos(clamp(dot(dir, gSun.xyz), -1, 1));
@@ -156,7 +166,7 @@ float4 main(PS_IN pin) {
   // Colours of the sky: rose and gold low down and towards the sun, violet overhead, pink on lit sides of clouds and mauve in their
   // shade, the way thin high cloud and haze scatter light at the best hours. Brightness stays as it was, so clouds keep all their detail.
   // Haze in front of the city and wet roads take the same colours, otherwise the sky looks pasted in
-  float dream = gSkyLow.w * max(sky, max(haze * 0.7, mirrored * 0.75 * saturate(1.3 - 2 * dot(c, LUMA)))) * outside;
+  float dream = gSkyLow.w * max(sky, max(haze * 0.7, mirrored * 0.75 * saturate(1.3 - 2 * dot(c, LUMA)))) * outside * (1 - painted);
   float lit = smoothstep(-1.3, 1.1, detail);
   float3 hue = lerp(gSkyLow.rgb, gSkyHigh.rgb, smoothstep(0.02, 0.5, abs(dot(dir, gUp.xyz))));
   hue *= lerp(gSkyShade.rgb, gSkyLit.rgb, lerp(0.5, lit, sky)) * lerp(float3(0.95, 0.97, 1.12), float3(1.12, 0.98, 0.86), saturate(dot(dir, gSun.xyz) * 0.5 + 0.5));
@@ -181,13 +191,13 @@ float4 main(PS_IN pin) {
   c = lerp(c, luma * float3(1.02, 1, 0.985), gLook.y * blue);
 
   // Night vision: colours fade in what is barely lit, lamps and lit surfaces keep theirs
-  c = lerp(c, luma * float3(0.965, 1.0, 1.07), gLook.z * saturate(1 - luma / 0.02));
+  c = lerp(c, luma * float3(0.965, 1.0, 1.07), gLook.z * saturate(1 - luma / 0.02) * (1 - painted));
 
   // Colour. What is already vivid gets less of it, so brake lights and paint do not turn neon
   luma = dot(c, LUMA);
   peak = max(c.r, max(c.g, c.b));
   float vivid = 1 - min(c.r, min(c.g, c.b)) / peak;
-  c = max(lerp(luma, c, 1 + (lerp(gTone.z, gSky.z, sky) - 1) * (1 - 0.6 * vivid)), 1e-6);
+  c = max(lerp(luma, c, 1 + (lerp(gTone.z, gSky.z, sky) - 1) * (1 - 0.6 * vivid) * (1 - painted)), 1e-6);
 
   // Screens show pure blue far more vivid than any car paint is
   peak = max(c.r, max(c.g, c.b));

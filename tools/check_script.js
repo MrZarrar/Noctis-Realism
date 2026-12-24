@@ -81,7 +81,7 @@ function check(name, w)
   TONES = {s.tone.x, s.tone.y, s.tone.w, s.low.w, s.high.w}
 end
 check('day', {y = 0.7}) assert(CALLS.spill < 0.02 and NoctisScene.sheen < 0.05 and not CALLS.mirror)
-assert(#SKY.Clear.sections == 3 and #SKY.Rain.sections == 2, 'skies have clouds') assert(SKY.Rain.sections[1].staticLighting, 'night clouds are lit')
+assert(#SKY.Clear.sections == 3 and #SKY.Rain.sections == 2, 'skies have clouds')
 check('overcast', {overcast = 1, shadow = 1}) assert(CALLS.sun[1] == 0, 'no shafts under clouds')
 check('sunset', {y = 0.05, overcast = 0, shadow = 0, exposure = 0.08})
 check('night', {y = -0.5, exposure = 0.3}) assert(NoctisScene.sheen > 0.05 and NoctisScene.sheen < 0.5 and CALLS.sun[1] == 0)

@@ -10,7 +10,8 @@ Open the Pure PP app, page Noctis. The line "Running" shows which CSP parts are 
 | Wet look | 1.03 | 0 to 2 | Damp asphalt with puddles that mirror cars, lamps and sky. Only looks, grip does not change. 0 is a dry road |
 | Mood | 1.03 | 0 to 2 | Higher is darker and more dramatic, lower shows more |
 | Atmosphere | 1.5 | 0 to 2.6 | Haze that separates near from far and carries light |
-| Dreamy sky | 1 | 0 to 1.8 | Pinks, reds and purples in the sky and clouds at any time of day. 0 is the plain sky |
+| Dreamy sky | 1 | 0 to 1.8 | Painted clouds and colours at dusk and at night, a touch of pink by day. 0 is the plain sky |
+| Aurora | 1 | 0 to 2 | Northern lights at night while it snows. "Aurora every night" shows them without snow too |
 | City glow | 1.64 | 0 to 5 | Amber horizon and violet night sky. 0 for tracks in the wild |
 | Lamp glow | 1.39 | 0 to 6 | Halos around street lamps, headlights and tail lights |
 | Contrast | 1.22 | 0.6 to 1.6 | Contrast around middle grey |

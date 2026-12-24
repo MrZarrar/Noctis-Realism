@@ -22,13 +22,14 @@ STUB = '''
 SamplerState samLinear, samLinearSimple, samLinearClamp, samPointClamp;
 struct PS_IN { float4 PosH : SV_POSITION; float2 Tex : TEXCOORD0; };
 cbuffer cb : register(b0) {
-  float4 gView, gUp, gParams, gTexel, gToWorldX, gToWorldZ, gSheen, gWhite, gLow, gHigh, gTone, gLook, gLand, gSky, gAir, gCityLow, gCityHigh, gWet, gSun, gMoon, gSkyLow, gSkyHigh, gSkyLit, gSkyShade; float gScale, gSunset;
+  float4 gView, gUp, gParams, gTexel, gToWorldX, gToWorldZ, gSheen, gWhite, gLow, gHigh, gTone, gLook, gLand, gSky, gAir, gCityLow, gCityHigh, gWet, gSun, gMoon, gSkyLow, gSkyHigh, gSkyLit, gSkyShade, gA0, gA1, gA2, gA3, gA4, gB0, gB1, gB2, gB3, gB4, gC0, gC1, gC2, gC3, gC4; float gScale, gSunset, gPaint;
 }
 '''
 TEX = {
     'source.fx': 'Texture2D txInput; Texture2D<float> txDepth;',
     'sheen.fx': 'Texture2D txInput; Texture2D<float> txDepth; Texture3D txNoise3D;',
     'sheen_blur.fx': 'Texture2D txInput;',
+    'sky.fx': 'Texture2D txInput; Texture2D<float> txDepth; Texture3D txNoise3D;',
     'base.fx': 'Texture2D txInput;',
     'air.fx': 'Texture2D txInput; Texture2D<float> txDepth;',
     'glow.fx': 'Texture2D txInput; Texture2D<float> txDepth;',
