@@ -7,27 +7,30 @@ Open the Pure PP app, page Noctis. The line "Running" shows which CSP parts are 
 | Name | Default | Range | What it does |
 |---|---|---|---|
 | Noctis look | 1.41 | 0 to 2 | Strength of Noctis colour and depth over Pure. At 0 the scene pass is off and Pure's settings are not moved. Above 1 only the tints and colour get stronger |
-| Wet look | 1.03 | 0 to 2 | Puddles and damp asphalt that mirror cars, lamps and sky, in rain and for about four minutes after it. Only looks, grip does not change. 0 leaves it to the game |
-| Mood | 1.03 | 0 to 2 | Higher is darker and more dramatic, lower shows more |
+| Wet look | 0.91 | 0 to 2 | Puddles and damp asphalt that mirror cars, lamps and sky, in rain and for about four minutes after it. Only looks, grip does not change. 0 leaves it to the game |
+| Surface detail | 1 | 0 to 2 | Grain, relief and stains of asphalt and concrete on any map |
+| Bounced light | 1 | 0 to 2.5 | Lit walls, tail lights and signs light what is next to them |
+| Shade under cars | 1 | 0 to 1.6 | Traffic stands on the road in place of floating |
+| Mood | 1.05 | 0 to 2 | Higher is darker and more dramatic, lower shows more |
 | Atmosphere | 1.5 | 0 to 2.6 | Haze that separates near from far and carries light |
-| Dreamy sky | 1 | 0 to 1.8 | Photographed skies at dusk and at night, higher is more colourful. 0 is the plain sky |
-| Aurora | 1 | 0 to 2 | Northern lights at night while it snows. "Aurora every night" shows them without snow too |
+| Dreamy sky | 1.16 | 0 to 1.8 | Photographed skies at dusk and at night, higher is more colourful. 0 is the plain sky |
+| Aurora | 1.06 | 0 to 2 | Northern lights at night while it snows. "Aurora every night" shows them without snow too |
 | City glow | 1.64 | 0 to 5 | Amber horizon and violet night sky. 0 for tracks in the wild |
 | Lamp glow | 1.39 | 0 to 6 | Halos around street lamps, headlights and tail lights |
-| Contrast | 1.22 | 0.6 to 1.6 | Contrast around middle grey |
-| Local contrast | 1.57 | 0 to 3 | Depth of asphalt, concrete and clouds |
+| Contrast | 1.12 | 0.6 to 1.6 | Contrast around middle grey |
+| Local contrast | 1 | 0 to 3 | Depth of asphalt, concrete and clouds |
 | Colour | 1.03 | 0 to 2 | Saturation. Vivid colours are changed less |
-| Paint colour | 1.04 | 0 to 1.4 | Takes white shine off car paint under lamps, so yellow stays yellow. 0 is how the game draws it |
-| Warmth | 0 | -1 to 1 | White balance, cool to warm |
+| Paint colour | 1.02 | 0 to 1.4 | Takes white shine off car paint under lamps, so yellow stays yellow. 0 is how the game draws it |
+| Warmth | 0.04 | -1 to 1 | White balance, cool to warm |
 | Natural foliage | 0.5 | 0 to 1 | Moves emerald greens towards olive, less at night |
-| Cabin light | 0.91 | 0 to 2 | Lifts dark parts of the cabin only |
-| Screen light in cabin | 1.62 | 0 to 3 | How much gauges and screens light up the cabin around them |
+| Cabin light | 0.45 | 0 to 2 | Lifts dark parts of the cabin only |
+| Screen light in cabin | 1.73 | 0 to 3 | How much gauges and screens light up the cabin around them |
 | Soft highlights | 0.7 | 0 to 1.5 | Calms lamps, sun and their glare |
 | Road reflections | 1.17 | 0 to 2 | Streaks of lamps and tail lights on dry and damp roads. Strong at night, weak by day. 0 also saves GPU time |
 | Headlight reach | 1.01 | 0.5 to 1.5 | Range of dynamic lights |
 | Headlight beams | 1.48 | 0 to 2 | Light in the air in front of lamps. Needs the CSP engine |
-| Sun glow | 1.75 | 0 to 3 | Light spread around the sun, orange when it is low |
-| Sun shafts | 1 | 0 to 2 | Sunlight in the air. Needs the CSP engine |
+| Sun glow | 1.3 | 0 to 3 | Light spread around the sun, orange when it is low |
+| Sun shafts | 1.22 | 0 to 2 | Sunlight in the air. Needs the CSP engine |
 | Capture frame for tuning | off | click | Each click saves the current picture with real light and depth to `Documents\Assetto Corsa\cfg\extension\state\noctis_realism`. Nothing is sent anywhere |
 | Clouds in clear weather | on | on or off | Photographed clouds in place of an empty sky. Takes effect after a restart of the session |
 | Match virtual mirror | on | on or off | The virtual mirror goes through the same processing as the road. Off uses Pure's separate mirror shader |

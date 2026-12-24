@@ -1,4 +1,4 @@
-# Noctis Realism 1.3.2 beta
+# Noctis Realism 2.0.0 beta
 
 A night and day look for Assetto Corsa, built as a PP filter with a script for Pure 3.59 LCS on Custom Shaders Patch. Pure does the sky, clouds, weather, light and exposure. Noctis adds reflections of lamps on dry and damp roads, colour and depth, and drives light in the air.
 
@@ -80,6 +80,17 @@ Time, weather, rain and wetness come from the game or the server. Profiles conta
 The test drive is in [docs/TESTING.md](docs/TESTING.md).
 
 ## Changelog
+
+### 2.0.0 beta, 24 December 2026
+
+- Bounced light: sunlit walls, tail lights and signs light what is next to them.
+- Cars: shade on the ground below the eight nearest ones, paint mirrors the sky of dusk and night, and traffic cars get a clear coat.
+- Asphalt and concrete have grain, relief, stains and streaks on any map. No map or car files are changed.
+- Natural daylight: no yellow tint, less of the sharpened look.
+- Four more skies, eight in all. Each session picks one of two for each kind.
+- Reflections on wet roads are softer close to the car.
+- Settings are reset once.
+- Checked in the game offline with six cars: Shutoko by day, at sunset, at night and in rain, No Hesi 110 by day, No Hesi 415 in rain, and driving on Magione. Not checked online.
 
 ### 1.3.2 beta, 24 December 2026
 

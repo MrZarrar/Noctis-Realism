@@ -49,8 +49,8 @@ pure = {
 }
 
 local function record(name) return function (...) CALLS[name] = {...} for _, v in ipairs{...} do assert(type(v) == 'table' or v == v and v >= 0, name) end end end
-CAR = {isActive = true, distanceToCamera = 9, position = vec(1, 0, 9), up = vec(0, 1, 0), look = vec(0, 0, 1), aabbCenter = vec(0, 0.6, 0), aabbSize = vec(1.9, 1.2, 4.5)}
-ac = {getSim = function () return {carsCount = 12, focusedCar = 0} end, getCar = function () return CAR end, log = function () end, FolderID = {}, getFolder = function () return 'X:' end, getPpTonemapGamma = function () return 1.4 end, CSPModuleID = {WeatherFX = 1}, INIConfig = {cspModule = function () return {get = function () return world.engine end} end},
+CAR = {index = 0, isActive = true, distanceToCamera = 9, position = vec(1, 0, 9), up = vec(0, 1, 0), look = vec(0, 0, 1), aabbCenter = vec(0, 0.6, 0), aabbSize = vec(1.9, 1.2, 4.5)}
+ac = {getSim = function () return {carsCount = 12, focusedCar = 0} end, getCar = function () return CAR end, getCarID = function () return 'nohesi_traffic_audi_a6' end, log = function () end, FolderID = {}, getFolder = function () return 'X:' end, getPpTonemapGamma = function () return 1.4 end, CSPModuleID = {WeatherFX = 1}, INIConfig = {cspModule = function () return {get = function () return world.engine end} end},
   isInteriorView = function () return false end, isNativeVolumetricSunAvailable = function () return world.native end, isNativeVolumetricLightsAvailable = function () return world.native end,
   setVolumetricMedium = record 'medium', setVolumetricMediumOffset = record 'offset', setVolumetricSun = record 'sun', setVolumetricLights = record 'lights',
   setWeatherBouncedLightMultiplier = function (c) CALLS.spill = c.r end, setFogBlurMult = record 'fogBlur', setHeatShimmerMult = record 'shimmer',

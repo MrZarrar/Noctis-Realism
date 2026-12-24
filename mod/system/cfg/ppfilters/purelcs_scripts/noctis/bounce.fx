@@ -1,7 +1,7 @@
 #include "road.hlsl"
 // Shader cache does not notice changes in included files, so change this line with any change of road.hlsl: p5
 
-// Light bounced between surfaces, half resolution: a sunlit wall lights the side of a car, tail lights and shop windows light the road.
+// Light bounced between surfaces, quarter resolution: a sunlit wall lights the side of a car, tail lights and shop windows light the road.
 // Each pixel gathers light of 14 places around it, weighted by how both surfaces face each other. gParams.x: radius in metres
 float4 main(PS_IN pin) {
   float4 s = txSurface.SampleLevel(samPointClamp, pin.Tex, 0);

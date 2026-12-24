@@ -1,6 +1,6 @@
 #include "road.hlsl"
 #include "cars.hlsl"
-// Shader cache does not notice changes in included files, so change this line with any change of road.hlsl or cars.hlsl: p5
+// Shader cache does not notice changes in included files, so change this line with any change of road.hlsl or cars.hlsl: p7
 
 // Noctis scene pass. Works on the linear HDR picture before Pure exposes and tonemaps it. Values are scaled by gScale first, which
 // puts middle grey of the final picture near 0.18, and are scaled back at the end. Exposure and film curve stay with Pure.
@@ -46,7 +46,7 @@ float material(float3 world, float3 n, float ground, float z, float3 sun) {
     // Stones: height here compared to height a bit towards the sun gives light and shade
     float a = cells(p / 0.31, 0.21).z, b = cells(p / 1.7, 0.47).z;
     float a2 = cells((p + s * 0.006) / 0.31, 0.21).z, b2 = cells((p + s * 0.03) / 1.7, 0.47).z;
-    result *= 1 + fine * clamp((a - a2) * 1.5 + (a - 0.5) * 0.34, -0.4, 0.4) + coarse * clamp((b - b2) * 0.8 + (b - 0.5) * 0.2, -0.3, 0.3);
+    result *= 1 + fine * clamp((a - a2) * 1.0 + (a - 0.5) * 0.2, -0.3, 0.3) + coarse * clamp((b - b2) * 0.8 + (b - 0.5) * 0.2, -0.3, 0.3);
   }
   // Stains and repairs, and on walls streaks where rain runs down
   float large = cells(p / 13, 0.7).y * 0.6 + cells(p / 37, 0.1).x * 0.4;
@@ -80,13 +80,13 @@ float4 main(PS_IN pin) {
   float sky = depth >= SKY_DEPTH ? 1 : 0;
 
   float road = 0, mirrored = 0;
-  float2 car = 0;
+  float3 car = 0;
   float3 here = __nr_viewDir(pin.Tex, gView) * z;
   float4 surface = z < 600 ? txSurface.SampleLevel(samLinearClamp, pin.Tex, 0) : 0;
   surface.rgb = surface.a > 0 ? normalize(surface.rgb + 1e-5) : 0;
   float bends = length(fwidth(surface.rgb));
   [branch]
-  if (outside > 0 && z < 130) car = __nr_cars(here);
+  if (outside > 0 && z < 130) car = __nr_cars(here, surface.rgb);
   [branch]
   if (outside > 0 && z < 280) {
     float3 pos = __nr_viewDir(pin.Tex, gView) * z;
@@ -158,11 +158,31 @@ float4 main(PS_IN pin) {
   // Cars stand on the ground: they take the light of the sky from it. Traffic seems to float without this
   c *= 1 - gMaterial.z * car.y * (1 - car.x) * smoothstep(0.7, 0.95, facingUp);
 
-  // Light bounced by what is around. How much of it a surface gives back is guessed from its colour
+  // Light bounced by what is around. How much of it a surface gives back is guessed from how bright it is among its surroundings, so
+  // tyres and grilles stay black
   if (surface.a > 0) {
     float3 bounced = txBounce.SampleLevel(samLinearClamp, pin.Tex, 0).rgb;
-    float3 own = (c + 0.004) / (max(c.r, max(c.g, c.b)) + 0.004);
-    c += bounced * lerp(0.3, own * 0.55, 0.75) * gMaterial.w * outside;
+    float around = exp2(txBase.SampleLevel(samLinearClamp, pin.Tex, 0));
+    float3 own = c / (c + 0.8 * around + 0.012);
+    c += bounced * own * 0.6 * gMaterial.w * outside;
+  }
+
+  // Clear coat of traffic: mirrors the average light above, ahead and below, so it gets dark in tunnels by itself
+  [branch]
+  if (car.z > 0.01 && surface.a > 0) {
+    float3 view = normalize(here), mirrored = reflect(view, surface.rgb);
+    float up = dot(mirrored, gUp.xyz);
+    float4 above = txAir.SampleLevel(samLinearClamp, float2(0.5 + mirrored.x * 0.3, 0.1), 0), level = txAir.SampleLevel(samLinearClamp, float2(0.5 + mirrored.x * 0.4, 0.42), 0);
+    float4 below = txAir.SampleLevel(samLinearClamp, float2(pin.Tex.x, 0.85), 0);
+    float3 around = lerp(level.rgb / max(level.a, 0.05), above.rgb / max(above.a, 0.05), smoothstep(0.05, 0.6, up));
+    around = lerp(below.rgb / max(below.a, 0.05) * 0.5, around, smoothstep(-0.06, 0.05, up));
+    float coat = 0.028 + 0.8 * pow(1 - saturate(-dot(view, surface.rgb)), 4.5);
+    // Grilles, wheels and what is behind glass are small and dark, body panels are smooth. Black paint still mirrors some of it
+    coat *= saturate(1.25 - bends * 5) * lerp(0.3, 1, saturate(dot(c, LUMA) / (0.06 * dot(around, LUMA) + 1e-4)));
+    // Paint of traffic is pure colour, real pigments are not
+    float pure_ = 1 - min(c.r, min(c.g, c.b)) / (max(c.r, max(c.g, c.b)) + 1e-6);
+    c = lerp(c, dot(c, LUMA), 0.12 * car.z) * lerp(1, 0.62, car.z * smoothstep(0.8, 1, pure_) * (1 - smoothstep(1.5, 4, dot(c, LUMA))));
+    c = lerp(c, around, coat * car.z * (1 - smoothstep(2, 5, dot(c, LUMA))));
   }
 
   // Cars mirror the sky of dusk and night, most of it at flat angles
@@ -170,7 +190,7 @@ float4 main(PS_IN pin) {
   if (car.x > 0.01 && surface.a > 0 && gPaint * gHaze.w > 0.01) {
     float3 view = normalize(here);
     float3 mirror = 0.18 * pow(max(skyTowards(reflect(view, surface.rgb)), 1e-5) / 0.18, 1 / RESPONSE);
-    c += mirror * (0.05 + 0.75 * pow(1 - saturate(-dot(view, surface.rgb)), 3.5)) * car.x * gHaze.w * (1 - smoothstep(1, 3, dot(c, LUMA)));
+    c += mirror * (0.03 + 0.5 * pow(1 - saturate(-dot(view, surface.rgb)), 4)) * car.x * gHaze.w * (1 - smoothstep(1, 3, dot(c, LUMA)));
   }
 
   float3 dir = normalize(__nr_viewDir(pin.Tex, gView));

@@ -15,7 +15,8 @@ end
 
 -- Boxes around the eight nearest cars in view space, for cars.hlsl
 local cars, nearest = {}, {}
-for i = 0, 7 do cars[i] = { a = vec4(0, 0, 0, 0), b = vec4(0, 0, 0, 0), c = vec4(0, 0, 0, 0) } end
+for i = 0, 7 do cars[i] = { a = vec4(0, 0, 0, 0), b = vec4(0, 0, 0, 0), c = vec4(0, 0, 0, 0), plain = 0 } end
+local isTraffic = {}
 local function toView(out, x, y, z, w)
   out:set(x * camSide.x + y * camSide.y + z * camSide.z, x * camUp.x + y * camUp.y + z * camUp.z, x * camLook.x + y * camLook.y + z * camLook.z, w)
 end
@@ -36,6 +37,9 @@ local function updateCars(interior)
       toView(box.a, p.x + u.x * y + l.x * m.z - camPos.x, p.y + u.y * y + l.y * m.z - camPos.y, p.z + u.z * y + l.z * m.z - camPos.z, h.x / 2)
       toView(box.b, l.x, l.y, l.z, h.z / 2)
       toView(box.c, u.x, u.y, u.z, y)
+      local k = car.index
+      if isTraffic[k] == nil then isTraffic[k] = (ac.getCarID(k) or ''):find('traffic') and 1 or 0 end
+      box.plain = isTraffic[k]
     else
       box.a.w = 0
     end
@@ -70,9 +74,9 @@ local function create(size)
     surfaceRaw = ui.ExtraCanvas(half, 1, none, hdr),
     surface = ui.ExtraCanvas(half, 1, none, hdr),
     average = ui.ExtraCanvas(eighth, 1, none, hdr),
-    bounceRaw = ui.ExtraCanvas(half, 1, none, hdr),
-    bounceMid = ui.ExtraCanvas(half, 1, none, hdr),
-    bounce = ui.ExtraCanvas(half, 1, none, hdr),
+    bounceRaw = ui.ExtraCanvas(quarter, 1, none, hdr),
+    bounceMid = ui.ExtraCanvas(quarter, 1, none, hdr),
+    bounce = ui.ExtraCanvas(quarter, 1, none, hdr),
     quarter = quarter,
     view = vec4(), up = vec4(), params = vec4(), toWorldX = vec4(), toWorldZ = vec4(), sheenValues = vec4(), glowParams = vec4(), wetParams = vec4(), sun = vec4(), moon = vec4(), skyTexel = vec4(),
   }
@@ -138,11 +142,11 @@ local function create(size)
   }
   b.passBlur1 = {
     async = true, cacheKey = 1, textures = { txInput = b.bounceRaw, txSurface = b.surface },
-    values = { gTexel = halfTexel, gParams = vec4(1, 0, 0, 0) }, shader = folder .. 'bounce_blur.fx'
+    values = { gTexel = quarterTexel, gParams = vec4(1, 0, 0, 0) }, shader = folder .. 'bounce_blur.fx'
   }
   b.passBlur2 = {
     async = true, cacheKey = 1, textures = { txInput = b.bounceMid, txSurface = b.surface },
-    values = { gTexel = halfTexel, gParams = vec4(3, 0, 0, 0) }, shader = folder .. 'bounce_blur.fx'
+    values = { gTexel = quarterTexel, gParams = vec4(2, 0, 0, 0) }, shader = folder .. 'bounce_blur.fx'
   }
   b.passSky = {
     async = true, cacheKey = 1,
@@ -169,6 +173,7 @@ local function create(size)
   for i = 0, 7 do
     local v = b.passScene.values
     v['gCarA' .. i], v['gCarB' .. i], v['gCarC' .. i] = cars[i].a, cars[i].b, cars[i].c
+    v['gCarD' .. i] = 0
   end
   return b
 end
@@ -289,6 +294,7 @@ local function draw(params, exposure, mainPass, updateExposure, size, input)
     b.wetSoft:gaussianBlurFrom(b.wet, 15)
   end
 
+  for i = 0, 7 do b.passScene.values['gCarD' .. i] = cars[i].plain end
   b.passScene.textures.txInput = input
   b.passScene.values.gScale = s.scale
   return b.output:updateWithShader(b.passScene) and b.output or input

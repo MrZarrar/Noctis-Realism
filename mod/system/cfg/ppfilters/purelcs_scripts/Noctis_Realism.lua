@@ -144,7 +144,7 @@ local skyColours = {
   skyLit = { { 1.45, 0.95, 0.74 }, { 1.42, 0.94, 0.80 }, { 1.40, 0.90, 0.78 }, { 1.42, 0.90, 0.88 } },
   skyShade = { { 0.72, 0.98, 1.36 }, { 0.76, 0.96, 1.34 }, { 0.80, 0.90, 1.38 }, { 0.80, 0.94, 1.26 } },
 }
-local skyAmounts = { 0.22, 0.4, 0.35, 0.4 }
+local skyAmounts = { 0.1, 0.18, 0.35, 0.4 }
 local skyKept = { 0.9, 0.5, 0.35, 0 }
 
 local function byMood(t, i)
@@ -182,7 +182,7 @@ local function updateScene()
   -- These were tuned on frames captured in the game with tools/preview_frame.py. Pure leaves dusk and rain very dark, so the world
   -- needs light there. Mood above 1 takes it away again
   local darker = 1.3 * (get('Mood') - 1)
-  s.land:set(amount * (byTime(0, 0.42, 0.2) + 1.22 * mood.overcast + 0.5 * mood.rain * (1 - mood.night)) - darker, math.min(0.95, 0.85 * get('Paint colour') * lerp(byTime(0.45, 0.45, 0.35), 0.75, mood.wet * mood.night)), 0,
+  s.land:set(amount * (byTime(-0.1, 0.42, 0.2) + 1.32 * mood.overcast + 0.5 * mood.rain * (1 - mood.night)) - darker, math.min(0.95, 0.85 * get('Paint colour') * lerp(byTime(0.45, 0.45, 0.35), 0.75, mood.wet * mood.night)), 0,
     math.min(1, 0.45 * get('Paint colour')))
   s.sky:set(amount * (byTime(-0.12, 0.18, 0) - 0.1 * mood.overcast) - 0.5 * darker, 1 + amount * byTime(0.28, 0.4, 0.2),
     get('Colour') * (1 + amount * byTime(0.1, 0.45, 0.1)), byTime(1.03, 1.05, 1.08))
