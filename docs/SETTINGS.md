@@ -6,24 +6,24 @@ Open the Pure PP app, page Noctis. The line "Running" shows which CSP parts are 
 
 | Name | Default | Range | What it does |
 |---|---|---|---|
-| Noctis look | 1.23 | 0 to 2 | Strength of Noctis colour and depth over Pure. At 0 the scene pass is off and Pure's settings are not moved. Above 1 only the tints and colour get stronger |
-| Wet look | 1.35 | 0 to 2 | Damp asphalt with puddles that mirror cars, lamps and sky. Only looks, grip does not change. 0 is a dry road |
-| Mood | 1.19 | 0 to 2 | Higher is darker and more dramatic, lower shows more |
-| Atmosphere | 1.7 | 0 to 2.6 | Haze that separates near from far and carries light |
+| Noctis look | 1.41 | 0 to 2 | Strength of Noctis colour and depth over Pure. At 0 the scene pass is off and Pure's settings are not moved. Above 1 only the tints and colour get stronger |
+| Wet look | 1.03 | 0 to 2 | Damp asphalt with puddles that mirror cars, lamps and sky. Only looks, grip does not change. 0 is a dry road |
+| Mood | 1.03 | 0 to 2 | Higher is darker and more dramatic, lower shows more |
+| Atmosphere | 1.5 | 0 to 2.6 | Haze that separates near from far and carries light |
 | Dreamy sky | 1 | 0 to 1.8 | Pinks, reds and purples in the sky and clouds at any time of day. 0 is the plain sky |
-| City glow | 3.2 | 0 to 5 | Amber horizon and violet night sky. 0 for tracks in the wild |
-| Lamp glow | 1.5 | 0 to 6 | Halos around street lamps, headlights and tail lights |
-| Contrast | 1.2 | 0.6 to 1.6 | Contrast around middle grey |
-| Local contrast | 0.5 | 0 to 3 | Depth of asphalt, concrete and clouds |
-| Colour | 1 | 0 to 2 | Saturation. Vivid colours are changed less |
+| City glow | 1.64 | 0 to 5 | Amber horizon and violet night sky. 0 for tracks in the wild |
+| Lamp glow | 1.39 | 0 to 6 | Halos around street lamps, headlights and tail lights |
+| Contrast | 1.22 | 0.6 to 1.6 | Contrast around middle grey |
+| Local contrast | 1.57 | 0 to 3 | Depth of asphalt, concrete and clouds |
+| Colour | 1.03 | 0 to 2 | Saturation. Vivid colours are changed less |
 | Paint colour | 1.04 | 0 to 1.4 | Takes white shine off car paint under lamps, so yellow stays yellow. 0 is how the game draws it |
 | Warmth | 0 | -1 to 1 | White balance, cool to warm |
 | Natural foliage | 0.5 | 0 to 1 | Moves emerald greens towards olive, less at night |
-| Cabin light | 0.9 | 0 to 2 | Lifts dark parts of the cabin only |
-| Screen light in cabin | 1.6 | 0 to 3 | How much gauges and screens light up the cabin around them |
+| Cabin light | 0.91 | 0 to 2 | Lifts dark parts of the cabin only |
+| Screen light in cabin | 1.62 | 0 to 3 | How much gauges and screens light up the cabin around them |
 | Soft highlights | 0.7 | 0 to 1.5 | Calms lamps, sun and their glare |
 | Road reflections | 1.17 | 0 to 2 | Streaks of lamps and tail lights on dry and damp roads. Strong at night, weak by day. 0 also saves GPU time |
-| Headlight reach | 1 | 0.5 to 1.5 | Range of dynamic lights |
+| Headlight reach | 1.01 | 0.5 to 1.5 | Range of dynamic lights |
 | Headlight beams | 1.48 | 0 to 2 | Light in the air in front of lamps. Needs the CSP engine |
 | Sun glow | 1.75 | 0 to 3 | Light spread around the sun, orange when it is low |
 | Sun shafts | 1 | 0 to 2 | Sunlight in the air. Needs the CSP engine |
