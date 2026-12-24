@@ -1,7 +1,7 @@
 #include "road.hlsl"
 #include "cars.hlsl"
 #include "sky.hlsl"
-// Shader cache does not notice changes in included files, so change this line with any change of road.hlsl, cars.hlsl, sky.hlsl or cabin.hlsl: u4
+// Shader cache does not notice changes in included files, so change this line with any change of road.hlsl, cars.hlsl, sky.hlsl or cabin.hlsl: v1
 
 // Noctis scene pass. Works on the linear HDR picture before Pure exposes and tonemaps it. Values are scaled by gScale first, which
 // puts middle grey of the final picture near 0.18, and are scaled back at the end. Exposure and film curve stay with Pure.
@@ -40,7 +40,7 @@ float material(float3 world, float3 n, float ground, float z, float3 sun) {
   float2 p = ground > 0.5 ? world.xz : float2(side ? world.z : world.x, world.y);
   float2 s = ground > 0.5 ? sun.xz : float2(side ? sun.z : sun.x, sun.y);
   float pixel = z * gView.y * gTexel.y * 2;
-  float fine = 1 - smoothstep(0.004, 0.02, pixel), coarse = 1 - smoothstep(0.02, 0.12, pixel);
+  float finest = 1 - smoothstep(0.0015, 0.007, pixel), fine = 1 - smoothstep(0.004, 0.02, pixel), coarse = 1 - smoothstep(0.02, 0.12, pixel);
   float result = 1;
   [branch]
   if (coarse > 0) {
@@ -48,6 +48,12 @@ float material(float3 world, float3 n, float ground, float z, float3 sun) {
     float a = cells(p / 0.31, 0.21).z, b = cells(p / 1.7, 0.47).z;
     float a2 = cells((p + s * 0.006) / 0.31, 0.21).z, b2 = cells((p + s * 0.03) / 1.7, 0.47).z;
     result *= 1 + fine * clamp((a - a2) * 1.0 + (a - 0.5) * 0.2, -0.3, 0.3) + coarse * clamp((b - b2) * 0.8 + (b - 0.5) * 0.2, -0.3, 0.3);
+  }
+  // Single stones close to the camera. Asphalt is stones with gaps, so the dark side is stronger
+  [branch]
+  if (finest > 0 && ground > 0.5) {
+    float a = cells(p / 0.12, 0.63).x * 0.6 + cells(p / 0.21, 0.37).y * 0.4, b = cells((p + s * 0.004) / 0.12, 0.63).x * 0.6 + cells((p + s * 0.004) / 0.21, 0.37).y * 0.4;
+    result *= 1 + finest * clamp((a - b) * 1.3 + (a - 0.52) * 0.75, -0.42, 0.34);
   }
   // Stains and repairs, and on walls streaks where rain runs down
   float large = cells(p / 13, 0.7).y * 0.6 + cells(p / 37, 0.1).x * 0.4;
@@ -265,8 +271,18 @@ float4 main(PS_IN pin) {
       float3 world = float3(dot(here, gToWorldX.xyz) + gToWorldX.w, dot(here, gUp.xyz) + gMaterial.y, dot(here, gToWorldZ.xyz) + gToWorldZ.w);
       float3 n = float3(dot(surface.rgb, gToWorldX.xyz), facingUp, dot(surface.rgb, gToWorldZ.xyz));
       float3 sun = float3(dot(gSun.xyz, gToWorldX.xyz), dot(gSun.xyz, gUp.xyz), dot(gSun.xyz, gToWorldZ.xyz));
+      // At night headlights come from where the camera is, flat over the road
+      if (sun.y < 0) sun = -normalize(float3(dot(here, gToWorldX.xyz), 0, dot(here, gToWorldZ.xyz)));
       c *= lerp(1, material(world, n, road > wall ? 1 : 0, z, sun), amount * gMaterial.x * lerp(1, 0.45, saturate(gWet.x * 1.3)));
     }
+  }
+
+  // Lane markings have glass beads in them that send headlights back
+  [branch]
+  if (road > 0.3 && gLook.z > 0.01 && z < 75) {
+    float line_ = smoothstep(1.35, 2.2, dot(c, LUMA) / exp2(txBase.SampleLevel(samLinearClamp, pin.Tex, 0))) * (1 - smoothstep(0.35, 0.6, 1 - min(c.r, min(c.g, c.b)) / (max(c.r, max(c.g, c.b)) + 1e-6) - 0.3));
+    float cone = smoothstep(0.55, 0.12, abs(here.x) / z) * smoothstep(4, 11, z) * smoothstep(75, 30, z);
+    c *= 1 + 0.55 * saturate(gLook.z * 2.8) * line_ * cone * road * (1 - mirrored);
   }
 
   // Cars stand on the ground: they take the light of the sky from it. Traffic seems to float without this
@@ -333,6 +349,36 @@ float4 main(PS_IN pin) {
     c = c * (1 - 0.6 * saturate(amount)) + mirror * amount;
   }
 
+  // Lamps in the clear coat of cars, the own one too. Those on the screen are taken from where a mirror would show them, so they slide
+  // over roofs and bonnets as they pass. For those beside and behind the camera there is a row of lamps along the road
+  [branch]
+  if (car.x > 0.01 && surface.a > 0 && gLook.w > 0.01) {
+    float3 view = normalize(here), m = reflect(view, surface.rgb), shine = 0;
+    float shown = 0, up = dot(m, gUp.xyz);
+    [branch]
+    if (m.z > 0.05) {
+      float2 to = float2(m.x / (m.z * gView.x) * 0.5 + 0.5, 0.5 - m.y / (m.z * gView.y) * 0.5), rim = saturate(min(to, 1 - to) * 9);
+      shown = rim.x * rim.y * (all(to > 0 && to < 1) ? 1 : 0);
+      [branch]
+      if (shown > 0) {
+        [unroll]
+        for (int i = 0; i < 6; ++i) {
+          float2 tap = to + float2(cos(i * 2.4), sin(i * 2.4)) * sqrt((i + 0.5) / 6) * 0.006 * float2(gView.y / gView.x, 1);
+          float3 seen = max(txInput.SampleLevel(samLinearClamp, tap, 0).rgb, 0) * gScale;
+          float bright = dot(seen, LUMA);
+          shine += seen * (saturate(bright - 0.35) * min(1, 24 / (bright + 1e-4)) * smoothstep(9, 18, __nr_viewZ(tap, gView, gUp)) / 6);
+        }
+        shine *= shown;
+      }
+    }
+    float4 level = txAir.SampleLevel(samLinearClamp, float2(0.5 + m.x * 0.4, 0.42), 0);
+    float2 way = float2(dot(m, gToWorldX.xyz), dot(m, gToWorldZ.xyz)), at = float2(dot(here, gToWorldX.xyz) + gToWorldX.w, dot(here, gToWorldZ.xyz) + gToWorldZ.w);
+    float2 lamp = (frac((at + way * (8 / max(up, 0.1))) / 26) - 0.5) * 26;
+    shine += level.rgb / max(level.a, 0.05) * (12 * (1 - shown) * (1 - saturate(car.z)) * exp(-dot(lamp, lamp) * 0.5) * smoothstep(0.12, 0.3, up));
+    float coat = 0.045 + 0.9 * pow(1 - saturate(-dot(view, surface.rgb)), 4.5);
+    c += shine * (coat * gLook.w * car.x * saturate(1.3 - bends * 7) * smoothstep(0.15, 0.45, car.w) * (1 - smoothstep(1.5, 4, dot(c, LUMA))));
+  }
+
   float3 dir = normalize(__nr_viewDir(pin.Tex, gView));
   // A full moon at dusk burns out to a white ball. Dimmed, its seas can be seen
   c *= lerp(1, gMoon.w, sky * smoothstep(0.0125, 0.009, length(dir - gMoon.xyz))
@@ -345,13 +391,8 @@ float4 main(PS_IN pin) {
   float white = min(c.r, min(c.g, c.b));
   // Under orange tunnel lamps every wall lacks blue, so a surface is compared with the average colour of the whole view, where
   // each part counts the same however bright it is. Lamps are left out
-  float3 light = 0;
-  [unroll]
-  for (int i = 0; i < 12; ++i) {
-    float4 part = txAir.SampleLevel(samLinearClamp, float2((i % 4) * 0.25 + 0.125, (i / 4) / 3. + 0.1667), 0);
-    light += part.rgb / (max(part.r, max(part.g, part.b)) + 1e-5) * saturate(part.a * 4);
-  }
-  float neutral = min(light.r, min(light.g, light.b)) / max(max(light.r, max(light.g, light.b)), 1e-6);
+  float3 light = txWhite.Load(int3(0, 0, 0)).rgb;
+  float neutral = min(light.r, min(light.g, light.b));
   float paint = gLand.y * (1 - smoothstep(0.2, 0.75, white / peak / max(neutral, 0.05))) * (1 - smoothstep(1.5, 4, peak))
     * saturate((peak - c.g) / peak * 8) * outside * (1 - sky);
   // Tail lights shining on asphalt look just like red paint. A road never is, so flat ground is left alone
@@ -371,7 +412,9 @@ float4 main(PS_IN pin) {
   // Glow around lamps: a tight halo and a wide one, which turns warmer the way film and wet air do it. Only a trace of it in the cabin
   float3 halo = txGlow.SampleLevel(samLinearClamp, pin.Tex, 0).rgb
     + txGlowWide.SampleLevel(samLinearClamp, pin.Tex, 0).rgb * float3(0.6, 0.5, 0.43);
-  c += halo * (gAir.w * lerp(0.12, 1, outside) * (1 + 1.3 * film));
+  // Without a limit the middle of a halo is as bright as the screen can be, and lamps turn into flat discs
+  halo *= gAir.w * lerp(0.12, 1, outside) * (1 + 1.3 * film);
+  c += halo / (1 + 1.6 * dot(halo, LUMA));
 
   // Rays of a low sun between buildings
   c += txRays.SampleLevel(samLinearClamp, pin.Tex, 0).rgb * (gSky2.w * lerp(0.15, 1, outside) * lerp(1, 0.35, sky));
@@ -413,6 +456,9 @@ float4 main(PS_IN pin) {
   // Compressing each channel on its own turns yellow paint beige and red paint pink. Most of the real ratio between channels is kept,
   // with the brightest channel as the anchor, so nothing gets brighter than it was
   c = 0.18 * lerp(pow(c, RESPONSE), c / peak * pow(peak, RESPONSE), lerp(max(gLand.w, paint), 0.15, sky)) * gWhite.rgb;
+  // White balance: orange street light leaves white lines, concrete and paint some colour of their own. Brightness stays
+  float3 balance = pow(max(light, 0.12), -gLand.z);
+  c *= lerp(balance * (dot(light, LUMA) / dot(light * balance, LUMA)), 1, painted);
   float luma = dot(c, LUMA);
 
   // Local contrast: gives asphalt, concrete and clouds their depth back. Limited on both sides, so there are no outlines. A night sky

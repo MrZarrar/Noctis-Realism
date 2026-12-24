@@ -33,6 +33,7 @@ TEX = {
     'road.fx': 'Texture2D<float> txDepth;',
     'cabin_light.fx': 'Texture2D txInput, txBefore;',
     'mirror_sky.fx': 'Texture2D txDuskGold, txDuskRose, txNightClear, txNightClouds; Texture3D txNoise3D;',
+    'white.fx': 'Texture2D txInput, txBefore;',
     'spray.fx': 'Texture2D<float> txDepth; Texture3D txNoise3D;',
     'rays.fx': 'Texture2D txInput; Texture2D<float> txDepth;',
     'cabin_shadow.fx': 'Texture2D txSurface, txCabinLight; Texture2D<float> txDepth;',
@@ -45,7 +46,7 @@ TEX = {
     'air.fx': 'Texture2D txInput; Texture2D<float> txDepth;',
     'glow.fx': 'Texture2D txInput; Texture2D<float> txDepth;',
     'wet.fx': 'Texture2D txInput, txAir, txRoad; Texture2D<float> txDepth; Texture3D txNoise3D;',
-    'scene.fx': 'Texture3D txNoise3D; Texture2D txWet, txWetSoft, txInput, txSheen, txSheenWide, txAir, txGlow, txGlowWide, txSurface, txBounce, txRoad, txCabinLight, txCabinShadow, txSpray, txRays, txDuskGold, txDuskRose, txNightClear, txNightClouds; Texture2D<float> txDepth, txBase, txRoof;',
+    'scene.fx': 'Texture3D txNoise3D; Texture2D txWet, txWetSoft, txInput, txSheen, txSheenWide, txAir, txGlow, txGlowWide, txSurface, txBounce, txRoad, txWhite, txCabinLight, txCabinShadow, txSpray, txRays, txDuskGold, txDuskRose, txNightClear, txNightClouds; Texture2D<float> txDepth, txBase, txRoof;',
 }
 fxcs = sorted(glob.glob(r'C:\Program Files (x86)\Windows Kits\10\bin\*\x64\fxc.exe'))
 report('fxc present', bool(fxcs), 'Windows SDK not found, shaders were not compiled')

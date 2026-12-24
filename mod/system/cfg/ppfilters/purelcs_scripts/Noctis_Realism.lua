@@ -30,7 +30,7 @@ NoctisScene = {
   high = vec4(1, 1, 1, 0),        -- tint of light, w: strength of the film shoulder
   tone = vec4(1, 0, 1, 0),        -- contrast, local contrast, saturation, cabin light
   look = vec4(0, 0, 0, 0),        -- foliage, calming of blue shade, night vision
-  land = vec4(0, 0, 0, 0),        -- brightness of the world in stops, share of white shine taken off paint, unused, kept share of real colour
+  land = vec4(0, 0, 0, 0),        -- brightness of the world in stops, share of white shine taken off paint, white balance, kept share of real colour
   sky = vec4(0, 1, 1, 0),         -- brightness in stops, contrast, saturation
   skyLow = vec4(1, 1, 1, 0),      -- colours of the sky near the horizon, w: how much of them
   skyHigh = vec4(1, 1, 1, 0),     -- overhead
@@ -254,12 +254,13 @@ local function updateScene()
     byTime(0.3, 0.45, 0.6) * get('Local contrast'), -- too much of this by day makes a game look like a filter
     get('Colour') * (1 + amount * byTime(0.06, 0.18, 0.08)),
     get('Cabin light') * byTime(2.7, 2.7, 0.5))
-  s.look:set(get('Natural foliage') * (1 - 0.7 * mood.night), math.min(1, amount) * byTime(0.15, 0.3, 0.1), 0.35 * amount * mood.night, 0)
+  s.look:set(get('Natural foliage') * (1 - 0.7 * mood.night), math.min(1, amount) * byTime(0.15, 0.3, 0.1), 0.35 * amount * mood.night, get('Car shine') * math.min(1, amount) * byTime(0, 0.5, 1))
 
   -- These were tuned on frames captured in the game with tools/preview_frame.py. Pure leaves dusk and rain very dark, so the world
   -- needs light there. Mood above 1 takes it away again
   local darker = 1.3 * (get('Mood') - 1)
-  s.land:set(amount * (byTime(-0.1, -0.02, 0.2) + 1.32 * mood.overcast + 0.5 * mood.rain * (1 - mood.night)) - darker, math.min(0.95, 0.85 * get('Paint colour') * lerp(byTime(0.45, 0.1, 0.35), 0.75, mood.wet * mood.night)), 0,
+  s.land:set(amount * (byTime(-0.1, -0.02, 0.2) + 1.32 * mood.overcast + 0.5 * mood.rain * (1 - mood.night)) - darker, math.min(0.95, 0.85 * get('Paint colour') * lerp(byTime(0.45, 0.1, 0.35), 0.75, mood.wet * mood.night)),
+    0.5 * get('White balance') * math.min(1, amount) * (mood.night + 0.6 * (1 - mood.night) * (1 - mood.twilight)),
     math.min(1, 0.45 * get('Paint colour')))
   s.sky:set(amount * (byTime(-0.12, 0.18, 0) - 0.1 * mood.overcast) - 0.5 * darker, 1 + amount * byTime(0.28, 0.4, 0.2),
     get('Colour') * (1 + amount * byTime(0.1, 0.45, 0.1)), byTime(1.03, 1.05, 1.08))
@@ -363,12 +364,12 @@ local function updateAir(dt)
   pure.script.ui.setString('Running', status)
   if status ~= lastStatus then
     lastStatus = status
-    ac.log('Noctis Realism 3.1: ' .. status)
+    ac.log('Noctis Realism 3.2: ' .. status)
   end
 end
 
 function init_pure_script()
-  pure.script.setVersion(3.1)
+  pure.script.setVersion(3.2)
   pure.script.setAuthor('MrZarrar')
   pure.script.resetSettingsWithNewVersion()
   if pure.system.isHDR() then pure.pp.forceYEBISBypass() end
@@ -382,6 +383,7 @@ function init_pure_script()
   add.addSliderFloat('Wet look', 0.91, 0, 2, 'Puddles and damp asphalt in rain and until the road has dried. Only looks, grip does not change. 0 leaves it to the game')
   add.addSliderFloat('Surface detail', 1, 0, 2, 'Grain, relief and stains of asphalt and concrete on any map')
   add.addSliderFloat('Bounced light', 1, 0, 2.5, 'Lit walls, tail lights and signs light what is next to them')
+  add.addSliderFloat('Car shine', 1, 0, 2.5, 'Lamps slide over the paint of all cars, yours too')
   add.addSliderFloat('Shade under cars', 1, 0, 1.6, 'Traffic stands on the road in place of floating')
   add.addSliderFloat('Mood', 1.05, 0, 2, 'Higher is darker and more dramatic, lower shows more')
   add.addSliderFloat('Atmosphere', 1.5, 0, 2.6, 'Haze that separates near from far and carries light')
@@ -405,6 +407,7 @@ function init_pure_script()
   add.addSliderFloat('Local contrast', 1, 0, 3, 'Depth of asphalt, concrete and clouds')
   add.addSliderFloat('Colour', 1.03, 0, 2, 'Vivid colours are changed less')
   add.addSliderFloat('Paint colour', 1.02, 0, 1.4, 'Takes white shine off car paint under lamps, so yellow stays yellow. 0 is how the game draws it')
+  add.addSliderFloat('White balance', 1, 0, 1.8, 'How far eyes get used to orange street light. 0 leaves everything orange')
   add.addSliderFloat('Warmth', 0.04, -1, 1, 'White balance')
   add.addSliderFloat('Natural foliage', 0.5, 0, 1, 'Moves emerald greens towards olive')
   add.addSliderFloat('Cabin realism', 1, 0, 2, 'Light of the windows shapes the cabin: passing lamps, sunsets, shade in seams and footwells')

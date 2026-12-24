@@ -151,6 +151,9 @@ local function create(size)
     cabinLight = ui.ExtraCanvas(vec2(4, 1), 1, none, render.TextureFormat.R32G32B32A32.Float),
     cabinBefore = ui.ExtraCanvas(vec2(4, 1), 1, none, render.TextureFormat.R32G32B32A32.Float),
     cabinParams = vec4(1, 0, 0, 0),
+    white = ui.ExtraCanvas(vec2(1, 1), 1, none, render.TextureFormat.R32G32B32A32.Float),
+    whiteBefore = ui.ExtraCanvas(vec2(1, 1), 1, none, render.TextureFormat.R32G32B32A32.Float),
+    whiteParams = vec4(1, 0, 0, 0),
     cabinShadowRaw = ui.ExtraCanvas(quarter, 1, none, render.TextureFormat.R8.UNorm),
     cabinShadow = ui.ExtraCanvas(quarter, 1, none, render.TextureFormat.R8.UNorm),
     spray = ui.ExtraCanvas(quarter, 1, none, render.TextureFormat.R8.UNorm),
@@ -250,6 +253,9 @@ local function create(size)
       gScale = 1, gSunset = 1 },
     shader = folder .. 'sky.fx'
   }
+  b.passWhite = {
+    async = true, cacheKey = 1, textures = { txInput = b.air, txBefore = b.whiteBefore }, values = { gParams = b.whiteParams }, shader = folder .. 'white.fx'
+  }
   b.passSpray = {
     async = true, cacheKey = 1, textures = { ['txDepth.1'] = 'dynamic::pp::depth', txNoise3D = folder .. 'noise3D.dds' },
     values = { gView = b.view, gUp = b.up, gTexel = quarterTexel, gWet = s.wet, gParams = b.sprayParams }, shader = folder .. 'spray.fx'
@@ -267,7 +273,7 @@ local function create(size)
     textures = { txInput = 'dynamic::pp::hdr', ['txDepth.1'] = 'dynamic::pp::depth', txSheen = b.sheen, ['txBase.1'] = b.base, ['txRoof.1'] = b.base,
       txSheenWide = b.sheenWide, txAir = b.air, txGlow = b.glow, txGlowWide = b.glowWide,
       txWet = b.wet, txWetSoft = b.wetSoft, txNoise3D = folder .. 'noise3D.dds',
-      txRoad = b.road, txCabinLight = b.cabinLight, txCabinShadow = b.cabinShadow, txSpray = b.spray, txRays = b.rays, txSurface = b.surface, txBounce = b.bounce, txDuskGold = skies[1], txDuskRose = skies[2], txNightClear = skies[3], txNightClouds = skies[4] },
+      txRoad = b.road, txWhite = b.white, txCabinLight = b.cabinLight, txCabinShadow = b.cabinShadow, txSpray = b.spray, txRays = b.rays, txSurface = b.surface, txBounce = b.bounce, txDuskGold = skies[1], txDuskRose = skies[2], txNightClear = skies[3], txNightClouds = skies[4] },
     values = {
       gView = b.view, gUp = b.up, gTexel = vec4(1 / size.x, 1 / size.y, 0, 0), gMaterial = s.material, gCabin = s.cabin, gMist = s.mist, gFilm = s.film, gAmbient = s.ambient, gCabS = cabin.side, gCabU = cabin.up, gCabL = cabin.look, gMix = s.skyMix, gTurn = s.skyTurn, gDrift = s.drift, gTintLow = s.tintLow, gTintHigh = s.tintHigh, gSky2 = s.sky2, gSnow = s.snow, gCity = s.city, gSheen = b.sheenValues, gScale = 1,
       gWhite = s.white, gLow = s.low, gHigh = s.high, gTone = s.tone, gLook = s.look, gLand = s.land, gSky = s.sky,
@@ -397,6 +403,10 @@ local function draw(params, exposure, mainPass, updateExposure, size, input)
   b.glowParams.x = s.glowFrom
   if not b.airRaw:updateWithShader(b.passAir) or not b.glowRaw:updateWithShader(b.passGlow) then return input end
   b.air:gaussianBlurFrom(b.airRaw, 35)
+  b.whiteBefore, b.white = b.white, b.whiteBefore
+  b.passWhite.textures.txBefore, b.passScene.textures.txWhite = b.whiteBefore, b.white
+  b.whiteParams.x = math.min(1, ac.getSim().dt * 0.9 + 0.001)
+  if not b.white:updateWithShader(b.passWhite) then return input end
   if s.cabin.w > 0 then
     b.cabinBefore, b.cabinLight = b.cabinLight, b.cabinBefore
     b.passCabin.textures.txBefore, b.passScene.textures.txCabinLight = b.cabinBefore, b.cabinLight
