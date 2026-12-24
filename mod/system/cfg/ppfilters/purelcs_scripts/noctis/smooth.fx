@@ -4,7 +4,7 @@ float4 main(PS_IN pin) {
   [branch]
   if (c.a == 0) return 0;
   float z = abs(c.a), limit = c.a < 0 ? 0.01 + 0.015 * z : 0.12 + 0.02 * z;
-  float radius = clamp((c.a < 0 ? 0.003 : 0.045) / (z * gView.y), gTexel.y * 1.5, gTexel.y * 16);
+  float radius = clamp((c.a < 0 ? 0.003 : 0.06) / (z * gView.y), gTexel.y * 1.5, gTexel.y * 16);
   float3 sum = c.rgb;
   [unroll]
   for (int i = 0; i < 16; ++i) {

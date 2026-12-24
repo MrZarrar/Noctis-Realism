@@ -1,5 +1,5 @@
 #include "road.hlsl"
-// Shader cache does not notice changes in included files, so change this line with any change of road.hlsl: p5
+// Shader cache does not notice changes in included files, so change this line with any change of road.hlsl: q3
 
 // Light bounced between surfaces, quarter resolution: a sunlit wall lights the side of a car, tail lights and shop windows light the road.
 // Each pixel gathers light of 14 places around it, weighted by how both surfaces face each other. gParams.x: radius in metres

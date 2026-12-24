@@ -1,5 +1,5 @@
 #include "road.hlsl"
-// Shader cache does not notice changes in included files, so change this line with any change of road.hlsl: r2
+// Shader cache does not notice changes in included files, so change this line with any change of road.hlsl: q3
 
 // Road sheen, quarter resolution. Night asphalt is never fully matte: at grazing angles it mirrors lamps, tail lights and walls as
 // tall streaks. For each road pixel this gathers light from everything above it in its screen column, weighted by how many facets
@@ -8,15 +8,16 @@
 // gParams.x: roughness
 float4 main(PS_IN pin) {
   float2 px = gTexel.xy;
-  float3 pos = __nr_viewPos(pin.Tex, gView, gUp);
+  float2 here = __nr_snap(pin.Tex, px * 0.25);
+  float3 pos = __nr_viewPos(here, gView, gUp);
   float3 up = gUp.xyz;
   [branch]
   if (txRoad.SampleLevel(samLinearClamp, pin.Tex, 0).r < 0.01) return 0;
 
   // Real slope of the road. Measured over a wider distance to keep streaks steady
   float3 n = cross(
-    __nr_viewPos(pin.Tex + float2(px.x, 0), gView, gUp) - __nr_viewPos(pin.Tex - float2(px.x, 0), gView, gUp),
-    __nr_viewPos(pin.Tex + float2(0, px.y), gView, gUp) - __nr_viewPos(pin.Tex - float2(0, px.y), gView, gUp));
+    __nr_viewPos(here + float2(px.x, 0), gView, gUp) - __nr_viewPos(here - float2(px.x, 0), gView, gUp),
+    __nr_viewPos(here + float2(0, px.y), gView, gUp) - __nr_viewPos(here - float2(0, px.y), gView, gUp));
   n /= max(length(n), 1e-12);
   n *= dot(n, up) < 0 ? -1 : 1;
   if (dot(n, up) < 0.97) n = up;

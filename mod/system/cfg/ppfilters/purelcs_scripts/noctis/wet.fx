@@ -1,5 +1,5 @@
 #include "road.hlsl"
-// Shader cache does not notice changes in included files, so change this line with any change of road.hlsl: p5
+// Shader cache does not notice changes in included files, so change this line with any change of road.hlsl: q3
 
 // Mirror image in wet asphalt, half resolution. Each road pixel sends a ray along the mirrored view direction through the depth of the
 // scene and takes the colour of what it hits: cars, lamps, walls, buildings. Rays that hit nothing see the sky. Result is
@@ -10,7 +10,7 @@ float2 project(float3 p) {
 }
 
 float4 main(PS_IN pin) {
-  float3 pos = __nr_viewPos(pin.Tex, gView, gUp);
+  float3 pos = __nr_viewPos(__nr_snap(pin.Tex, gTexel.xy * 0.5), gView, gUp);
   [branch]
   if (pos.z < gWet.z || pos.z > 280) return 0;
   float road = txRoad.SampleLevel(samPointClamp, pin.Tex, 0).r;

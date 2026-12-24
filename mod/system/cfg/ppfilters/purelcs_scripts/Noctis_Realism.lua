@@ -206,8 +206,8 @@ local function updateScene()
     1.7, 1.25, s.skyTime * 0.0011 % 96)
   s.film:set(get('Film look') * 1.5, get('Film look') * 0.045, s.skyTime * 24 % 97 - s.skyTime * 24 % 1, 0)
   local cabin, inside = get('Cabin realism') * math.min(1, amount), ac.isInteriorView()
-  s.cabin:set(cabin * byTime(0.85, 0.95, 0.8), cabin * byTime(0.25, 1.6, 4), get('Windscreen film') * math.min(1, amount), inside and 1 or 0)
-  local glow, hue = get('Ambient light') * byTime(0, 0.012, 0.03), get('Ambient colour') * 6
+  s.cabin:set(cabin * byTime(0.85, 0.95, 0.8), cabin * byTime(0.25, 2.6, 2.6), get('Windscreen film') * math.min(1, amount), inside and 1 or 0)
+  local glow, hue = get('Ambient light') * byTime(0, 0.012, 0.075), get('Ambient colour') * 6
   local function channel(at) return (0.04 + 0.96 * saturate(math.abs((hue + at) % 6 - 3) - 1)) ^ 1.6 * glow end
   s.ambient.x, s.ambient.y, s.ambient.z = channel(0), channel(4), channel(2)
   s.ripples = 0.012 + 0.03 * mood.rain

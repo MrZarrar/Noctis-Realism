@@ -4,6 +4,10 @@
 // Photographed clouds are drawn a hair in front of the far plane: they are sky as well
 static const float SKY_DEPTH = 0.9999995;
 
+// Centre of a texel of a smaller buffer lies between pixels of depth, and which one gets picked is up to rounding. Position and depth have to
+// be of the same pixel, or surfaces get stripes. texel: size of a pixel of depth
+float2 __nr_snap(float2 uv, float2 texel) { return (floor(uv / texel - 0.25) + 0.5) * texel; }
+
 float __nr_viewZ(float2 uv, float4 view, float4 up) {
   float d = txDepth.SampleLevel(samPointClamp, uv, 0);
   return d >= SKY_DEPTH ? 1e4 : min(view.z / (up.w - d * view.w), 1e4);

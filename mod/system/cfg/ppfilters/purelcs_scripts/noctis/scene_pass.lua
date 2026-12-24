@@ -32,14 +32,22 @@ local function updateCars(interior)
     local car, box = nearest[i + 1], cars[i]
     if car then
       local p, u, l, m, h = car.position, car.up, car.look, car.aabbCenter, car.aabbSize
-      -- The box comes from the collider, which ends above the ground. Origin of a car is at the ground
-      local y = math.max(m.y + h.y / 2, 0.9) / 2
+      -- The box comes from the collider, which ends above the ground, and origin of a car is somewhere in it. Ground is below the wheels
+      local ground = 0
+      for w = 0, 3 do
+        local wheel = car.wheels[w]
+        local q = wheel.position
+        ground = ground + ((q.x - p.x) * u.x + (q.y - p.y) * u.y + (q.z - p.z) * u.z - wheel.tyreRadius) / 4
+      end
+      if ground ~= ground or ground < -1 or ground > 0.3 then ground = 0 end
+      local half = math.max(m.y + h.y / 2 - ground, 0.9) / 2
+      local y = ground + half
       toView(box.a, p.x + u.x * y + l.x * m.z - camPos.x, p.y + u.y * y + l.y * m.z - camPos.y, p.z + u.z * y + l.z * m.z - camPos.z, h.x / 2)
       toView(box.b, l.x, l.y, l.z, h.z / 2)
-      toView(box.c, u.x, u.y, u.z, y)
+      toView(box.c, u.x, u.y, u.z, half)
       local k = car.index
-      if isTraffic[k] == nil then isTraffic[k] = (ac.getCarID(k) or ''):find('traffic') and 1 or 0 end
-      box.plain = isTraffic[k]
+      if isTraffic[k] == nil then isTraffic[k] = (ac.getCarID(k) or ''):find('traffic') and 1 or 0.45 end
+      box.plain = k == sim.focusedCar and 0 or isTraffic[k]
     else
       box.a.w = 0
     end

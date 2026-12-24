@@ -24,7 +24,7 @@ float3 __nr_cabinNormal(float2 uv, float z) {
 float __nr_strip(float3 p, float3 n, float3 a, float3 b) {
   float3 ab = b - a, v = a + ab * saturate(dot(p - a, ab) / dot(ab, ab)) - p;
   float d2 = dot(v, v);
-  return saturate(dot(n, v) / sqrt(d2 + 1e-4) * 0.7 + 0.3) / (1 + d2 * 34);
+  return saturate(dot(n, v) / sqrt(d2 + 1e-4) * 0.7 + 0.3) / (1 + d2 * 60);
 }
 
 float3 __nr_cabin(float3 c, float2 uv, float3 here, float z) {
@@ -65,7 +65,7 @@ float3 __nr_cabin(float3 c, float2 uv, float3 here, float z) {
     float light = __nr_strip(p, m, float3(-0.5, -0.40, 0.62), float3(1.2, -0.40, 0.62)) + 0.8 * __nr_strip(p, m, float3(-0.46, -0.42, -0.2), float3(-0.46, -0.36, 0.5))
       + 0.8 * __nr_strip(p, m, float3(1.16, -0.42, -0.2), float3(1.16, -0.36, 0.5)) + 1.3 * __nr_strip(p, m, float3(-0.2, -1.0, 0.55), float3(0.2, -1.0, 0.55))
       + 1.3 * __nr_strip(p, m, float3(0.6, -1.0, 0.55), float3(0.95, -1.0, 0.55));
-    c += gAmbient.rgb * (light * lerp(0.35, 1, around.a)) * (0.25 + own + 0.5 * flat_) * plain;
+    c += gAmbient.rgb * (light * lerp(0.35, 1, around.a) * smoothstep(0.25, -0.25, height)) * (0.2 + own + 0.4 * flat_) * plain;
   }
   return c;
 }
