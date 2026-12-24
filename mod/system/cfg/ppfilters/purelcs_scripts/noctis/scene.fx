@@ -1,7 +1,7 @@
 #include "road.hlsl"
 #include "cars.hlsl"
 #include "sky.hlsl"
-// Shader cache does not notice changes in included files, so change this line with any change of road.hlsl, cars.hlsl, sky.hlsl or cabin.hlsl: t7
+// Shader cache does not notice changes in included files, so change this line with any change of road.hlsl, cars.hlsl, sky.hlsl or cabin.hlsl: u1
 
 // Noctis scene pass. Works on the linear HDR picture before Pure exposes and tonemaps it. Values are scaled by gScale first, which
 // puts middle grey of the final picture near 0.18, and are scaled back at the end. Exposure and film curve stay with Pure.
@@ -128,15 +128,30 @@ float4 main(PS_IN pin) {
   float outside = smoothstep(gWet.z * 0.7, gWet.z * 1.15, z);
   float sky = depth >= SKY_DEPTH ? 1 : 0;
 
-  // Reflections of the game come as a pattern of single bright pixels along edges. One that stands out from all four around it is a dot,
-  // lamps and drops are larger
+  // Where one thing ends in front of another or two walls meet, the game puts reflections that belong to neither: dotted lines of bright pixels along barriers.
+  // Of the colours around such a pixel at least three have to be as bright. Single dots go anywhere
+  float crease = 0;
   [branch]
-  if (outside > 0 && z < 70) {
-    float most = 0;
+  if (outside > 0 && z < 160) {
+    float flat_ = 0, most = 0;
     [unroll]
-    for (int d = 0; d < 4; ++d) most = max(most, dot(max(txInput.SampleLevel(samPointClamp, pin.Tex + float2(d < 2 ? d * 2 - 1 : 0, d < 2 ? 0 : d * 2 - 5) * gTexel.xy, 0).rgb, 0), LUMA));
-    float own = dot(c, LUMA);
-    c *= lerp(1, min(1, (most * 1.25 + 1e-5) / (own + 1e-5)), outside);
+    for (int d = 0; d < 2; ++d) {
+      float2 o = (d ? float2(1, 0) : float2(0, 1)) * gTexel.xy;
+      flat_ = max(flat_, abs(z / __nr_viewZ(pin.Tex + o, gView, gUp) + z / __nr_viewZ(pin.Tex - o, gView, gUp) - 2));
+      most = max(most, max(dot(max(txInput.SampleLevel(samPointClamp, pin.Tex + o, 0).rgb, 0), LUMA), dot(max(txInput.SampleLevel(samPointClamp, pin.Tex - o, 0).rgb, 0), LUMA)));
+    }
+    crease = smoothstep(0.0004, 0.0012, flat_);
+    [branch]
+    if (flat_ > 0.0007) {
+      float3 top = 0;
+      [unroll]
+      for (int e = 0; e < 8; ++e) {
+        float l = dot(max(txInput.SampleLevel(samPointClamp, pin.Tex + float2(cos(e * 0.7854 + 0.2), sin(e * 0.7854 + 0.2)) * 3.2 * gTexel.xy, 0).rgb, 0), LUMA);
+        top = l > top.x ? float3(l, top.xy) : l > top.y ? float3(top.x, l, top.y) : l > top.z ? float3(top.xy, l) : top;
+      }
+      most = min(most, top.z);
+    }
+    c *= lerp(1, min(1, (most * 1.08 + 1e-5) / (dot(c, LUMA) + 1e-5)), outside);
   }
 
   [branch]
@@ -173,6 +188,8 @@ float4 main(PS_IN pin) {
     if (gWet.x > 0) {
       float around = txWetSoft.SampleLevel(samLinearClamp, pin.Tex, 0).a;
       road = max(road, smoothstep(0.78, 0.92, around)) * smoothstep(0.42, 0.8, around);
+      // Edges of ledges and barriers are no road, outlines of lane markings are in the middle of one
+      road *= 1 - crease * (1 - smoothstep(0.8, 0.95, around));
     }
     road *= 1 - car.x;
     if (road > 0.01 && max(gWet.x, gSnow.x) > 0.02 && z < 90) tracks = __nr_tracks(here);
