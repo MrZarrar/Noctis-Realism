@@ -69,7 +69,7 @@ local mood = { snow = 0, grey = 0, night = 0, twilight = 0, overcast = 0, wet = 
 local cspEngine = ac.INIConfig.cspModule(ac.CSPModuleID.WeatherFX):get('PP_ENGINE', 'ENGINE', 2) == 2
 local mediumOffset = vec3()
 local cabinLight = rgb()
-local lastStatus, lastButton, lastHue, running = nil, nil, nil, 0
+local lastStatus, lastButton, lastHue, lastLight, running = nil, nil, nil, nil, 0
 
 local lerp, saturate, invSat = math.lerp, math.saturateN, math.lerpInvSat
 
@@ -120,9 +120,9 @@ local presets = {
   { ['City glow'] = 1.7, ['Lamp glow'] = 1.25, ['Bounced light'] = 1.5, ['Contrast'] = 1.06, ['Colour'] = 1.08, ['City windows'] = 1.5, ['Ambient light'] = 1.4, ['Road reflections'] = 1.25 },
   { ['Film look'] = 1.9, ['Contrast'] = 1.08, ['Mood'] = 1.12, ['Local contrast'] = 1.15, ['Atmosphere'] = 1.15, ['Light rays'] = 1.3, ['Colour'] = 0.94 },
 }
-local rawGet, preset = pure.script.ui.getValue, presets[1]
+local rawGet, preset, ownLight = pure.script.ui.getValue, presets[1], {}
 local function get(name)
-  local v = rawGet(name)
+  local v = ownLight[name] or rawGet(name)
   local k = preset[name]
   return k and v * k or v
 end
@@ -139,7 +139,7 @@ local function isSnow(type) return type and type >= 9 and type <= 14 and 1 or 0 
 local evenings = {
   { { 1, 1, 1 }, { 1, 1, 1 } },
   { { 1.18, 0.86, 1.30 }, { 1.22, 0.86, 1.16 } },
-  { { 1.30, 0.66, 0.62 }, { 1.36, 0.70, 0.80 } },
+  { { 1.24, 0.72, 0.68 }, { 1.28, 0.74, 0.84 } },
   { { 1.04, 0.78, 1.55 }, { 0.92, 0.80, 1.34 } },
   { { 1.12, 1.06, 0.58 }, { 1.04, 1.02, 0.88 } },
 }
@@ -154,8 +154,8 @@ local function updateWeather(dt, y)
   settled = math.max(0, settled)
   s.spray = get('Spray') * math.max(mood.wet * (0.35 + 0.65 * mood.rain), 0.55 * settled)
   -- A rainbow needs drops in the air and a sun that is out, not too high
-  local bow = get('Rainbow') * mood.wet * (1 - mood.rain) * (1 - mood.overcast) * invSat(y, 0.02, 0.12) * invSat(y, 0.68, 0.55)
-  s.snow:set(settled * math.min(1, get('Settling snow')), math.min(1.2, get('Settling snow')), s.spray, 0.16 * bow)
+  local bow = get('Rainbow') * mood.wet * (1 - mood.rain) * (1 - mood.snow) * (1 - settled) * (1 - mood.overcast) * invSat(y, 0.02, 0.12) * invSat(y, 0.68, 0.55)
+  s.snow:set(settled * math.min(1, get('Settling snow')), math.min(1.2, get('Settling snow')), s.spray, 0.11 * bow)
   -- Lightning in thunderstorms: two short flashes, then at least twelve seconds of nothing
   local storm = weather and get('Lightning') * math.max(weather.currentType <= 2 and 1 - (weather.transition or 0) or 0, weather.upcomingType <= 2 and (weather.transition or 0) or 0) or 0
   nextFlash = nextFlash - dt
@@ -189,10 +189,10 @@ local function updateSky(dt)
   s.drift:set(wind * 0.62, wind * 0.34, get('Moonlight') * (1 - dusk) * invSat(pure.stellar.getMoonDirection().y, -0.02, 0.12) * (0.25 + 0.75 * ac.getMoonFraction()) * (1 - 0.5 * mood.grey), 0)
   -- Mornings are cooler and clearer than evenings: more pink and blue, less orange
   local choice = math.floor(rawGet('Evening mood') + 0.5)
-  local t = evenings[choice == 0 and tonight or math.min(choice, #evenings)]
+  local t = evenings[s.morning and 1 or choice == 0 and tonight or math.min(choice, #evenings)]
   local strong = math.min(1, dreamy)
   for i, out in ipairs({ s.tintLow, s.tintHigh }) do
-    local a, m = t[i], s.morning and ({ { 1.02, 0.95, 1.42 }, { 0.90, 0.98, 1.22 } })[i] or { 1, 1, 1 }
+    local a, m = t[i], s.morning and ({ { 0.92, 0.98, 1.55 }, { 0.62, 0.90, 1.45 } })[i] or { 1, 1, 1 }
     local red, green, blue = lerp(1, a[1], strong) * m[1], lerp(1, a[2], strong) * m[2], lerp(1, a[3], strong) * m[3]
     out:set(red, green, blue, 0)
   end
@@ -200,7 +200,7 @@ local function updateSky(dt)
   local lit = dusk * bright * lerp(1, 0.4, late) * (1 - 0.45 * mood.grey)
   local dark = (1 - dusk) * bright
   s.skyMix:set(lit * (1 - rose), lit * rose, dark * (1 - cloudy), dark * cloudy)
-  s.skyColour = (0.45 + 0.55 * dreamy) * (1 - 0.35 * dusk * mood.grey)
+  s.skyColour = ((0.45 + 0.55 * dreamy) * (1 - 0.35 * dusk * mood.grey)) * lerp(1, s.morning and 0.72 or 1, dusk)
   local everyNight = get('Aurora every night')
   s.paint:set(math.min(1, dreamy * 2) * math.min(1, get('Noctis look')) * invSat(y, 0.03, -0.035), 0, 0, 0)
   local low = invSat(y, -0.03, 0.03) * invSat(y, 0.5, 0.2) * (1 - mood.overcast) * (1 - 0.6 * mood.rain)
@@ -259,7 +259,7 @@ local function updateScene()
   -- These were tuned on frames captured in the game with tools/preview_frame.py. Pure leaves dusk and rain very dark, so the world
   -- needs light there. Mood above 1 takes it away again
   local darker = 1.3 * (get('Mood') - 1)
-  s.land:set(amount * (byTime(-0.1, 0.42, 0.2) + 1.32 * mood.overcast + 0.5 * mood.rain * (1 - mood.night)) - darker, math.min(0.95, 0.85 * get('Paint colour') * lerp(byTime(0.45, 0.45, 0.35), 0.75, mood.wet * mood.night)), 0,
+  s.land:set(amount * (byTime(-0.1, 0.42, 0.2) + 1.32 * mood.overcast + 0.5 * mood.rain * (1 - mood.night)) - darker, math.min(0.95, 0.85 * get('Paint colour') * lerp(byTime(0.45, 0.1, 0.35), 0.75, mood.wet * mood.night)), 0,
     math.min(1, 0.45 * get('Paint colour')))
   s.sky:set(amount * (byTime(-0.12, 0.18, 0) - 0.1 * mood.overcast) - 0.5 * darker, 1 + amount * byTime(0.28, 0.4, 0.2),
     get('Colour') * (1 + amount * byTime(0.1, 0.45, 0.1)), byTime(1.03, 1.05, 1.08))
@@ -278,7 +278,7 @@ local function updateScene()
   s.mist:set(get('Low mist') * math.min(1, amount) * byTime(0, 0.012, 0.010) * (1 + 1.6 * mood.wet * (1 - mood.rain)) * (1 - 0.7 * mood.rain) + get('Low mist') * 0.006 * mood.wet * (1 - mood.rain),
     1.7, 1.25, s.skyTime * 0.0011 % 96)
   s.film:set(get('Film look') * 1.5, get('Film look') * 0.045, s.skyTime * 24 % 97 - s.skyTime * 24 % 1, s.skyTime)
-  s.city:set(get('City windows') * mood.night, 0.8 * math.min(1, get('City windows')) * math.max(mood.night, mood.twilight), math.min(1, amount) * (1 - mood.night) * (1 - mood.overcast), 0)
+  s.city:set(get('City windows') * mood.night, 0.8 * math.min(1, get('City windows')) * math.max(mood.night, mood.twilight), 0.5 * math.min(1, amount) * (1 - mood.night) * (1 - mood.twilight) * (1 - mood.overcast), 0)
   local cabin, inside = get('Cabin realism') * math.min(1, amount), ac.isInteriorView()
   s.cabin:set(cabin * byTime(0.85, 0.95, 0.8), cabin * byTime(0.25, 1.9, 2.6), get('Windscreen film') * math.min(1, amount), inside and 1 or 0)
   local glow, hue = get('Ambient light') * byTime(0, 0.012, 0.075), get('Ambient colour') * 6
@@ -466,23 +466,23 @@ local function assignSkies()
   ac.log('Noctis Realism: photographed clouds in all weather')
 end
 
--- Each car keeps its own ambient light. Pure loads its settings after the first frames, so this waits for them
+-- Each car keeps its own ambient light. Sliders cannot be moved from here without locking them, so the kept values take their place until
+-- somebody moves one. Pure loads its settings some seconds after the start, changes count from 20 seconds on
 local kept
 local function rememberAmbient(dt)
-  running = running + dt
-  if running < 4 then return end
+  running = running + math.min(dt, 0.1)
   local hue, light = rawGet('Ambient colour'), rawGet('Ambient light')
   if not kept then
     kept = ac.storage({ hue = -1, light = -1 }, 'noctis_' .. (ac.getCarID(0) or '') .. '_')
-    if kept.hue >= 0 then
-      pure.script.ui.setValue('Ambient colour', kept.hue)
-      pure.script.ui.setValue('Ambient light', kept.light)
-      hue, light = kept.hue, kept.light
-    end
-    lastHue = hue + light * 10
-  elseif math.abs(hue + light * 10 - lastHue) > 1e-4 and running > 5 then
-    lastHue = hue + light * 10
-    kept.hue, kept.light = hue, light
+    if kept.hue >= 0 then ownLight['Ambient colour'], ownLight['Ambient light'] = kept.hue, kept.light end
+  end
+  if running > 20 then
+    if lastHue and math.abs(hue - lastHue) > 1e-3 then kept.hue, ownLight['Ambient colour'] = hue, hue end
+    if lastLight and math.abs(light - lastLight) > 1e-3 then kept.light, ownLight['Ambient light'] = light, light end
+    -- Both are kept as soon as one was changed
+    if kept.hue >= 0 and kept.light < 0 then kept.light, ownLight['Ambient light'] = light, light end
+    if kept.light >= 0 and kept.hue < 0 then kept.hue, ownLight['Ambient colour'] = hue, hue end
+    lastHue, lastLight = hue, light
   end
 end
 

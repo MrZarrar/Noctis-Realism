@@ -96,6 +96,8 @@ for i = 1, 240 do update_pure_script(1) end assert(NoctisScene.wet.x == 0, 'drie
 UI['Noctis look'] = 0 check('off', {}) assert(not NoctisScene.active and CONFIG['cloudsRM.contrast'] == 1, 'off means plain Pure')
 UI['Noctis look'] = 1 world.native = false check('no native', {}) assert(CONFIG['pp.godrays'] == 1)
 world.native = true check('night', {rain = 0, wet = 0})
+for i = 1, 250 do update_pure_script(0.1) end assert(STORED.hue == -1, 'nothing kept before a change')
+UI['Ambient colour'] = 0.08 update_pure_script(0.1) update_pure_script(0.1) assert(STORED.hue == 0.08 and STORED.light == UI['Ambient light'], 'light kept for the car')
 `
 const testPass = `
 local size, params = {x = 2560, y = 1440}, {cameraNearPlane = 0.1, cameraFarPlane = 20000, cameraVerticalFOVRad = 0.9}

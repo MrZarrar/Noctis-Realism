@@ -1,4 +1,4 @@
-# Noctis Realism 2.1.0 beta
+# Noctis Realism 3.0.0 beta
 
 A night and day look for Assetto Corsa, built as a PP filter with a script for Pure 3.59 LCS on Custom Shaders Patch. Pure does the sky, clouds, weather, light and exposure. Noctis adds reflections of lamps on dry and damp roads, colour and depth, and drives light in the air.
 
@@ -80,6 +80,33 @@ Time, weather, rain and wetness come from the game or the server. Profiles conta
 The test drive is in [docs/TESTING.md](docs/TESTING.md).
 
 ## Changelog
+
+### 3.0.0 beta, 24 December 2026
+
+Sky
+- Mirrors and car paint show the same photographed sky as the windscreen. Up to 16 cars get full paint and shade, it was 8.
+- Evening moods: as photographed, pink haze, deep red, purple storm and amber. By chance each session, or pick one.
+- Sunrises are paler and cooler than sunsets and use other photographs. Clouds drift, and come and go on clear nights.
+- The moon lights the clouds around it and has a faint ring. Rainbow after rain. Rays of a low sun between buildings and trees.
+- Lightning lights clouds and road in thunderstorms.
+
+Road and city
+- Spray behind cars in the wet, lit by their lamps. Rings of drops in puddles. Tyres leave drier tracks behind cars.
+- Cracks, repairs and oil on asphalt. Snow settles on roads, barriers and cars, and tyres clear it.
+- Leaves glow against the sun. Lit rooms in distant dark buildings, and neon signs that breathe.
+- Single bright pixels along edges of reflections are filtered.
+
+Cabin
+- Metal, lacquer and leather reflect differently. Pillars and the steering wheel cast soft shadows from the light of the windows.
+- Screens dim at night, the dashboard shows in the windscreen, and each car keeps its own ambient light.
+- Coloured skies tint the cabin less than they did.
+
+Also new
+- Presets: Natural, Dreamy, Tokyo Night and Cinematic. They work on top of your sliders.
+- Noctis Wipers, a small app: wipers of your car follow the rain. Turn them by hand and it leaves them alone until the rain has stopped.
+- Low sunlight on walls at sunset is orange again, it was bright red in patches.
+
+Checked offline by day, at sunrise, sunset and night, in rain, a thunderstorm and snow, parked and driving, at 60 FPS. In night rain the graphics card draws as much power as with 2.1. Not checked online yet.
 
 ### 2.1.0 beta, 24 December 2026
 

@@ -84,7 +84,7 @@ float4 __nr_sky(float3 dir, float3 sun, float3 moon) {
     sky += float3(0.80, 0.90, 1.08) * (gDrift.z * ((0.20 * exp(-angle * 16) + 0.055 * exp(-angle * 4.5)) * (0.45 + 1.7 * alpha) + ring * 0.12));
   }
   // Lightning lights clouds from inside, most of it on one side
-  sky += float3(0.72, 0.78, 1) * (gTurn.z * (0.05 + 0.6 * alpha * (0.4 + mixed.g * 6)) * pow(saturate(dot(normalize(dir.xz + 1e-4), float2(sin(gTurn.w), cos(gTurn.w))) * 0.5 + 0.5), 4));
+  sky += float3(0.72, 0.78, 1) * (gTurn.z * (0.05 + 0.6 * alpha * (0.4 + mixed.g * 6)) * lerp(0.22, 1, pow(saturate(dot(normalize(dir.xz + 1e-4), float2(sin(gTurn.w), cos(gTurn.w))) * 0.5 + 0.5), 4)));
 
   float3 c = max(sky, 1e-5);
   return float4(max(lerp(dot(c, float3(0.2126, 0.7152, 0.0722)), c, gSunset), 1e-5), alpha);

@@ -1,7 +1,7 @@
 #include "road.hlsl"
 #include "cars.hlsl"
 #include "sky.hlsl"
-// Shader cache does not notice changes in included files, so change this line with any change of road.hlsl, cars.hlsl, sky.hlsl or cabin.hlsl: s3
+// Shader cache does not notice changes in included files, so change this line with any change of road.hlsl, cars.hlsl, sky.hlsl or cabin.hlsl: s8
 
 // Noctis scene pass. Works on the linear HDR picture before Pure exposes and tonemaps it. Values are scaled by gScale first, which
 // puts middle grey of the final picture near 0.18, and are scaled back at the end. Exposure and film curve stay with Pure.
@@ -88,6 +88,17 @@ float4 main(PS_IN pin) {
   float outside = smoothstep(gWet.z * 0.7, gWet.z * 1.15, z);
   float sky = depth >= SKY_DEPTH ? 1 : 0;
 
+  // Reflections of the game come as a pattern of single bright pixels along edges. One that stands out from all four around it is a dot,
+  // lamps and drops are larger
+  [branch]
+  if (outside > 0 && z < 70) {
+    float most = 0;
+    [unroll]
+    for (int d = 0; d < 4; ++d) most = max(most, dot(max(txInput.SampleLevel(samPointClamp, pin.Tex + float2(d < 2 ? d * 2 - 1 : 0, d < 2 ? 0 : d * 2 - 5) * gTexel.xy, 0).rgb, 0), LUMA));
+    float own = dot(c, LUMA);
+    c *= lerp(1, min(1, (most * 1.25 + 1e-5) / (own + 1e-5)), outside);
+  }
+
   float road = 0, mirrored = 0, tracks = 0;
   float4 car = 0;
   float3 here = __nr_viewDir(pin.Tex, gView) * z;
@@ -96,6 +107,15 @@ float4 main(PS_IN pin) {
   float bends = length(fwidth(surface.rgb));
   [branch]
   if (outside > 0 && z < 130) car = __nr_cars(here, surface.rgb);
+  // Snow stays on what faces up, first in patches. There is no wet road where it lies
+  float white_ = 0, drift = 0;
+  [branch]
+  if (gSnow.x > 0.01 && surface.a > 0 && outside > 0 && z < 550) {
+    float2 at = float2(dot(here, gToWorldX.xyz) + gToWorldX.w, dot(here, gToWorldZ.xyz) + gToWorldZ.w);
+    drift = cells(at / 17, 0.25).w * 0.6 + cells(at / 2.3, 0.71).y * 0.4;
+    white_ = smoothstep(0.62 - 0.7 * gSnow.x, 0.80 - 0.7 * gSnow.x, drift) * smoothstep(0.55, 0.85, dot(surface.rgb, gUp.xyz)) * outside * lerp(1, 0.5, car.x);
+    white_ = saturate(white_ * gSnow.y);
+  }
   [branch]
   if (outside > 0 && z < 280) {
     float3 pos = __nr_viewDir(pin.Tex, gView) * z;
@@ -110,6 +130,8 @@ float4 main(PS_IN pin) {
     }
     road *= 1 - car.x;
     if (road > 0.01 && max(gWet.x, gSnow.x) > 0.02 && z < 90) tracks = __nr_tracks(here);
+    white_ *= 1 - 0.75 * tracks;
+    road *= 1 - 0.95 * white_;
     [branch]
     if (road > 0.01) {
       // Grain of the asphalt breaks soft reflections up. They fade towards the camera, where the view gets too steep to mirror anything
@@ -188,16 +210,13 @@ float4 main(PS_IN pin) {
     c += bounced * own * 0.6 * gMaterial.w * outside;
   }
 
-  // Snow stays on what faces up, first in patches. Its brightness comes from the light around it, tyres clear it
+  // Its brightness comes from the light around it, the stone below hardly shows
   [branch]
-  if (gSnow.x > 0.01 && surface.a > 0 && outside > 0 && z < 550) {
-    float2 at = float2(dot(here, gToWorldX.xyz) + gToWorldX.w, dot(here, gToWorldZ.xyz) + gToWorldZ.w);
-    float drift = cells(at / 17, 0.25).w * 0.5 + cells(at / 3.1, 0.71).y * 0.3 + cells(at / 0.7, 0.4).z * 0.2;
-    float cover = smoothstep(0.62 - 0.6 * gSnow.x, 0.85 - 0.6 * gSnow.x, drift) * smoothstep(0.55, 0.85, facingUp) * outside;
-    cover *= lerp(1, 0.55, car.x) * (1 - 0.8 * tracks) * (1 - smoothstep(2, 5, dot(c, LUMA)));
-    float around = exp2(txBase.SampleLevel(samLinearClamp, pin.Tex, 0));
-    float3 snow = max(max(around * 1.5, dot(c, LUMA) * 1.8) * (0.8 + 0.4 * cells(at / 0.45, 0.9).z), 0.004) * float3(0.93, 0.98, 1.07);
-    c = lerp(c, snow, saturate(cover * gSnow.y));
+  if (white_ > 0.01) {
+    float around = exp2(txBase.SampleLevel(samLinearClamp, pin.Tex, 0)), own = dot(c, LUMA);
+    white_ *= 1 - smoothstep(2, 5, own);
+    float3 snow = max(max(around * 2.4, own * 1.5) * lerp(1, 0.75 + 0.5 * drift, 0.7), 0.004) * float3(0.94, 0.98, 1.06);
+    c = lerp(c, snow, white_);
   }
 
   // Paint of other cars. The game gives traffic one flat colour. Real paint is brightest where it faces the eye and falls off on
@@ -361,6 +380,15 @@ float4 main(PS_IN pin) {
   // Lit rooms in distant buildings that have none: only high up on dark walls, one window per room, and now and then somebody goes to bed
   [branch]
   if (gCity.x > 0.01 && z > 70 && z < 560 && surface.a > 0 && abs(facingUp) < 0.15) {
+    // Only on walls: places two metres away have to lie on the same plane, which rules out trees, fences and masts
+    float wall = 1;
+    [unroll]
+    for (int e = 0; e < 6; ++e) {
+      float2 way = float2(e < 4 ? (e & 1 ? 1 : -1) : 0, e < 4 ? (e & 2 ? 0.6 : -0.6) : (e & 1 ? 1.2 : -1.2)) * (2 / z);
+      float2 to = pin.Tex + way / gView.xy * 0.5;
+      float there = __nr_viewZ(to, gView, gUp);
+      wall *= smoothstep(0.5 + 0.004 * z, 0.2 + 0.001 * z, abs(dot(surface.rgb, __nr_viewDir(to, gView) * there - here)));
+    }
     float up = dot(here, gUp.xyz);
     float3 n = toWorld(surface.rgb);
     float2 at = float2(dot(here, gToWorldX.xyz) + gToWorldX.w, dot(here, gToWorldZ.xyz) + gToWorldZ.w);
@@ -370,7 +398,7 @@ float4 main(PS_IN pin) {
     float pane = lerp(smoothstep(0.36, 0.30, inRoom.x) * smoothstep(0.30, 0.24, inRoom.y), 0.38, saturate(pixel * 2 - 0.5));
     float dark = 1 - smoothstep(0.02, 0.06, max(dot(c, LUMA), 0.6 * exp2(base)));
     float3 colour = lerp(float3(1, 0.62, 0.28), float3(0.75, 0.88, 1), step(0.72, frac(h * 13.7)));
-    c += colour * (on * pane * dark * gCity.x * (0.10 + 0.25 * frac(h * 7.3)) * smoothstep(7, 14, up + 2) * smoothstep(70, 130, z) * saturate(1.2 - bends * 8) * (1 - smoothstep(420, 560, z)));
+    c += colour * (on * pane * dark * gCity.x * (0.10 + 0.25 * frac(h * 7.3)) * wall * smoothstep(6, 11, up + 2) * smoothstep(70, 130, z) * saturate(1.2 - bends * 8) * (1 - smoothstep(420, 560, z)));
   }
   // Neon signs breathe a bit, and some have a loose contact
   [branch]

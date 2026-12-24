@@ -87,11 +87,9 @@ local mirrorSky = {
     gSky2 = NoctisScene.sky2, gSunWorld = vec4(), gMoonWorld = vec4(), gParams = vec4(), gScale = 1, gSunset = 1 },
   shader = folder .. 'mirror_sky.fx'
 }
-for _, event in ipairs({ 'mirror.track.opaque' }) do
-  render.on(event, function ()
-    if NoctisScene.active and NoctisScene.paint.x > 0.01 then render.fullscreenPass(mirrorSky) end
-  end)
-end
+render.on('mirror.root.transparent', function ()
+  if NoctisScene.active and NoctisScene.paint.x > 0.01 then render.fullscreenPass(mirrorSky) end
+end)
 
 local function create(size)
   local hdr, none = render.TextureFormat.R16G16B16A16.Float, render.AntialiasingMode.None
