@@ -166,7 +166,8 @@ local function updateScene()
   s.scale = 0.45 / 0.01 * math.clampN(pure.exposure.getValue(), 0.005, 2) ^ 2.4
 
   -- Dry asphalt is matte: only a trace of strong lamps, near the horizon. On a wet road SSLR of CSP does most of the work
-  s.sheen = get('Road reflections') * byTime(0, 0.1, 0.24) * lerp(0.45, 1.8, mood.wet)
+  s.sheen = get('Road reflections') * byTime(0, 0.1, 0.24) * lerp(0.45, 1.8, math.min(1, mood.wet * 2)) * (1 - invSat(mood.wet, 0.5, 0.95))
+  -- In full rain wet.fx already mirrors the same lamps, sharper, so this pass is skipped
   if s.sheen < 0.02 then s.sheen = 0 end -- not worth the time
   s.roughness = lerp(0.07, 0.03, mood.wet)
 
@@ -202,7 +203,7 @@ local function updateScene()
   ac.getCameraPositionTo(cameraAt)
   s.material:set(get('Surface detail') * math.min(1, amount), cameraAt.y % 900, get('Shade under cars') * byTime(0.45, 0.6, 0.55), get('Bounced light') * byTime(1, 1.2, 1.4))
   -- Mist comes with cool air: at dawn, dusk and night, and most of all on a road that has just been rained on
-  s.mist:set(get('Low mist') * math.min(1, amount) * byTime(0, 0.012, 0.010) * (1 + 1.6 * mood.wet * (1 - mood.rain)) + get('Low mist') * 0.006 * mood.wet * (1 - mood.rain),
+  s.mist:set(get('Low mist') * math.min(1, amount) * byTime(0, 0.012, 0.010) * (1 + 1.6 * mood.wet * (1 - mood.rain)) * (1 - 0.7 * mood.rain) + get('Low mist') * 0.006 * mood.wet * (1 - mood.rain),
     1.7, 1.25, s.skyTime * 0.0011 % 96)
   s.film:set(get('Film look') * 1.5, get('Film look') * 0.045, s.skyTime * 24 % 97 - s.skyTime * 24 % 1, 0)
   local cabin, inside = get('Cabin realism') * math.min(1, amount), ac.isInteriorView()

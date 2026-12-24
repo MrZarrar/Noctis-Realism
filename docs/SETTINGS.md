@@ -16,6 +16,8 @@ Open the Pure PP app, page Noctis. The line "Running" shows which CSP parts are 
 | Dreamy sky | 1.16 | 0 to 1.8 | Photographed skies at dusk and at night, higher is more colourful. 0 is the plain sky |
 | Aurora | 1.06 | 0 to 2 | Northern lights at night while it snows. "Aurora every night" shows them without snow too |
 | City glow | 1.64 | 0 to 5 | Amber horizon and violet night sky. 0 for tracks in the wild |
+| Low mist | 1 | 0 to 3 | Drifting mist on the ground at dawn, dusk and night, and after rain. Lamps light it |
+| Film look | 0.7 | 0 to 2 | Red halation around lamps, fine grain and slightly darker corners |
 | Lamp glow | 1.39 | 0 to 6 | Halos around street lamps, headlights and tail lights |
 | Contrast | 1.12 | 0.6 to 1.6 | Contrast around middle grey |
 | Local contrast | 1 | 0 to 3 | Depth of asphalt, concrete and clouds |
@@ -23,6 +25,10 @@ Open the Pure PP app, page Noctis. The line "Running" shows which CSP parts are 
 | Paint colour | 1.02 | 0 to 1.4 | Takes white shine off car paint under lamps, so yellow stays yellow. 0 is how the game draws it |
 | Warmth | 0.04 | -1 to 1 | White balance, cool to warm |
 | Natural foliage | 0.5 | 0 to 1 | Moves emerald greens towards olive, less at night |
+| Cabin realism | 1 | 0 to 2 | Light of the windows shapes the cabin: passing lamps, sunsets, shade in seams and footwells |
+| Ambient light | 0.8 | 0 to 3 | Coloured light strips in dashboard, doors and footwells at dusk and night. 0 for cars without |
+| Ambient colour | 0.75 | 0 to 1 | Red 0, amber 0.08, green 0.33, ice blue 0.55, blue 0.66, violet 0.75, pink 0.9 |
+| Windscreen film | 1 | 0 to 3 | Traces of dust and wipers that catch lamps and the sun |
 | Cabin light | 0.45 | 0 to 2 | Lifts dark parts of the cabin only |
 | Screen light in cabin | 1.73 | 0 to 3 | How much gauges and screens light up the cabin around them |
 | Soft highlights | 0.7 | 0 to 1.5 | Calms lamps, sun and their glare |
