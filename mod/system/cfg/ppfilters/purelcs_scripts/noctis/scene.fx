@@ -155,7 +155,7 @@ float4 main(PS_IN pin) {
   float contrast = lerp(lerp(1 + (gTone.x - 1) * 0.4, gTone.x, outside), gSky.y, sky);
   // Contrast stops darkening the ground a bit above black, or black cars and wet asphalt lose all shape
   // At night it does not brighten what lamps light up either: that turned paint and concrete into one flat colour
-  c *= pow(clamp(luma, lerp(0.04, 0.002, sky), lerp(1.5, 0.2, saturate(gLook.z * 2.8) * (1 - sky))) / lerp(0.18, 0.3, sky), (contrast - 1) * (1 - painted));
+  c *= pow(clamp(luma, lerp(lerp(0.1, 0.04, saturate(gLook.z * 2.8)), 0.002, sky), lerp(1.5, 0.2, saturate(gLook.z * 2.8) * (1 - sky))) / lerp(0.18, 0.3, sky), (contrast - 1) * (1 - painted));
 
   c = lerp(c, gHaze.rgb, haze * gPaint * gHaze.w * (1 - sky));
 
@@ -189,8 +189,10 @@ float4 main(PS_IN pin) {
   c.b *= 1 - 0.12 * green;
 
   // Cool shade, warm light. Spread over about seven stops, so there is no visible border between the two
+  // Strong colours such as paint keep their own shade: a cool tint turned red cars into wine red
   luma = dot(c, LUMA);
-  c *= lerp(lerp(gLow.rgb, gHigh.rgb, smoothstep(-4.2, 3, log2(luma / 0.18))), 1, 0.6 * sky);
+  float strong = smoothstep(0.35, 0.8, 1 - min(c.r, min(c.g, c.b)) / max(c.r, max(c.g, c.b))) * (1 - sky);
+  c *= lerp(lerp(gLow.rgb, gHigh.rgb, smoothstep(-4.2, 3, log2(luma / 0.18))), 1, max(0.6 * sky, 0.85 * strong));
 
   // Shade is lit by blue sky, but eyes adapt to that. Without this roads turn lavender under an orange sky
   luma = dot(c, LUMA);
