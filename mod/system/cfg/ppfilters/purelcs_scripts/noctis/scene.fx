@@ -1,7 +1,7 @@
 #include "road.hlsl"
 #include "cars.hlsl"
 #include "sky.hlsl"
-// Shader cache does not notice changes in included files, so change this line with any change of road.hlsl, cars.hlsl, sky.hlsl or cabin.hlsl: x1
+// Shader cache does not notice changes in included files, so change this line with any change of road.hlsl, cars.hlsl, sky.hlsl or cabin.hlsl: x2
 
 // Noctis scene pass. Works on the linear HDR picture before Pure exposes and tonemaps it. Values are scaled by gScale first, which
 // puts middle grey of the final picture near 0.18, and are scaled back at the end. Exposure and film curve stay with Pure.
@@ -348,6 +348,8 @@ float4 main(PS_IN pin) {
     float up = dot(m, gUp.xyz), edge = pow(1 - saturate(-dot(view, surface.rgb)), 3);
     float4 above = txAir.SampleLevel(samLinearClamp, float2(0.5 + m.x * 0.3, 0.12), 0);
     float3 sky_ = above.rgb / max(above.a, 0.05);
+    // Mesh and openings are darker than black paint, there is nothing that could mirror
+    sky_ *= lerp(0.08, 1, smoothstep(0.0015, 0.012, dot(c, LUMA) / (dot(sky_, LUMA) + 1e-5)));
     c += sky_ * ((0.012 + 0.26 * edge * edge) * smoothstep(-0.05, 0.45, up) * car.x * (1 - 0.7 * car.z) * saturate(1.3 - bends * 7) * smoothstep(0.1, 0.4, car.w)
       * min(1, gCamera.x) * (1 - 0.9 * gPaint * gHaze.w) * (1 - 0.6 * saturate(gLook.z * 2.8)) * (1 - smoothstep(0.2, 0.9, dot(c, LUMA))));
   }
@@ -628,7 +630,7 @@ float4 main(PS_IN pin) {
     float x = log2(luma / middle), harder = (gCamera.z - 1) * strength;
     // Black is reached softly. Nothing gets more than one and a half stops brighter
     float dark = lerp(0.7, 1.15, saturate(gLook.z * 2.8)) * (1 - 0.8 * car.x) * lerp(0.35, 1, outside) * lerp(1, 0.4, sky);
-    float y = x > 0 ? min(x * (1 + harder), x + lerp(1.5, 0.35, road)) : x * (1 + harder * dark);
+    float y = x > 0 ? min(x * (1 + harder), x + lerp(1.5, 0.35, max(road, (1 - sky) * smoothstep(250, 700, z)))) : x * (1 + harder * dark);
     // A camera exposes for the car: its shade is lifted until it has shape. Tyres and grilles stay the darkest
     y += 0.75 * strength * car.x * smoothstep(-1.2, -3.8, x) * smoothstep(-9, -5.5, x);
     // The same for the cabin, less of it
