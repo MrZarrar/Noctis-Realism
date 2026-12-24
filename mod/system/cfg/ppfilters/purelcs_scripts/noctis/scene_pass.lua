@@ -145,6 +145,9 @@ local function create(size)
     glowTemp = ui.ExtraCanvas(eighth, 1, none, hdr),
     wet = ui.ExtraCanvas(half, 1, none, hdr),
     wetSoft = ui.ExtraCanvas(half, 1, none, hdr),
+    openRaw = ui.ExtraCanvas(small, 1, none, render.TextureFormat.R8.UNorm),
+    open = ui.ExtraCanvas(small, 1, none, render.TextureFormat.R8.UNorm),
+    smallTexel = vec4(1 / small.x, 1 / small.y, 0, 0),
     baseRaw = ui.ExtraCanvas(small, 1, none, render.TextureFormat.R16.Float),
     base = ui.ExtraCanvas(small, 1, none, render.TextureFormat.R16.Float),
     road = ui.ExtraCanvas(half, 1, none, render.TextureFormat.R8.UNorm),
@@ -263,6 +266,9 @@ local function create(size)
     async = true, cacheKey = 1, textures = { txInput = 'dynamic::pp::hdr', ['txDepth.1'] = 'dynamic::pp::depth' },
     values = { gView = b.view, gUp = b.up, gParams = b.starParams, gScale = 1 }, shader = folder .. 'star.fx'
   }
+  b.passOpen = {
+    async = true, cacheKey = 1, textures = { ['txDepth.1'] = 'dynamic::pp::depth' }, values = { gTexel = b.smallTexel }, shader = folder .. 'open.fx'
+  }
   b.passSpray = {
     async = true, cacheKey = 1, textures = { ['txDepth.1'] = 'dynamic::pp::depth', txNoise3D = folder .. 'noise3D.dds' },
     values = { gView = b.view, gUp = b.up, gTexel = quarterTexel, gWet = s.wet, gParams = b.sprayParams }, shader = folder .. 'spray.fx'
@@ -280,7 +286,7 @@ local function create(size)
     textures = { txInput = 'dynamic::pp::hdr', ['txDepth.1'] = 'dynamic::pp::depth', txSheen = b.sheen, ['txBase.1'] = b.base, ['txRoof.1'] = b.base,
       txSheenWide = b.sheenWide, txAir = b.air, txGlow = b.glow, txGlowWide = b.glowWide,
       txWet = b.wet, txWetSoft = b.wetSoft, txNoise3D = folder .. 'noise3D.dds',
-      txRoad = b.road, txWhite = b.white, txStar = b.star, txCabinLight = b.cabinLight, txCabinShadow = b.cabinShadow, txSpray = b.spray, txRays = b.rays, txSurface = b.surface, txBounce = b.bounce, txDuskGold = skies[1], txDuskRose = skies[2], txNightClear = skies[3], txNightClouds = skies[4] },
+      txRoad = b.road, txWhite = b.white, txStar = b.star, ['txOpen.1'] = b.open, txCabinLight = b.cabinLight, txCabinShadow = b.cabinShadow, txSpray = b.spray, txRays = b.rays, txSurface = b.surface, txBounce = b.bounce, txDuskGold = skies[1], txDuskRose = skies[2], txNightClear = skies[3], txNightClouds = skies[4] },
     values = {
       gView = b.view, gUp = b.up, gTexel = vec4(1 / size.x, 1 / size.y, 0, 0), gMaterial = s.material, gCabin = s.cabin, gMist = s.mist, gFilm = s.film, gAmbient = s.ambient, gCabS = cabin.side, gCabU = cabin.up, gCabL = cabin.look, gMix = s.skyMix, gTurn = s.skyTurn, gDrift = s.drift, gTintLow = s.tintLow, gTintHigh = s.tintHigh, gSky2 = s.sky2, gSnow = s.snow, gCity = s.city, gSheen = b.sheenValues, gScale = 1,
       gWhite = s.white, gLow = s.low, gHigh = s.high, gTone = s.tone, gLook = s.look, gLand = s.land, gSky = s.sky,
@@ -404,6 +410,8 @@ local function draw(params, exposure, mainPass, updateExposure, size, input)
   b.passBase.values.gScale = s.scale
   if not b.baseRaw:updateWithShader(b.passBase) then return input end
   b.base:gaussianBlurFrom(b.baseRaw, 23)
+  if not b.openRaw:updateWithShader(b.passOpen) then return input end
+  b.open:gaussianBlurFrom(b.openRaw, 15)
 
   b.passAir.textures.txInput, b.passGlow.textures.txInput = input, input
   b.passAir.values.gScale, b.passGlow.values.gScale = s.scale, s.scale

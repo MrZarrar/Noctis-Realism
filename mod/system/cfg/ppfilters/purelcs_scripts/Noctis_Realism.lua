@@ -136,16 +136,18 @@ local hazes = { { 0.1045, 0.0290, 0.0045 }, { 0.1452, 0.0272, 0.0130 }, { 0.0205
 local weather = ac.getConditionsSet and ac.getConditionsSet()
 local function isSnow(type) return type and type >= 9 and type <= 14 and 1 or 0 end
 
--- Moods of an evening, near the horizon and overhead: as photographed, pink haze, deep red, purple storm, amber
+-- Moods of an evening, near the horizon and overhead: as photographed, pink haze, deep red, purple storm, amber, blue hour. Fourth number:
+-- how much of the photographed colour goes
 local evenings = {
   { { 1, 1, 1 }, { 1, 1, 1 } },
   { { 1.18, 0.86, 1.30 }, { 1.22, 0.86, 1.16 } },
   { { 1.24, 0.72, 0.68 }, { 1.28, 0.74, 0.84 } },
   { { 1.04, 0.78, 1.55 }, { 0.92, 0.80, 1.34 } },
   { { 1.12, 1.06, 0.58 }, { 1.04, 1.02, 0.88 } },
+  { { 0.52, 0.98, 2.10, 0.82 }, { 0.28, 0.84, 2.75, 0.94 } },
 }
 local chance = os.time() % 7
-local tonight = ({ 1, 2, 3, 1, 4, 5, 2 })[chance + 1]
+local tonight = ({ 1, 2, 3, 6, 4, 5, 6 })[chance + 1]
 local settled, flash, nextFlash, flashFor = nil, 0, 12, 0
 
 local function updateWeather(dt, y)
@@ -195,7 +197,7 @@ local function updateSky(dt)
   for i, out in ipairs({ s.tintLow, s.tintHigh }) do
     local a, m = t[i], s.morning and ({ { 0.92, 0.98, 1.55 }, { 0.62, 0.90, 1.45 } })[i] or { 1, 1, 1 }
     local red, green, blue = lerp(1, a[1], strong) * m[1], lerp(1, a[2], strong) * m[2], lerp(1, a[3], strong) * m[3]
-    out:set(red, green, blue, 0)
+    out:set(red, green, blue, (a[4] or 0) * strong)
   end
   local bright = 2 ^ (-0.7 * (get('Mood') - 1))
   local lit = dusk * bright * lerp(1, 0.4, late) * (1 - 0.45 * mood.grey)
@@ -209,7 +211,11 @@ local function updateSky(dt)
     s.skyTime, get('Light rays') * low * (0.35 + 0.65 * mood.twilight) * (0.7 + 0.6 * mood.haze))
   updateWeather(dt, y)
   local m, h = s.skyMix, {}
-  for i = 1, 3 do h[i] = hazes[1][i] * m.x + hazes[2][i] * m.y + hazes[3][i] * m.z + hazes[4][i] * m.w end
+  -- Haze of dusk takes the mood of the evening like the sky does
+  for i = 1, 3 do h[i] = hazes[1][i] * m.x + hazes[2][i] * m.y end
+  local grey, low = 0.2126 * h[1] + 0.7152 * h[2] + 0.0722 * h[3], s.tintLow
+  h[1], h[2], h[3] = lerp(h[1], grey, low.w) * low.x, lerp(h[2], grey, low.w) * low.y, lerp(h[3], grey, low.w) * low.z
+  for i = 1, 3 do h[i] = h[i] + hazes[3][i] * m.z + hazes[4][i] * m.w end
   s.skyHaze:set(h[1], h[2], h[3], s.paint.x)
 end
 
@@ -394,7 +400,7 @@ function init_pure_script()
   add.addSliderFloat('Atmosphere', 1.28, 0, 2.6, 'Haze that separates near from far and carries light')
   add.addSliderFloat('Dreamy sky', 1.03, 0, 1.8, 'Photographed skies at dusk and at night, higher is more colourful. 0 is the plain sky')
   add.addSliderFloat('Living clouds', 1.56, 0, 2, 'Clouds move, form and dissolve. 0 holds them still')
-  add.addSliderInteger('Evening mood', 0, 0, 5, 'Colour of sunsets. 0 by chance, 1 as photographed, 2 pink haze, 3 deep red, 4 purple storm, 5 amber')
+  add.addSliderInteger('Evening mood', 0, 0, 6, 'Colour of sunsets. 0 by chance, 1 as photographed, 2 pink haze, 3 deep red, 4 purple storm, 5 amber, 6 blue hour')
   add.addSliderFloat('Moonlight', 1, 0, 3, 'Light and a faint ring around the moon, and clouds that it lights')
   add.addSliderFloat('Light rays', 1, 0, 3, 'Rays of a low sun between buildings and trees')
   add.addSliderFloat('Aurora', 1.06, 0, 2, 'Northern lights at night while it snows')

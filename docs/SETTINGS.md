@@ -19,7 +19,7 @@ Open the Pure PP app, page Noctis. The line "Running" shows which CSP parts are 
 | Atmosphere | 1.28 | 0 to 2.6 | Haze that separates near from far and carries light |
 | Dreamy sky | 1.03 | 0 to 1.8 | Photographed skies at dusk and at night, higher is more colourful. 0 is the plain sky |
 | Living clouds | 1.56 | 0 to 2 | Clouds move, form and dissolve. 0 holds them still |
-| Evening mood | 0 | 0 to 5 | Colour of sunsets. 0 by chance, 1 as photographed, 2 pink haze, 3 deep red, 4 purple storm, 5 amber |
+| Evening mood | 0 | 0 to 6 | Colour of sunsets. 0 by chance, 1 as photographed, 2 pink haze, 3 deep red, 4 purple storm, 5 amber, 6 blue hour |
 | Moonlight | 1 | 0 to 3 | Light and a faint ring around the moon, and clouds that it lights |
 | Light rays | 1 | 0 to 3 | Rays of a low sun between buildings and trees |
 | Aurora | 1.06 | 0 to 2 | Northern lights at night while it snows. "Aurora every night" shows them without snow too |

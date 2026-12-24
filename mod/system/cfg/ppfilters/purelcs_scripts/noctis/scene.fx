@@ -1,7 +1,7 @@
 #include "road.hlsl"
 #include "cars.hlsl"
 #include "sky.hlsl"
-// Shader cache does not notice changes in included files, so change this line with any change of road.hlsl, cars.hlsl, sky.hlsl or cabin.hlsl: v4
+// Shader cache does not notice changes in included files, so change this line with any change of road.hlsl, cars.hlsl, sky.hlsl or cabin.hlsl: v6
 
 // Noctis scene pass. Works on the linear HDR picture before Pure exposes and tonemaps it. Values are scaled by gScale first, which
 // puts middle grey of the final picture near 0.18, and are scaled back at the end. Exposure and film curve stay with Pure.
@@ -88,10 +88,7 @@ float3 livingSky(float2 uv, float3 old) {
   float3 sun = toWorld(gSun.xyz), moon = toWorld(gMoon.xyz);
   float calm = smoothstep(0.06, 0.24, length(world - sun)) * smoothstep(0.02, 0.10, length(world - moon));
   // Near buildings it fades out, there is no sky behind them to take from
-  float open = 0;
-  [unroll]
-  for (int j = 0; j < 20; ++j) open += txDepth.SampleLevel(samPointClamp, uv + float2(cos(j * 2.4), sin(j * 2.4)) * sqrt((j + 0.5) / 20) * 0.075 * float2(gView.y / gView.x, 1), 0) >= SKY_DEPTH ? 0.05 : 0;
-  calm *= smoothstep(0.5, 1, open);
+  calm *= smoothstep(0.80, 0.99, txOpen.SampleLevel(samLinearClamp, uv, 0));
   float2 push = __nr_life(normalize(world + float3(gDrift.x, 0, gDrift.y) * world.y)).xy * 0.8 * calm;
   float3 to = normalize(world + float3(push.x, 0, push.y));
   float3 v = to.x * float3(gToWorldX.xyz) + to.y * gUp.xyz + to.z * float3(gToWorldZ.xyz);
@@ -99,10 +96,18 @@ float3 livingSky(float2 uv, float3 old) {
   float2 at = float2(v.x / (v.z * gView.x) * 0.5 + 0.5, 0.5 - v.y / (v.z * gView.y) * 0.5);
   float2 rim = saturate(min(at, 1 - at) * 12);
   at = lerp(uv, at, rim.x * rim.y);
-  float free = 0;
-  [unroll]
-  for (int i = 0; i < 12; ++i) free += txDepth.SampleLevel(samPointClamp, at + float2(cos(i * 2.4), sin(i * 2.4)) * sqrt((i + 0.1) / 12) * 0.035 * float2(gView.y / gView.x, 1), 0) >= SKY_DEPTH ? 1. / 12 : 0;
-  return lerp(old, max(txInput.SampleLevel(samLinearClamp, at, 0).rgb, 0), smoothstep(0.7, 1, free));
+  // Cables and lamp posts are not a part of the sky: next to one, sky is taken from beside it
+  float3 found = old;
+  float clean = 0;
+  [loop]
+  for (int i = 0; i < 9 && clean < 1; ++i) {
+    float2 spot = at + float2(cos(i * 2.4), sin(i * 2.4)) * (i * 3.2) * gTexel.xy;
+    clean = 1;
+    [unroll]
+    for (int k = 0; k < 4; ++k) clean *= txDepth.SampleLevel(samPointClamp, spot + float2(k & 1 ? 2 : -2, k & 2 ? 2 : -2) * gTexel.xy, 0) >= SKY_DEPTH ? 1 : 0;
+    if (clean > 0) found = max(txInput.SampleLevel(samLinearClamp, spot, 0).rgb, 0);
+  }
+  return lerp(old, found, clean * smoothstep(0.4, 0.8, txOpen.SampleLevel(samLinearClamp, at, 0)));
 }
 
 // What is under a bridge, a roof or in a tunnel stays dry. The map shows the track from above, a place is covered when something lies three
@@ -419,7 +424,9 @@ float4 main(PS_IN pin) {
   // Rays of a low sun between buildings
   c += txRays.SampleLevel(samLinearClamp, pin.Tex, 0).rgb * (gSky2.w * lerp(0.15, 1, outside) * lerp(1, 0.35, sky));
 
-  c += txStar.SampleLevel(samLinearClamp, pin.Tex, 0).rgb * (gCamera.w * lerp(0.25, 1, outside));
+  // Not where many lamps glow together: there stars run into each other
+  float crowd = dot(txGlowWide.SampleLevel(samLinearClamp, pin.Tex, 0).rgb, LUMA) / 0.22;
+  c += txStar.SampleLevel(samLinearClamp, pin.Tex, 0).rgb * (gCamera.w * lerp(0.25, 1, outside) / (1 + crowd * crowd));
 
   // Film halation: light of lamps goes through the film, comes back from behind it and leaves a red edge
   c += txGlow.SampleLevel(samLinearClamp, pin.Tex, 0).rgb * float3(1, 0.26, 0.07) * (gFilm.x * gAir.w * lerp(0.12, 1, outside));
@@ -622,7 +629,7 @@ float4 main(PS_IN pin) {
     luma = max(dot(c, LUMA), 1e-6);
     float x = log2(luma / middle), harder = (gCamera.z - 1) * strength;
     // Black is reached softly. Nothing gets more than one and a half stops brighter
-    float y = x > 0 ? min(x * (1 + harder), x + lerp(1.5, 0.35, road)) : x * (1 + harder * 1.15);
+    float y = x > 0 ? min(x * (1 + harder), x + lerp(1.5, 0.35, road)) : x * (1 + harder * lerp(0.7, 1.15, saturate(gLook.z * 2.8)));
     // Clouds of the night are nearly black over a city
     y -= 0.9 * strength * painted * saturate(gLook.z * 2.8);
     // Asphalt is far darker than the game draws it, and grey
@@ -631,7 +638,7 @@ float4 main(PS_IN pin) {
     c = lerp(c, luma * float3(1.02, 1, 0.97), 0.55 * asphalt);
     c *= exp2(y - x);
     luma = dot(c, LUMA);
-    c = max(lerp(luma, c, 1 + 0.26 * strength * lerp(0.45, 1, saturate(gLook.z * 2.8))), 1e-6);
+    c = max(lerp(luma, c, 1 + 0.26 * strength * lerp(0.45, 1, saturate(gLook.z * 2.8)) * (1 - 1.3 * painted)), 1e-6);
     float3 gold = lerp(float3(1.055, 1, 0.846), float3(1.025, 1, 0.93), saturate(gLook.z * 2.8));
     c *= lerp(1, gold / dot(gold, LUMA), strength * smoothstep(-1.5, 2.5, log2(luma / 0.18)));
 

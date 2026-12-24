@@ -53,6 +53,8 @@ float4 __nr_photos(float3 dir, float3 sun, float mip) {
   [branch] if (mix_.y > 0.003) dusk += __nr_cloud(txDuskRose, float2(turn + 0.605, v), mip, thick) * mix_.y;
   [branch] if (mix_.z > 0.003) night += __nr_cloud(txNightClear, float2(free, v), mip, thick) * mix_.z;
   [branch] if (mix_.w > 0.003) night += __nr_cloud(txNightClouds, float2(free, v), mip, thick) * mix_.w;
+  // Alpha of a tint: how much of the photographed colour goes, for evenings of another colour
+  dusk.rgb = lerp(dusk.rgb, dot(dusk.rgb, float3(0.2126, 0.7152, 0.0722)), lerp(gTintLow.a, gTintHigh.a, smoothstep(0.02, 0.45, h)));
   dusk.rgb *= lerp(gTintLow.rgb, gTintHigh.rgb, smoothstep(0.02, 0.45, h));
   return dusk + night;
 }
