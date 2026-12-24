@@ -1,7 +1,7 @@
 #include "road.hlsl"
 #include "cars.hlsl"
 #include "sky.hlsl"
-// Shader cache does not notice changes in included files, so change this line with any change of road.hlsl, cars.hlsl, sky.hlsl or cabin.hlsl: u1
+// Shader cache does not notice changes in included files, so change this line with any change of road.hlsl, cars.hlsl, sky.hlsl or cabin.hlsl: u2
 
 // Noctis scene pass. Works on the linear HDR picture before Pure exposes and tonemaps it. Values are scaled by gScale first, which
 // puts middle grey of the final picture near 0.18, and are scaled back at the end. Exposure and film curve stay with Pure.
@@ -128,8 +128,8 @@ float4 main(PS_IN pin) {
   float outside = smoothstep(gWet.z * 0.7, gWet.z * 1.15, z);
   float sky = depth >= SKY_DEPTH ? 1 : 0;
 
-  // Where one thing ends in front of another or two walls meet, the game puts reflections that belong to neither: dotted lines of bright pixels along barriers.
-  // Of the colours around such a pixel at least three have to be as bright. Single dots go anywhere
+  // Where one thing ends in front of another or two walls meet, the game puts reflections that belong to neither: dotted lines along barriers.
+  // There the picture is smoothed along the edge, never across it. Single bright dots go anywhere
   float crease = 0;
   [branch]
   if (outside > 0 && z < 160) {
@@ -143,13 +143,18 @@ float4 main(PS_IN pin) {
     crease = smoothstep(0.0004, 0.0012, flat_);
     [branch]
     if (flat_ > 0.0007) {
-      float3 top = 0;
+      float2 slope = 0;
       [unroll]
       for (int e = 0; e < 8; ++e) {
-        float l = dot(max(txInput.SampleLevel(samPointClamp, pin.Tex + float2(cos(e * 0.7854 + 0.2), sin(e * 0.7854 + 0.2)) * 3.2 * gTexel.xy, 0).rgb, 0), LUMA);
-        top = l > top.x ? float3(l, top.xy) : l > top.y ? float3(top.x, l, top.y) : l > top.z ? float3(top.xy, l) : top;
+        float2 o = float2(cos(e * 0.7854), sin(e * 0.7854));
+        slope += o * log2(dot(max(txInput.SampleLevel(samLinearClamp, pin.Tex + o * 2.5 * gTexel.xy, 0).rgb, 0), LUMA) * gScale + 0.002);
       }
-      most = min(most, top.z);
+      float steep = length(slope);
+      float2 along = float2(-slope.y, slope.x) / max(steep, 1e-4) * gTexel.xy;
+      float3 line_ = c;
+      [unroll]
+      for (int m = 1; m <= 4; ++m) line_ += max(txInput.SampleLevel(samLinearClamp, pin.Tex + along * m * 1.3, 0).rgb, 0) + max(txInput.SampleLevel(samLinearClamp, pin.Tex - along * m * 1.3, 0).rgb, 0);
+      c = lerp(c, line_ / 9, 0.9 * smoothstep(0.6, 1.6, steep) * outside);
     }
     c *= lerp(1, min(1, (most * 1.08 + 1e-5) / (dot(c, LUMA) + 1e-5)), outside);
   }
