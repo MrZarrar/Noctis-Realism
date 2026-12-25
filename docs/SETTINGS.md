@@ -8,8 +8,9 @@ Open the Pure PP app, page Noctis. The line "Running" shows which CSP parts are 
 |---|---|---|---|
 | Preset | As set | 5 looks | Natural, Dreamy, Tokyo Night and Cinematic multiply the sliders below. "As set" is the sliders alone |
 | Noctis look | 1.41 | 0 to 2 | Strength of Noctis colour and depth over Pure. At 0 the scene pass is off and Pure's settings are not moved. Above 1 only the tints and colour get stronger |
-| Camera look | 1.03 | 0 to 1.6 | As if filmed: black shade, lamps and sunlight that burn out, strong colours. 0 is how eyes see it |
-| Chase camera | 1 | 0 to 2 | Camera behind the car: how much it feels acceleration, braking, corners and speed. 0 is a fixed one |
+| Camera look | 0.71 | 0 to 1.6 | As if filmed: black shade, lamps and sunlight that burn out, strong colours. 0 is how eyes see it |
+| Chase camera | 1.59 | 0 to 2 | Camera behind the car: how much it feels acceleration, braking, corners and speed. 0 is a fixed one |
+| Cockpit speed | 1 | 0 to 2 | Speed felt from the cockpit: the view widens and the world streaks past. 0 is off. Head movement (NeckFX) is not changed |
 | Lamp stars | 0.02 | 0 to 3 | Small stars around lamps, as a lens draws them |
 | Wet look | 0.99 | 0 to 2 | Puddles and damp asphalt that mirror cars, lamps and sky, in rain and for about four minutes after it. Only looks, grip does not change. 0 leaves it to the game |
 | Surface detail | 1.19 | 0 to 2 | Grain, relief and stains of asphalt and concrete on any map |
@@ -32,7 +33,7 @@ Open the Pure PP app, page Noctis. The line "Running" shows which CSP parts are 
 | Rainbow | 1 | 0 to 3 | After rain, when the sun comes out |
 | Low mist | 1 | 0 to 3 | Drifting mist on the ground at dawn, dusk and night, and after rain. Lamps light it |
 | Film look | 1.14 | 0 to 2 | Red halation around lamps, fine grain and slightly darker corners |
-| Lamp glow | 1.39 | 0 to 6 | Halos around street lamps, headlights and tail lights |
+| Lamp glow | 0.32 | 0 to 6 | Halos around street lamps, headlights and tail lights |
 | Contrast | 1.1 | 0.6 to 1.6 | Contrast around middle grey |
 | Local contrast | 2.07 | 0 to 3 | Depth of asphalt, concrete and clouds |
 | Colour | 1.03 | 0 to 2 | Saturation. Vivid colours are changed less |

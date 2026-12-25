@@ -58,6 +58,7 @@ NoctisScene = {
   skyHaze = vec4(0, 0, 0, 0),
   skyTime = 0,
   camera = vec4(0, 0.13, 1, 0),   -- strength, what counts as the middle, contrast, stars of lamps
+  cockpitSpeed = 1,
   skyColour = 1,
   sun = 0,                        -- strength of light spread around the sun
   sunset = 0,                     -- 1 when it is orange
@@ -377,12 +378,12 @@ local function updateAir(dt)
   pure.script.ui.setString('Running', status)
   if status ~= lastStatus then
     lastStatus = status
-    ac.log('Noctis Realism 3.3: ' .. status)
+    ac.log('Noctis Realism 3.4: ' .. status)
   end
 end
 
 function init_pure_script()
-  pure.script.setVersion(3.3)
+  pure.script.setVersion(3.4)
   pure.script.setAuthor('MrZarrar')
   pure.script.resetSettingsWithNewVersion()
   if pure.system.isHDR() then pure.pp.forceYEBISBypass() end
@@ -393,8 +394,9 @@ function init_pure_script()
   if not hasBaseLook then add.addText('Pure base look was not found, install Pure 3.59 again') end
   add.addRadioButtons('Preset', 1, 'As set,Natural,Dreamy,Tokyo Night,Cinematic')
   add.addSliderFloat('Noctis look', 1.41, 0, 2, 'Colour and depth of Noctis over Pure. 0 turns these off for comparison')
-  add.addSliderFloat('Camera look', 1.03, 0, 1.6, 'As if filmed: black shade, lamps and sunlight that burn out, strong colours. 0 is how eyes see it')
-  add.addSliderFloat('Chase camera', 1, 0, 2, 'Camera behind the car: how much it feels acceleration, braking, corners and speed. 0 is a fixed one')
+  add.addSliderFloat('Camera look', 0.71, 0, 1.6, 'As if filmed: black shade, lamps and sunlight that burn out, strong colours. 0 is how eyes see it')
+  add.addSliderFloat('Chase camera', 1.59, 0, 2, 'Camera behind the car: how much it feels acceleration, braking, corners and speed. 0 is a fixed one')
+  add.addSliderFloat('Cockpit speed', 1, 0, 2, 'Speed felt from the cockpit: the view widens and the world streaks past. 0 is off')
   add.addSliderFloat('Lamp stars', 0.02, 0, 3, 'Small stars around lamps, as a lens draws them')
   add.addSliderFloat('Wet look', 0.99, 0, 2, 'Puddles and damp asphalt in rain and until the road has dried. Only looks, grip does not change. 0 leaves it to the game')
   add.addSliderFloat('Surface detail', 1.19, 0, 2, 'Grain, relief and stains of asphalt and concrete on any map')
@@ -418,7 +420,7 @@ function init_pure_script()
   add.addSliderFloat('Rainbow', 1, 0, 3, 'After rain, when the sun comes out')
   add.addSliderFloat('Low mist', 1, 0, 3, 'Drifting mist on the ground at dawn, dusk and night, and after rain. Lamps light it')
   add.addSliderFloat('Film look', 1.14, 0, 2, 'Red halation around lamps, fine grain and slightly darker corners')
-  add.addSliderFloat('Lamp glow', 1.39, 0, 6, 'Halos around street lamps, headlights and tail lights')
+  add.addSliderFloat('Lamp glow', 0.32, 0, 6, 'Halos around street lamps, headlights and tail lights')
   add.addSliderFloat('Contrast', 1.1, 0.6, 1.6, 'Contrast around middle grey')
   add.addSliderFloat('Local contrast', 2.07, 0, 3, 'Depth of asphalt, concrete and clouds')
   add.addSliderFloat('Colour', 1.03, 0, 2, 'Vivid colours are changed less')
@@ -526,7 +528,12 @@ function update_pure_script(dt)
 
   preset = presets[math.floor(rawGet('Preset') + 0.5)] or presets[1]
   -- Read by extension/lua/chaser-camera/noctis
-  if ac.store then ac.store('noctis.chase', rawGet('Chase camera')) end
+  -- and by apps/lua/NoctisWipers, which widens the view from the cockpit
+  NoctisScene.cockpitSpeed = rawGet('Cockpit speed')
+  if ac.store then
+    ac.store('noctis.chase', rawGet('Chase camera'))
+    ac.store('noctis.cockpit', NoctisScene.cockpitSpeed)
+  end
   local remembered, why = pcall(rememberAmbient, dt)
   if not remembered and running < 1e6 then
     running = 1e6

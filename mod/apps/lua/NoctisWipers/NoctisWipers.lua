@@ -9,7 +9,44 @@ local function wanted(car, rain)
   return math.max(1, math.min(fastest, math.ceil(math.min(1, rain * 2) * fastest)))
 end
 
+-- Speed from the cockpit: the view widens as the car goes faster and a bit more while it accelerates. Head movement is left alone. The
+-- own field of view is kept, also when the game ends while the view is wider
+local kept = ac.storage({ base = 0, set = 0 })
+local base, applied, extra = nil, nil, 0
+
+local function updateView(dt)
+  local sim, car = ac.getSim(), ac.getCar(0)
+  if not car or sim.isVRMode then return end
+  local now = sim.firstPersonFOV
+  if not base then
+    base = (kept.set > 0 and math.abs(now - kept.set) < 0.05) and kept.base or now
+    applied = now
+  elseif math.abs(now - applied) > 0.05 then
+    base = base + (now - applied) -- changed by hand
+    applied = now
+  end
+  local wish = 0
+  if sim.cameraMode == ac.CameraMode.Cockpit and sim.focusedCar == 0 then
+    local fast = math.max(0, math.min(1, (car.speedKmh - 40) / 260))
+    local push = math.max(0, math.min(1, car.acceleration.z))
+    wish = (10 * fast ^ 1.15 + 2.5 * push) * (tonumber(ac.load('noctis.cockpit')) or 0)
+  end
+  extra = extra + (wish - extra) * (1 - math.exp(-3 * dt))
+  if wish == 0 and extra < 0.05 then extra = 0 end
+  local to = base + extra
+  if math.abs(to - applied) > 0.02 or (extra == 0 and applied ~= base) then
+    ac.setFirstPersonCameraFOV(to)
+    applied = to
+    if math.abs(to - kept.set) > 0.02 then kept.base, kept.set = base, to end
+  end
+end
+
+ac.onRelease(function ()
+  if base and applied ~= base then ac.setFirstPersonCameraFOV(base) end
+end)
+
 function script.update(dt)
+  updateView(dt)
   local car = ac.getCar(0)
   if not settings.active or not car or car.wiperModes < 2 then return end
   local rain = ac.getSim().rainIntensity

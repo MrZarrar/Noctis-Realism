@@ -22,7 +22,7 @@ STUB = '''
 SamplerState samLinear, samLinearSimple, samLinearClamp, samPointClamp;
 struct PS_IN { float4 PosH : SV_POSITION; float2 Tex : TEXCOORD0; };
 cbuffer cb : register(b0) {
-  float4 gView, gUp, gParams, gTexel, gToWorldX, gToWorldZ, gSheen, gWhite, gLow, gHigh, gTone, gLook, gLand, gSky, gAir, gCityLow, gCityHigh, gWet, gSun, gMoon, gSkyLow, gSkyHigh, gSkyLit, gSkyShade, gMix, gTurn, gHaze, gMaterial, gCabin, gMist, gFilm, gAmbient, gCabS, gCabU, gCabL, gCarA0, gCarB0, gCarC0, gCarA1, gCarB1, gCarC1, gCarA2, gCarB2, gCarC2, gCarA3, gCarB3, gCarC3, gCarA4, gCarB4, gCarC4, gCarA5, gCarB5, gCarC5, gCarA6, gCarB6, gCarC6, gCarA7, gCarB7, gCarC7; float gScale, gSunset, gPaint; float4x4 gTexToCamera, gRoof; float4 gFit, gCamera, gRoofAt, gDrift, gTintLow, gTintHigh, gSky2, gSnow, gCity, gSunWorld, gMoonWorld, gCarA8, gCarB8, gCarC8, gCarA9, gCarB9, gCarC9, gCarA10, gCarB10, gCarC10, gCarA11, gCarB11, gCarC11, gCarA12, gCarB12, gCarC12, gCarA13, gCarB13, gCarC13, gCarA14, gCarB14, gCarC14, gCarA15, gCarB15, gCarC15, gCarE0, gCarE1, gCarE2, gCarE3, gCarE4, gCarE5, gCarE6, gCarE7, gCarE8, gCarE9, gCarE10, gCarE11, gCarE12, gCarE13, gCarE14, gCarE15;
+  float4 gView, gUp, gParams, gTexel, gToWorldX, gToWorldZ, gSheen, gWhite, gLow, gHigh, gTone, gLook, gLand, gSky, gAir, gCityLow, gCityHigh, gWet, gSun, gMoon, gSkyLow, gSkyHigh, gSkyLit, gSkyShade, gMix, gTurn, gHaze, gMaterial, gCabin, gMist, gFilm, gAmbient, gCabS, gCabU, gCabL, gCarA0, gCarB0, gCarC0, gCarA1, gCarB1, gCarC1, gCarA2, gCarB2, gCarC2, gCarA3, gCarB3, gCarC3, gCarA4, gCarB4, gCarC4, gCarA5, gCarB5, gCarC5, gCarA6, gCarB6, gCarC6, gCarA7, gCarB7, gCarC7; float gScale, gSunset, gPaint; float4x4 gTexToCamera, gRoof; float4 gSpeed, gFit, gCamera, gRoofAt, gDrift, gTintLow, gTintHigh, gSky2, gSnow, gCity, gSunWorld, gMoonWorld, gCarA8, gCarB8, gCarC8, gCarA9, gCarB9, gCarC9, gCarA10, gCarB10, gCarC10, gCarA11, gCarB11, gCarC11, gCarA12, gCarB12, gCarC12, gCarA13, gCarB13, gCarC13, gCarA14, gCarB14, gCarC14, gCarA15, gCarB15, gCarC15, gCarE0, gCarE1, gCarE2, gCarE3, gCarE4, gCarE5, gCarE6, gCarE7, gCarE8, gCarE9, gCarE10, gCarE11, gCarE12, gCarE13, gCarE14, gCarE15;
 }
 '''
 TEX = {
@@ -84,7 +84,7 @@ chase = os.path.join(ROOT, 'mod', 'extension', 'lua', 'chaser-camera', 'noctis',
 chaseSdk = read(os.path.join(AC, 'extension', 'internal', 'lua-sdk', 'ac_chaser_camera', 'lib.lua'))
 missing = {'%s.%s' % m for m in re.findall(r'(?<![.\w])(ac|math|quat)\.([a-zA-Z_]\w*)', re.sub(r'--[^\n]*', '', read(chase))) if not re.search(r'\b%s\.%s\b' % m, chaseSdk) and m[0] != 'math'}
 report('camera calls exist in the installed SDK', not missing - {'ac.Camera'}, sorted(missing))
-p = subprocess.run(['node', os.path.join(ROOT, 'tools', 'check_camera.js'), cache, chase], capture_output=True, text=True)
+p = subprocess.run(['node', os.path.join(ROOT, 'tools', 'check_camera.js'), cache, chase, apps[0]], capture_output=True, text=True)
 report('chase camera behaves in a Lua VM', p.returncode == 0, p.stderr)
 
 wfx = os.path.join(PURE, 'extension', 'weather', 'Pure LCS', 'pure')

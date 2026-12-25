@@ -1,7 +1,7 @@
 #include "road.hlsl"
 #include "cars.hlsl"
 #include "sky.hlsl"
-// Shader cache does not notice changes in included files, so change this line with any change of road.hlsl, cars.hlsl, sky.hlsl or cabin.hlsl: x2
+// Shader cache does not notice changes in included files, so change this line with any change of road.hlsl, cars.hlsl, sky.hlsl or cabin.hlsl: y1
 
 // Noctis scene pass. Works on the linear HDR picture before Pure exposes and tonemaps it. Values are scaled by gScale first, which
 // puts middle grey of the final picture near 0.18, and are scaled back at the end. Exposure and film curve stay with Pure.
@@ -141,6 +141,24 @@ float4 main(PS_IN pin) {
     c *= lerp(1, min(1, (most * 1.08 + 1e-5) / (dot(c, LUMA) + 1e-5)), outside);
   }
 
+  // Speed, seen from the cockpit: the world streaks away from where the car is heading, most at the edges of the view. The cabin stays
+  // sharp. gSpeed: x strength, yz the point the car drives towards
+  [branch]
+  if (gSpeed.x > 0.001 && outside > 0) {
+    float2 from = pin.Tex - gSpeed.yz;
+    float reach = gSpeed.x * 0.05 * smoothstep(0.1, 0.65, length(from * float2(gView.x / gView.y, 1)));
+    float3 sum = c;
+    float n = 1;
+    [unroll]
+    for (int s_ = 1; s_ <= 7; ++s_) {
+      float2 at = pin.Tex - from * (reach * s_ / 7);
+      float here_ = __nr_viewZ(at, gView, gUp) > gWet.z ? 1 : 0;
+      sum += max(txInput.SampleLevel(samLinearClamp, at, 0).rgb, 0) * here_;
+      n += here_;
+    }
+    c = lerp(c, sum / n, outside);
+  }
+
   float road = 0, mirrored = 0, tracks = 0, roofed = 0;
   float4 car = 0;
   float3 here = __nr_viewDir(pin.Tex, gView) * z;
@@ -233,7 +251,7 @@ float4 main(PS_IN pin) {
       level += log2(dot(max(txInput.SampleLevel(samLinearClamp, pin.Tex + float2(cos(w * 2.4), sin(w * 2.4)) * sqrt((w + 0.7) / 12) * wide * gTexel.xy, 0).rgb, 0), LUMA) + 1e-7) / 12;
     // Most of the contrast between a drop and what is around it goes, both ways. Edges of the car and panel gaps keep theirs
     float over = own / exp2(level), pure_ = 1 - min(c.r, min(c.g, c.b)) / (max(c.r, max(c.g, c.b)) + 1e-7);
-    float drops = car.x * saturate(gWet.x * 4) * (1 - 0.7 * crease) * saturate(1.4 - bends * 3) * (1 - smoothstep(0.45, 0.75, pure_)) * (1 - smoothstep(4, 9, own * gScale));
+    float drops = car.x * saturate(gWet.x * 4) * 0.8 * (1 - 0.7 * crease) * saturate(1.4 - bends * 3) * (1 - smoothstep(0.45, 0.75, pure_)) * (1 - smoothstep(4, 9, own * gScale));
     c *= pow(clamp(over, 0.1, 20), -0.68 * drops);
   }
 
@@ -379,9 +397,29 @@ float4 main(PS_IN pin) {
     float4 level = txAir.SampleLevel(samLinearClamp, float2(0.5 + m.x * 0.4, 0.42), 0);
     float2 way = float2(dot(m, gToWorldX.xyz), dot(m, gToWorldZ.xyz)), at = float2(dot(here, gToWorldX.xyz) + gToWorldX.w, dot(here, gToWorldZ.xyz) + gToWorldZ.w);
     float2 lamp = (frac((at + way * (8 / max(up, 0.1))) / 26) - 0.5) * 26;
-    shine += level.rgb / max(level.a, 0.05) * (12 * (1 - shown) * (1 - saturate(car.z)) * exp(-dot(lamp, lamp) * 0.5) * smoothstep(0.12, 0.3, up));
+    shine += level.rgb / max(level.a, 0.05) * (12 * (1 - shown) * (1 - saturate(car.z) * (1 - saturate(gWet.x * 2))) * exp(-dot(lamp, lamp) * 0.5) * smoothstep(0.12, 0.3, up));
     float coat = 0.045 + 0.9 * pow(1 - saturate(-dot(view, surface.rgb)), 4.5);
-    c += shine * (coat * gLook.w * car.x * saturate(1.3 - bends * 7) * smoothstep(0.15, 0.45, car.w) * (1 - smoothstep(1.5, 4, dot(c, LUMA))));
+    c += shine * (coat * (1 + 1.2 * saturate(gWet.x * 2)) * gLook.w * car.x * saturate(1.3 - bends * 7) * smoothstep(0.15, 0.45, car.w) * (1 - smoothstep(1.5, 4, dot(c, LUMA))));
+  }
+
+  // Rain lies on every car as a film of water: the paint under it gets darker, and the water mirrors the sky, lamps and road, most where
+  // it is seen at a flat angle. Traffic has no rain effect of its own and looked dry without this
+  float coated = saturate(gWet.x * 2.5) * car.x * (surface.a > 0 ? 1 : 0);
+  [branch]
+  if (coated > 0.01) {
+    float3 view = normalize(here), m = reflect(view, surface.rgb);
+    float up = dot(m, gUp.xyz), flat_ = pow(1 - saturate(-dot(view, surface.rgb)), 3);
+    float4 above = txAir.SampleLevel(samLinearClamp, float2(0.5 + m.x * 0.35, 0.1), 0), level = txAir.SampleLevel(samLinearClamp, float2(0.5 + m.x * 0.4, 0.45), 0);
+    float3 world = lerp(level.rgb / max(level.a, 0.05) * 0.5, above.rgb / max(above.a, 0.05), smoothstep(-0.1, 0.35, up));
+    // What a mirror would show of the picture itself
+    [branch]
+    if (m.z > 0.05) {
+      float2 to = float2(m.x / (m.z * gView.x) * 0.5 + 0.5, 0.5 - m.y / (m.z * gView.y) * 0.5), rim = saturate(min(to, 1 - to) * 6);
+      world = lerp(world, min(max(txInput.SampleLevel(samLinearClamp, to, 0).rgb, 0) * gScale, 3), rim.x * rim.y * 0.7);
+    }
+    float body = saturate(1.35 - bends * 6) * smoothstep(0.1, 0.4, car.w) * (1 - smoothstep(1.2, 3, dot(c, LUMA)));
+    c *= 1 - 0.18 * coated * body;
+    c += world * ((0.035 + 0.6 * flat_) * coated * body);
   }
 
   float3 dir = normalize(__nr_viewDir(pin.Tex, gView));
@@ -619,6 +657,12 @@ float4 main(PS_IN pin) {
   c *= lerp(1, soft / peak, gHigh.w);
   c = lerp(c, max(c.r, max(c.g, c.b)), 0.35 * smoothstep(5, 50, peak));
 
+  // Own headlights and the city light the back of cars ahead, so bumpers and panel lines can be seen
+  if (car.x > 0.01 && surface.a > 0) {
+    float facing = saturate(-dot(normalize(here), surface.rgb));
+    c += float3(1, 0.95, 0.9) * (0.0022 * saturate(gLook.z * 2.8) * car.x * facing * facing * smoothstep(40, 5, z) * saturate(c.g * 60 + 0.25));
+  }
+
   // Camera. Eyes even out bright and dark, a camera does not: shade goes to black, lamps and sunlit concrete burn out, colours get stronger.
   // What counts as the middle follows how bright it is around, so a dark road is not all black
   [branch]
@@ -633,6 +677,8 @@ float4 main(PS_IN pin) {
     float y = x > 0 ? min(x * (1 + harder), x + lerp(1.5, 0.35, max(road, (1 - sky) * smoothstep(250, 700, z)))) : x * (1 + harder * dark);
     // A camera exposes for the car: its shade is lifted until it has shape. Tyres and grilles stay the darkest
     y += 0.75 * strength * car.x * smoothstep(-1.2, -3.8, x) * smoothstep(-9, -5.5, x);
+    // At night the back of a car turned into a black hole
+    y += 0.8 * strength * saturate(gLook.z * 2.8) * car.x * smoothstep(-0.8, -3, x) * smoothstep(-12, -7, x);
     // The same for the cabin, less of it
     y += 0.6 * strength * (1 - outside) * smoothstep(-0.8, -3, x) * smoothstep(-9, -5, x);
     // Clouds of the night are nearly black over a city

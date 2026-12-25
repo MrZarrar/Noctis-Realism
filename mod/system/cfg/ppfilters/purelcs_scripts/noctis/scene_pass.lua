@@ -178,6 +178,22 @@ local function updateRoof(s)
   roof.pos.w = 2.2 / roofSize
 end
 
+-- Where the car heads to on the screen, and how fast it goes, for the streaks seen from the cockpit
+local speed = vec4(0, 0.5, 0.5, 0)
+local ahead = vec4()
+local function updateSpeed(s, tanX, tanY)
+  local sim = ac.getSim()
+  local car = sim.focusedCar >= 0 and ac.getCar(sim.focusedCar)
+  speed.x = 0
+  if not car or s.cabin.w == 0 then return end
+  local v = car.velocity
+  toView(ahead, v.x, v.y, v.z, 0)
+  if ahead.z < 3 then return end
+  speed.y = math.clampN(0.5 + 0.5 * ahead.x / (ahead.z * tanX), 0.2, 0.8)
+  speed.z = math.clampN(0.5 - 0.5 * ahead.y / (ahead.z * tanY), 0.25, 0.75)
+  speed.x = math.min(1, math.max(0, car.speedKmh - 50) / 220) * s.cockpitSpeed
+end
+
 local function create(size)
   local hdr, none = render.TextureFormat.R16G16B16A16.Float, render.AntialiasingMode.None
   local half = vec2(math.ceil(size.x / 2), math.ceil(size.y / 2))
@@ -341,7 +357,7 @@ local function create(size)
       gView = b.view, gUp = b.up, gTexel = vec4(1 / size.x, 1 / size.y, 0, 0), gMaterial = s.material, gCabin = s.cabin, gMist = s.mist, gFilm = s.film, gAmbient = s.ambient, gCabS = cabin.side, gCabU = cabin.up, gCabL = cabin.look, gMix = s.skyMix, gTurn = s.skyTurn, gDrift = s.drift, gTintLow = s.tintLow, gTintHigh = s.tintHigh, gSky2 = s.sky2, gSnow = s.snow, gCity = s.city, gSheen = b.sheenValues, gScale = 1,
       gWhite = s.white, gLow = s.low, gHigh = s.high, gTone = s.tone, gLook = s.look, gLand = s.land, gSky = s.sky,
       gAir = s.air, gCityLow = s.cityLow, gCityHigh = s.cityHigh, gSun = b.sun, gSkyLow = s.skyLow, gSkyHigh = s.skyHigh, gSkyLit = s.skyLit, gSkyShade = s.skyShade, gMoon = b.moon, gSunset = 0, gPaint = 0, gHaze = s.skyHaze,
-      gCamera = s.camera, gFit = fit.box, gRoof = roof.matrix, gRoofAt = roof.pos, gWet = s.wet, gToWorldX = b.toWorldX, gToWorldZ = b.toWorldZ
+      gSpeed = speed, gCamera = s.camera, gFit = fit.box, gRoof = roof.matrix, gRoofAt = roof.pos, gWet = s.wet, gToWorldX = b.toWorldX, gToWorldZ = b.toWorldZ
     },
     shader = folder .. 'scene.fx'
   }
@@ -438,6 +454,7 @@ local function draw(params, exposure, mainPass, updateExposure, size, input)
   updateCars(ac.isInteriorView(), s)
   updateCabin(s)
   updateRoof(s)
+  updateSpeed(s, tanY * size.x / size.y, tanY)
   if roof.shot then b.passScene.textures['txRoof.1'] = roof.shot:depth() end
   if not b.road:updateWithShader(b.passRoad) then return input end
   b.passAverage.textures.txInput, b.passAverage.values.gScale = input, s.scale
