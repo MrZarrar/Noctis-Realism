@@ -1,5 +1,5 @@
 #include "road.hlsl"
-// Shader cache does not notice changes in included files, so change this line with any change of road.hlsl: q3
+// Shader cache does not notice changes in included files, so change this line with any change of road.hlsl: q4
 
 // Mirror image in wet asphalt, half resolution. Each road pixel sends a ray along the mirrored view direction through the depth of the
 // scene and takes the colour of what it hits: cars, lamps, walls, buildings. Rays that hit nothing see the sky. Result is
@@ -35,7 +35,7 @@ float4 main(PS_IN pin) {
   [branch]
   if (gParams.z > 0.02 && pos.z < 24) {
     float2 drops = rings(world / 0.31, gParams.w, gParams.z) + rings(world / 0.47 + 3.7, gParams.w * 0.8 + 5, gParams.z);
-    ripple += drops * (3.2 * (1 - smoothstep(9, 24, pos.z)));
+    ripple += drops * (1.5 * (1 - smoothstep(9, 24, pos.z)));
   }
   // World axes, so rings stay round in every direction
   float3 side = normalize(gToWorldX.xyz - gUp.xyz * dot(gToWorldX.xyz, gUp.xyz)), along = normalize(gToWorldZ.xyz - gUp.xyz * dot(gToWorldZ.xyz, gUp.xyz));

@@ -1,4 +1,4 @@
-# Noctis Realism 3.4.0 beta
+# Noctis Realism 3.5.0 beta
 
 A night and day look for Assetto Corsa, built as a PP filter with a script for Pure 3.59 LCS on Custom Shaders Patch. Pure does the sky, clouds, weather, light and exposure. Noctis adds reflections of lamps on dry and damp roads, colour and depth, and drives light in the air.
 
@@ -80,6 +80,15 @@ Time, weather, rain and wetness come from the game or the server. Profiles conta
 The test drive is in [docs/TESTING.md](docs/TESTING.md).
 
 ## Changelog
+
+### 3.5.0 beta, 25 December 2026
+
+- Wet cars keep their contrast: wheels, grilles and panel gaps stay dark, and water shines most at flat angles. In 3.4 dark cars looked like grey clay in daytime rain.
+- Drops on the paint of traffic cars, which have no rain effect of their own.
+- Water thrown up by the wheels of all cars, on top of the mist behind them. It starts at lower speed. The speed of other cars is measured from how far they move.
+- Rings of raindrops on wet roads are weaker up close, where they turned into white flecks.
+
+Checked offline in daytime rain and at night. Spray of traffic on online servers is not checked yet.
 
 ### 3.4.0 beta, 25 December 2026
 

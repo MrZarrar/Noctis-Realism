@@ -378,12 +378,12 @@ local function updateAir(dt)
   pure.script.ui.setString('Running', status)
   if status ~= lastStatus then
     lastStatus = status
-    ac.log('Noctis Realism 3.4: ' .. status)
+    ac.log('Noctis Realism 3.5: ' .. status)
   end
 end
 
 function init_pure_script()
-  pure.script.setVersion(3.4)
+  pure.script.setVersion(3.5)
   pure.script.setAuthor('MrZarrar')
   pure.script.resetSettingsWithNewVersion()
   if pure.system.isHDR() then pure.pp.forceYEBISBypass() end
