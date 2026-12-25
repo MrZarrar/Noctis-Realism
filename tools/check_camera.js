@@ -22,18 +22,24 @@ function math.applyLag(v, t, lag, dt) local k = (1 - lag) ^ 1 k = 1 - (1 - k) ^ 
 function math.perlin(x) assert(type(x) == 'number') return math.sin(x) * 0.5 end
 STRENGTH, LOOK = 1, 0
 ac = {INIConfig = {scriptSettings = function () return {mapSection = function (_, _, d) return d end} end}, load = function () return STRENGTH end,
-  getCameraParameters = function () return {distance = 4, height = 1.5, pitch = 0} end, getDesiredLookDirection = function () return LOOK end, Camera = {}}
+  getCameraParameters = function (i) return {distance = i == 1 and 3 or 3.9, height = 1.5, pitch = 0} end, getDesiredLookDirection = function () return LOOK end, Camera = {}}
 script = {}
 car = {transform = {position = vec3()}, look = vec3(0, 0, 1), side = vec3(1, 0, 0), up = vec3(0, 1, 0), velocity = vec3(), speedKmh = 0, speedMs = 0, gear = 1, gas = 1,
   acceleration = vec3(0, 1, 0), localAngularVelocity = vec3()}
 `
 const test = `
+local index = 1
 function drive(seconds, kmh, g, x)
   car.speedKmh, car.speedMs, car.velocity = kmh, kmh / 3.6, vec3(0, 0, kmh / 3.6)
   car.acceleration = vec3(x or 0, 1, g or 0)
   for i = 1, seconds * 60 do
     car.transform.position = car.transform.position + car.velocity * (1 / 60)
-    script.update(1 / 60, 1)
+    car.position = car.transform.position
+    car.wheels = {}
+    for j = 0, 3 do
+      car.wheels[j] = {position = car.position + vec3(j % 2 == 0 and -0.8 or 0.8, -0.17, j < 2 and 1.5 or -1.5), tyreRadius = 0.33}
+    end
+    script.update(1 / 60, index)
     local c = ac.Camera
     for _, v in ipairs{c.position.x, c.position.y, c.position.z, c.direction.x, c.direction.y, c.direction.z, c.fov} do assert(v == v and math.abs(v) < 1e6, 'not a number') end
     assert(c.fov > 40 and c.fov < 90, 'fov ' .. c.fov)
@@ -46,9 +52,32 @@ assert(pulled > cruise + 0.4, 'pulls away ' .. pulled .. ' ' .. cruise) assert(b
 local _, wide = drive(6, 300) assert(wide > narrow + 12, 'opens up ' .. wide)
 car.gear = 5 local a = drive(0.1, 200) assert(a > 3, 'never inside of the car')
 car.transform.position = vec3(5000, 10, -3000) local far = drive(1 / 60, 200) assert(far < 9, 'follows a jump ' .. far)
-LOOK = 1 drive(1, 50) LOOK = 0
-car.aabbSize = vec3(2, 1.8, 4.9) drive(3, 80) local high = ac.Camera.position.y - car.transform.position.y
-assert(high > 2.3, 'looks over a tall car ' .. high) car.aabbSize = vec3(1.9, 1.2, 4.5) drive(3, 80) assert(ac.Camera.position.y - car.transform.position.y < 1.6, 'low car stays low')
+LOOK = 1 drive(1, 50) LOOK = 0 drive(2, 0)
+for i = 1, 2 do
+  index = i
+  for _, roof in ipairs{1.2, 1.75} do
+    local tall = roof > 1.5
+    car.aabbSize, car.aabbCenter = vec3(2, roof, tall and 4.9 or 4.5), vec3(0, roof / 2 - 0.5, 0.15)
+    car.justJumped = true
+    drive(1/60, 0)
+    car.justJumped = false
+    local function framing()
+      local eye = ac.Camera.position.y - car.position.y + 0.5
+      local arm = car.position.z + 0.15 - ac.Camera.position.z
+      local pitch = math.deg(math.asin(-ac.Camera.direction.y))
+      assert(pitch + ac.Camera.fov / 2 > math.deg(math.atan(eye / (arm - car.aabbSize.z / 2))), 'bumper')
+      return eye, arm, pitch
+    end
+    local eye, arm, pitch = framing()
+    local clearance = i == 1 and (tall and 0.34 or 0.26) or (tall and 0.28 or 0.22)
+    assert(math.abs(eye - roof - clearance) < 0.001 and math.abs(pitch - (i == 1 and 5.5 or 3.5)) < 0.001, 'roof and pitch')
+    assert(math.abs(arm - (i == 1 and 5.05 or 5.95) - (tall and 0.9 or 0)) < 0.001, 'arm')
+    assert(eye * (arm + (tall and 1.1 or 0.75)) / clearance - arm < 52, 'road over roof')
+    drive(1, 100, 0.8) framing()
+    drive(1, 100, -1.2) framing()
+  end
+end
+car.aabbCenter = nil
 car.aabbSize = nil
 STRENGTH = 0 local d1, f1 = drive(6, 80) local d2, f2 = drive(2, 280, 1) assert(math.abs(d1 - d2) < 0.02 and f1 == 56 and f2 == 56, 'fixed at 0: ' .. d1 .. ' ' .. d2 .. ' ' .. f2)
 `

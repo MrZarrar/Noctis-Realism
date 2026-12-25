@@ -8,7 +8,9 @@ const parser = require(path.join(modules, 'luaparse'))
 const root = path.join(__dirname, '..', 'mod/system/cfg/ppfilters/purelcs_scripts')
 const main = fs.readFileSync(path.join(root, 'Noctis_Realism.lua'), 'utf8')
 const pass = fs.readFileSync(path.join(root, 'noctis/scene_pass.lua'), 'utf8')
-for (const code of [main, pass]) parser.parse(code, { luaVersion: 'LuaJIT' })
+const traffic = fs.readFileSync(path.join(root, 'noctis/traffic.lua'), 'utf8')
+const probe = fs.readFileSync(path.join(__dirname, 'traffic_probe/traffic_probe.lua'), 'utf8')
+for (const code of [main, pass, traffic, probe]) parser.parse(code, { luaVersion: 'LuaJIT' })
 
 const mock = `
 function math.clampN(v, a, b) return math.max(a, math.min(b, v)) end
@@ -52,22 +54,112 @@ pure = {
 local function record(name) return function (...) CALLS[name] = {...} for _, v in ipairs{...} do assert(type(v) == 'table' or v == v and v >= 0, name) end end end
 WHEEL = {position = vec(1, 0.3, 9), tyreRadius = 0.33}
 CAR = {wheels = {[0] = WHEEL, WHEEL, WHEEL, WHEEL}, index = 0, isActive = true, distanceToCamera = 9, position = vec(1, 0, 9), up = vec(0, 1, 0), look = vec(0, 0, 1), side = vec(1, 0, 0), driverEyesPosition = vec(0.4, 1.1, 0), angularVelocity = vec(0, 0.3, 0), speedMs = 30, speedKmh = 108, acceleration = vec(0, 0, 0.3), velocity = vec(0, 0, 30), aabbCenter = vec(0, 0.6, 0), aabbSize = vec(1.9, 1.2, 4.5)}
-ac = {getSim = function () return {carsCount = 12, focusedCar = 0, dt = 0.016, timeHours = world.hours or 18} end, getCar = function () return CAR end, store = function (k, v) assert((k == 'noctis.chase' or k == 'noctis.cockpit') and type(v) == 'number') end, getMoonFraction = function () return 0.6 end, storage = function (t) STORED = STORED or t return STORED end, getConditionsSet = function () return {currentType = 15, upcomingType = 15, transition = 0} end, getConditionsSetTo = function (w) w.currentType = world.weather or 15 w.upcomingType = w.currentType end, getCarID = function () return 'nohesi_traffic_audi_a6' end, log = function (t) assert(not t:find('no map'), t) end, findNodes = function () return {} end, GeometryShot = function () CALLS.roof = 0 return {setShadersType = NOP, setOrthogonalParams = NOP, setClippingPlanes = NOP, setGrass = NOP, setSky = NOP, setParticles = NOP, update = function () CALLS.roof = CALLS.roof + 1 end, viewMatrix = mat4x4, projectionMatrix = mat4x4, depth = NOP} end, FolderID = {}, getFolder = function () return 'X:' end, getPpTonemapGamma = function () return 1.4 end, CSPModuleID = {WeatherFX = 1}, INIConfig = {cspModule = function () return {get = function () return world.engine end} end},
+ac = {getCar = function () return CAR end, store = function (k, v) assert((k == 'noctis.chase' or k == 'noctis.cockpit') and type(v) == 'number') end, getMoonFraction = function () return 0.6 end, storage = function (t) STORED = STORED or t return STORED end, getConditionsSet = function () return {currentType = 15, upcomingType = 15, transition = 0} end, getConditionsSetTo = function (w) w.currentType = world.weather or 15 w.upcomingType = w.currentType end, getCarID = function () return 'nohesi_traffic_audi_a6' end, log = function (t) assert(not t:find('no map'), t) end, findNodes = function () return {} end, GeometryShot = function () CALLS.roof = 0 return {setShadersType = NOP, setOrthogonalParams = NOP, setClippingPlanes = NOP, setGrass = NOP, setSky = NOP, setParticles = NOP, update = function () CALLS.roof = CALLS.roof + 1 end, viewMatrix = mat4x4, projectionMatrix = mat4x4, depth = function () return 'depth' end} end, FolderID = {}, getFolder = function () return 'X:' end, getPpTonemapGamma = function () return 1.4 end, CSPModuleID = {WeatherFX = 1}, INIConfig = {cspModule = function () return {get = function () return world.engine end} end},
   isInteriorView = function () return false end, isNativeVolumetricSunAvailable = function () return world.native end, isNativeVolumetricLightsAvailable = function () return world.native end,
   setVolumetricMedium = record 'medium', setVolumetricMediumOffset = record 'offset', setVolumetricSun = record 'sun', setVolumetricLights = record 'lights',
   setWeatherBouncedLightMultiplier = function (c) CALLS.spill = c.r end, setFogBlurMult = record 'fogBlur', setHeatShimmerMult = record 'shimmer',
   getCameraUpTo = function (v) v:set(0, 1, 0) end, getCameraSideTo = function (v) v:set(1, 0, 0) end, getCameraForwardTo = function (v) v:set(0, 0, 1) end,
   getCameraPositionTo = function (v) v:set(-5000, 10, 9000) end}
 function NOP() end
+local sim = {carsCount = 1, focusedCar = 0, dt = 0.016, frame = 0, timeHours = 18}
+ac.getSim = function () sim.timeHours = world.hours or 18 return sim end
+ac.onCarJumped = function (i, f) assert(i == -1) JUMP = f end
+ac.isVisibleInMainCamera = function (p, r) return p.x < 20 or r >= 45 end
+ac.ObjectClass = {NodeBoundingSphere = 4}
+os.preciseClock = function () return (OFFSET or 0) + sim.frame * sim.dt end
+ac.getCameraPositionTo = function (v) v:set(0, 1, 0) end
+PASSES, DRAWS = {}, {}
+
 local fmt = setmetatable({}, {__index = function () return {Float = 1} end})
 render = {TextureFormat = fmt, AntialiasingMode = {None = 0}, BlendMode = {AlphaBlend = 1}, DepthMode = {ReadOnly = 1}, ShadersType = {}, on = function (e, f) MIRROR = f end, fullscreenPass = function (p) assert(p.values.gScale > 0 and p.textures.txDuskGold:find('.dds', 1, true)) CALLS.mirrorSky = true end}
 rgbm = function () return {} end
-ui = {ExtraCanvas = function () return {updateWithShader = function (_, p) assert(p.shader:find('X:', 1, true) == 1 or p.values.gNear) return COMPILED end, clear = function () end, encode = function () return 'data' end, dispose = function () end, gaussianBlurFrom = function (_, _, k) assert(({[7] = 1, [15] = 1, [23] = 1, [35] = 1, [63] = 1})[k]) end} end}
+ui = {ExtraCanvas = function () return {updateWithShader = function (_, p) assert(p.shader:find('X:', 1, true) == 1 or p.values.gNear) local name = p.shader:match('([%w_]+%.fx)$')
+    if name then
+      PASSES[name], DRAWS[name] = p, (DRAWS[name] or 0) + 1
+      if name == 'scene.fx' or name == 'spray.fx' then
+        assert(p.values.gCarCount and p.values.gTrailCount)
+        for i = 0, 15 do for _, a in ipairs{'A','B','C','E'} do assert(p.values['gCar' .. a .. i]) end end
+        if name == 'scene.fx' then
+          for _, k in ipairs{'txWet','txWetSoft','txStar','txBounce','txWhite','txRoof.1'} do assert(p.textures[k], k) end
+        end
+      elseif name == 'white.fx' then
+        assert(p.textures['txDepth.1'] and p.values.gSun and p.values.gView)
+      end
+    end
+    return COMPILED and name ~= FAIL end, clear = function () end, encode = function () return 'data' end, dispose = function () end, gaussianBlurFrom = function (_, _, k) assert(({[7] = 1, [15] = 1, [23] = 1, [35] = 1, [63] = 1})[k]) end} end}
 SAVED = {}
-io = {fileExists = function () return HASBASE end, createDir = function () end, save = function (n) SAVED[#SAVED + 1] = n end}
+io = {fileExists = function () return HASBASE end, createDir = function () end, save = function (n, data) SAVED[#SAVED + 1] = n REPORT = data return true end}
 JSON = {stringify = function () return '' end}
-dofile = function () pureLCS__init = function () CALLS.base = true end pureLCS__set = function () end pureLCS__update = function () CALLS.update = true end end
+dofile = function (file) if file:find('traffic.lua', 1, true) then return TRAFFIC() end pureLCS__init = function () CALLS.base = true end pureLCS__set = function () end pureLCS__update = function () CALLS.update = true end end
 SPICE_HDR__addFilter = function (_, draw, init, update) DRAW, UPDATE = draw, update init() end
+`
+// One-based scene references with independent native object identity.
+const graph = `
+local R = {}
+R.__index = R
+local function ref(...) return setmetatable({...}, R) end
+function R:append(b) for _, v in ipairs(b) do self[#self+1] = v end return self end
+function R:subtract(b) assert(#b == 0) end
+function R:countIntersection(b)
+  for _, v in ipairs(self) do for _, w in ipairs(b) do if v == w then return 1 end end end
+  return 0
+end
+function R:getChildren() return self[1] and self[1].children or ref() end
+function R:getChildrenCount() return #self:getChildren() end
+function R:at(i) return ref(self[i]) end
+function R:getChild(i) return self:getChildren():at(i) end
+function R:contains(b)
+  for _, node in ipairs(self) do
+    if node.children:countIntersection(b) > 0 or node.children:contains(b) then return true end
+  end
+  return false
+end
+function R:name(i) return self[i or 1] and self[i or 1].name or '' end
+function R:class() return self[1].class end
+function R:isActive() return self[1].active end
+function R:isVisible(i) return self[i or 1].class == 15 and self[i or 1].active end
+function R:materialName() return 'paint' end
+function R:boundingSphere(i) if self[i].class == 15 then return vec3(), 2.4 end end
+function R:findByClass(id)
+  local out = ref()
+  for _, v in ipairs(self:getChildren()) do
+    if v.class == id then out:append(ref(v)) end
+    out:append(ref(v):findByClass(id))
+  end
+  return out
+end
+function R:findNodes() return ref() end
+function R:findMeshes(filter) return filter == '?' and self:findByClass(15) or ref() end
+function R:getWorldTransformationRaw() return self[1] and self[1].matrix end
+function R:getLocalAABB()
+  assert(LAST_MEASURE ~= ac.getSim().frame, 'one model per frame')
+  LAST_MEASURE, MEASURED = ac.getSim().frame, (MEASURED or 0) + 1
+  return vec3(-1, 0, -2), vec3(1, 1.6, 2), 1
+end
+local function node(name, class, z, ...)
+  local matrix = {position = vec3(0,0,z), side = vec3(1,0,0), up = vec3(0,1,0), look = vec3(0,0,1)}
+  function matrix:transformPointTo(p,v) p:set(self.position.x+v.x,v.y,self.position.z+v.z) end
+  return {name=name, class=class, active=true, matrix=matrix, children=ref(...)}
+end
+local function body(name,z) return node(name,1,z,node('paint',15,0)) end
+FULL, LOD, GENERIC = body('nohesi_traffic_probe',4), body('nohesi_traffic_probe_lod_d',4.1), body('anonymous',25)
+local player = node('PrivateDriver',1,0,node('traffic',4,0,body('traffic',32)))
+local cars = node('cars',1,0,player,node('traffic',4,0,FULL),node('traffic',4,0,LOD))
+local dynamic = node('dynamic',1,0,GENERIC,body('example.net',12))
+function denseTraffic()
+  cars.children, dynamic.children = ref(player), ref()
+  for i = 1, 155 do
+    local vehicle = body('nohesi_traffic_probe_' .. i, 2 + i * 5)
+    cars.children:append(ref(node('traffic', 4, 0, vehicle)))
+  end
+end
+ac.emptySceneReference = ref
+ac.findNodes = function (filter)
+  if filter == 'carRoot:0' then return ref(player) end
+  if filter == 'carsRoot:yes' then return ref(cars) end
+  if filter == 'dynamicRoot:yes' then return ref(dynamic) end
+  return ref()
+end
 `
 const test = `
 init_pure_script() set_pure_script()
@@ -109,11 +201,84 @@ COMPILED = true assert(DRAW(params, 0.3, true, true, size, 'in') ~= 'in', 'own p
 UI['Capture frame for tuning'] = true update_pure_script(0.016) assert(NoctisScene.capture, 'capture asked')
 DRAW(params, 0.3, true, true, size, 'in') assert(#SAVED == 2 and not NoctisScene.capture, 'one frame saved')
 assert(DRAW(params, 0.3, false, true, size, 'in') == 'in', 'secondary views are left alone')
+local sim, s = ac.getSim(), NoctisScene
+local function draw()
+  sim.frame = sim.frame + 1
+  DRAW(params, 0.3, true, true, size, 'in')
+  assert(s.traffic ~= 'disabled' and s.traffic ~= 'retrying', s.traffic)
+  return PASSES['scene.fx'].values
+end
+assert(not DRAWS['star.fx'] and not DRAWS['wet.fx'])
+local before = DRAWS['bounce.fx']
+s.material.w, s.camera.w = 0, 0.059
+draw()
+assert(DRAWS['bounce.fx'] == before and not DRAWS['star.fx'])
+s.camera.w, s.wet.x, s.spray = 0.06, 0.6, 0.6
+draw()
+assert(DRAWS['star.fx'] == 1 and DRAWS['wet.fx'] == 1)
+s.camera.w = 0
+for i = 1, 85 do
+  FULL.matrix.position.z = 4 + i * 0.3
+  LOD.matrix.position.z = FULL.matrix.position.z + 0.1
+  GENERIC.matrix.position.z = 25 + i * 0.25
+  draw()
+end
+local v = draw()
+assert(s.traffic == 'server 2 near, 2 known', s.traffic)
+assert(MEASURED == 3, 'model cache ' .. tostring(MEASURED))
+assert(v.gCarCount == 3 and v.gCarE0.z == 0 and v.gCarE1.z == 1 and v.gCarE2.z == 1)
+assert(v.gCarE1.x > 0 and math.abs(v.gCarA1.z - FULL.matrix.position.z) < 0.01 and v.gCarA1.w == 1)
+GENERIC.matrix.position.x = 30
+v = draw()
+assert(v.gTrailCount == 2 and v.gCarCount == 2 and v.gCarE2.x == 0, 'generic teleport reset')
+for i = 1, 20 do GENERIC.matrix.position.z = GENERIC.matrix.position.z + 0.3 v = draw() end
+assert(v.gTrailCount == 3 and v.gCarCount == 2, 'off-screen trails')
+FULL.active = false
+v = draw()
+assert(math.abs(v.gCarA1.z - LOD.matrix.position.z) < 0.01, 'LOD handover')
+OFFSET = 21
+draw()
+assert(#SAVED == 3 and SAVED[3]:find('traffic.txt',1,true))
+assert(REPORT:find('carsRoot') and REPORT:find('class=4') and REPORT:find('CPU') and not REPORT:find('PrivateDriver') and not REPORT:find('example.net',1,true), REPORT)
+update_pure_script(0.016)
+assert(STRINGS.Traffic:find('server'))
+local old = s.jumpSerial
+JUMP(1) assert(s.jumpSerial == old)
+JUMP(0) assert(s.jumpSerial == old + 1)
+s.wet.x, s.cabin.w, s.material.w = 0.6, 1, 0
+local roof = CALLS.roof
+FAIL = 'white.fx' draw()
+FAIL = 'cabin_light.fx' draw()
+assert(PASSES['white.fx'].values.gParams.x == 1)
+FAIL = nil draw()
+assert(PASSES['cabin_light.fx'].values.gParams.x == 1 and PASSES['white.fx'].values.gParams.x < 1)
+assert(CALLS.roof == roof and v.gRoofAt.w == 0)
+draw()
+assert(CALLS.roof == roof + 1 and v.gRoofAt.w > 0 and PASSES['cabin_light.fx'].values.gParams.x < 1)
+if HASBASE then
+  denseTraffic()
+  s.cabin.w, s.spray, s.wet.x = 0, 0, 0
+  CAR.distanceToCamera = 175
+  for i = 1, 95 do v = draw() end
+  assert(s.traffic == 'server 31 near, 155 known', s.traffic)
+  assert(v.gCarCount == 16 and v.gCarE0.z == 0 and v.gCarE15.z == 1, 'focus and 15 traffic boxes')
+  assert(MEASURED == 3, 'reuse bounds across the pool')
+  assert(#SAVED == 3, 'diagnostics rate limit')
+  OFFSET = 42 draw()
+  assert(#SAVED == 4 and REPORT:find('155 known'), 'diagnostic refresh')
+  OFFSET = 65 draw()
+  assert(#SAVED == 4, 'stable pool needs no more reports')
+end
+local broken = TRAFFIC()
+ac.findNodes = function () error('unavailable') end
+local state
+for i=1,4 do sim.frame = sim.frame + 1 local _, result = broken(sim,vec3(),0) state = result end
+assert(state == 'disabled', state)
 `
 function run(hasBase) {
   const L = lauxlib.luaL_newstate()
   lualib.luaL_openlibs(L)
-  for (const [name, code] of [['mock', mock + `HASBASE = ${hasBase}`], ['Noctis_Realism', main], ['test', test], ['scene_pass', pass], ['pass test', testPass]]) {
+  for (const [name, code] of [['mock', mock + `HASBASE = ${hasBase}`], ['graph', graph], ['traffic', 'function TRAFFIC()\n' + traffic + '\nend'], ['Noctis_Realism', main], ['test', test], ['scene_pass', pass], ['pass test', testPass]]) {
     if (lauxlib.luaL_loadbuffer(L, to_luastring(code), null, to_luastring(name)) || lua.lua_pcall(L, 0, 0, 0)) {
       console.error(name + ': ' + lua.lua_tojsstring(L, -1)); process.exit(1)
     }
@@ -122,6 +287,45 @@ function run(hasBase) {
   for (let i = 1; hasBase && i <= lua.lua_rawlen(L, -1); ++i) { lua.lua_rawgeti(L, -1, i); console.log(lua.lua_tojsstring(L, -1)); lua.lua_pop(L, 1) }
 }
 run(true); run(false)
+
+// Exercise the optional app through its window, including the online guard and cleanup.
+const probeMock = `
+script = {}
+local online, wrapper, loaded = true, {}, {}
+local V = {}
+V.__index = V
+local function point(z) return setmetatable({z=z},V) end
+function V:clone() return point(self.z) end
+function V.__add(a,b) return point(a.z+b.z) end
+function V.__mul(a,b) return point(a.z*b) end
+ac = {getSim=function () return {isOnlineRace=online} end,
+  getFolder=function () return 'cars' end, FolderID={ContentCars=1},
+  getCar=function () return {position=point(3),look=point(1),up=point(0)} end,
+  onRelease=function (f) RELEASE=f end, findNodes=function (root) assert(root=='carsRoot:yes') return wrapper end}
+function wrapper:createBoundingSphereNode(name,r) assert(not online and r>2) return self end
+function wrapper:setOrientation() return self end
+function wrapper:setPosition(pos) Z=pos.z return self end
+function wrapper:loadKN5Async(file,cb) assert(file:find('van_lod_d.kn5',1,true)) cb(nil,loaded) end
+function wrapper:dispose() REMOVED=true end
+function loaded:dispose() UNLOADED=true end
+io={fileExists=function () return true end}
+ui={button=function () return true end,text=function () end}
+function offlineSession() online=false end
+`
+const probeTest = `
+script.windowMain() assert(not Z)
+offlineSession()
+script.windowMain() assert(Z == 13)
+script.update(0.5) assert(Z == 19)
+RELEASE() assert(REMOVED and UNLOADED)
+`
+const probeVM = lauxlib.luaL_newstate()
+lualib.luaL_openlibs(probeVM)
+for (const code of [probeMock, probe, probeTest]) {
+  if (lauxlib.luaL_loadbuffer(probeVM, to_luastring(code), null, to_luastring('probe')) || lua.lua_pcall(probeVM, 0, 0, 0)) {
+    console.error(lua.lua_tojsstring(probeVM, -1)); process.exit(1)
+  }
+}
 
 // Tones of scene.fx for grey input: mood, contrast, cabin light and shoulder have to keep the order of brightness
 for (const contrast of [0.8, 1, 1.25, 1.6, 1.9]) for (const cabin of [0, 0.7, 2.8]) for (const pivot of [0.18, 0.3]) for (const stops of [0, -1.6]) {

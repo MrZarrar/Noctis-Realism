@@ -16,6 +16,7 @@ if hasBaseLook then dofile(baseLook) end
 
 -- Shared with the scene pass. Colours are gains with neutral luminance
 NoctisScene = {
+  jumpSerial = 0, traffic = 'none found',
   folder = scripts .. 'noctis\\',
   active = false,
   scale = 1,                      -- from raw scene values to values with middle grey around 0.18
@@ -76,7 +77,11 @@ local lastStatus, lastButton, lastHue, lastLight, running = nil, nil, nil, nil, 
 local lerp, saturate, invSat = math.lerp, math.saturateN, math.lerpInvSat
 
 -- Picks a value by time of day. In a tunnel it is night at noon
-local tunnel = 0
+local tunnel, moodJumpSerial = 0, -1
+local lastX, lastY, lastZ, lastFocus
+ac.onCarJumped(-1, function (index)
+  if index == ac.getSim().focusedCar then NoctisScene.jumpSerial = NoctisScene.jumpSerial + 1 end
+end)
 local function byTime(day, twilight, night)
   return lerp(lerp(day, night, math.max(mood.night, tunnel)), twilight, mood.twilight * (1 - tunnel))
 end
@@ -85,7 +90,21 @@ local soaked -- how wet roads are, nil until the first frame
 local function updateMood(dt)
   local car = ac.getCar(math.max(0, ac.getSim().focusedCar))
   local open = car and car.rawAmbientOcclusion or 1
-  tunnel = tunnel + (invSat(open, 0.3, 0.08) - tunnel) * math.min(1, dt * 1.6)
+  local focus = ac.getSim().focusedCar
+  if car then
+    local p = car.position
+    if lastX and moodJumpSerial == NoctisScene.jumpSerial and (lastFocus ~= focus or car.justJumped
+        or (p.x - lastX)^2 + (p.y - lastY)^2 + (p.z - lastZ)^2 > 400) then
+      NoctisScene.jumpSerial = NoctisScene.jumpSerial + 1
+    end
+    lastX, lastY, lastZ, lastFocus = p.x, p.y, p.z, focus
+  end
+  local openness = invSat(open, 0.3, 0.08)
+  if moodJumpSerial ~= NoctisScene.jumpSerial then
+    moodJumpSerial, tunnel = NoctisScene.jumpSerial, openness
+  else
+    tunnel = tunnel + (openness - tunnel) * math.min(1, dt * 1.6)
+  end
   local y = pure.stellar.getSunDirection().y
   local overcast = saturate(pure.world.getOvercast())
   local fog = saturate(pure.world.getFog())
@@ -250,7 +269,7 @@ local function updateScene()
   s.scale = 0.45 / 0.01 * math.clampN(pure.exposure.getValue(), 0.005, 2) ^ 2.4
 
   -- Dry asphalt is matte: only a trace of strong lamps, near the horizon. On a wet road SSLR of CSP does most of the work
-  s.sheen = get('Road reflections') * byTime(0, 0.1, 0.24) * lerp(0.45, 1.8, math.min(1, mood.wet * 2)) * (1 - invSat(mood.wet, 0.5, 0.95))
+  s.sheen = get('Road reflections') * byTime(0, 0.1, 0.24) * lerp(0.18, 1.8, math.min(1, mood.wet * 2)) * (1 - invSat(mood.wet, 0.5, 0.95))
   -- In full rain wet.fx already mirrors the same lamps, sharper, so this pass is skipped
   if s.sheen < 0.02 then s.sheen = 0 end -- not worth the time
   s.roughness = lerp(0.07, 0.03, mood.wet)
@@ -330,7 +349,7 @@ local function updatePure()
   set('cloudsRM.contrast', byTime(1.12, 1.15, 1.05))
   set('cloudsRM.backlit', byTime(1.1, 1.4, 1))
   set('cloudsRM.saturation', byTime(1, 1.12, 0.85))
-  set('reflections.level', lerp(byTime(1.05, 1.12, 1.3), 1.35, mood.wet))
+  set('reflections.level', lerp(byTime(1.0, 1.05, 1.12), 1.35, mood.wet))
   set('reflections.saturation', byTime(1, 1.06, 1.08))
   -- Even light from everywhere takes the shade from under cars and makes them float, so there is no general lift of the night here
   set('nlp.level', byTime(1, 1, 1.15))
@@ -376,39 +395,41 @@ local function updateAir(dt)
     .. (sun and ', sun shafts' or '') .. (lights and ', headlight beams' or '')
   -- Every frame: Pure resets it to the initial text once its settings are loaded
   pure.script.ui.setString('Running', status)
+  pure.script.ui.setString('Traffic', NoctisScene.traffic)
   if status ~= lastStatus then
     lastStatus = status
-    ac.log('Noctis Realism 3.6: ' .. status)
+    ac.log('Noctis Realism 3.7: ' .. status)
   end
 end
 
 function init_pure_script()
-  pure.script.setVersion(3.5)
+  pure.script.setVersion(3.7)
   pure.script.setAuthor('MrZarrar')
   pure.script.resetSettingsWithNewVersion()
   if pure.system.isHDR() then pure.pp.forceYEBISBypass() end
 
   local add = pure.script.ui
   add.addPage('Noctis')
+  add.addStateString('Traffic', 'none found')
   add.addStateString('Running', 'CSP engine, sun shafts, headlight beams')
   if not hasBaseLook then add.addText('Pure base look was not found, install Pure 3.59 again') end
   add.addRadioButtons('Preset', 1, 'As set,Natural,Dreamy,Tokyo Night,Cinematic')
-  add.addSliderFloat('Noctis look', 1.41, 0, 2, 'Colour and depth of Noctis over Pure. 0 turns these off for comparison')
+  add.addSliderFloat('Noctis look', 1.15, 0, 2, 'Colour and depth of Noctis over Pure. 0 turns these off for comparison')
   add.addSliderFloat('Camera look', 0.71, 0, 1.6, 'As if filmed: black shade, lamps and sunlight that burn out, strong colours. 0 is how eyes see it')
   add.addSliderFloat('Chase camera', 1.59, 0, 2, 'Camera behind the car: how much it feels acceleration, braking, corners and speed. 0 is a fixed one')
-  add.addSliderFloat('Cockpit speed', 1, 0, 2, 'Speed felt from the cockpit: the view widens and the world streaks past. 0 is off')
-  add.addSliderFloat('Lamp stars', 0.02, 0, 3, 'Small stars around lamps, as a lens draws them')
+  add.addSliderFloat('Cockpit speed', 2, 0, 2, 'Speed felt from the cockpit: the view widens and the world streaks past. 0 is off')
+  add.addSliderFloat('Lamp stars', 0, 0, 3, 'Small stars around lamps, as a lens draws them')
   add.addSliderFloat('Wet look', 0.99, 0, 2, 'Puddles and damp asphalt in rain and until the road has dried. Only looks, grip does not change. 0 leaves it to the game')
-  add.addSliderFloat('Surface detail', 1.19, 0, 2, 'Grain, relief and stains of asphalt and concrete on any map')
-  add.addSliderFloat('Bounced light', 0.88, 0, 2.5, 'Lit walls, tail lights and signs light what is next to them')
-  add.addSliderFloat('Car shine', 1, 0, 2.5, 'Lamps slide over the paint of all cars, yours too')
+  add.addSliderFloat('Surface detail', 0.58, 0, 2, 'Grain, relief and stains of asphalt and concrete on any map')
+  add.addSliderFloat('Bounced light', 0.54, 0, 2.5, 'Lit walls, tail lights and signs light what is next to them')
+  add.addSliderFloat('Car shine', 1.3, 0, 2.5, 'Lamps slide over the paint of all cars, yours too')
   add.addSliderFloat('Shade under cars', 1, 0, 1.6, 'Traffic stands on the road in place of floating')
-  add.addSliderFloat('Mood', 0.7, 0, 2, 'Higher is darker and more dramatic, lower shows more')
-  add.addSliderFloat('Atmosphere', 1.28, 0, 2.6, 'Haze that separates near from far and carries light')
+  add.addSliderFloat('Mood', 1.5, 0, 2, 'Higher is darker and more dramatic, lower shows more')
+  add.addSliderFloat('Atmosphere', 1.34, 0, 2.6, 'Haze that separates near from far and carries light')
   add.addSliderFloat('Dreamy sky', 1.26, 0, 1.8, 'Photographed skies at dusk and at night, higher is more colourful. 0 is the plain sky')
-  add.addSliderFloat('Living clouds', 1.56, 0, 2, 'Clouds of dusk and night move, form and dissolve. 0 holds them still')
-  add.addSliderInteger('Evening mood', 0, 0, 6, 'Colour of sunsets. 0 by chance, 1 as photographed, 2 pink haze, 3 deep red, 4 purple storm, 5 amber, 6 blue hour')
-  add.addSliderFloat('Moonlight', 1, 0, 3, 'Light and a faint ring around the moon, and clouds that it lights')
+  add.addSliderFloat('Living clouds', 1.57, 0, 2, 'Clouds of dusk and night move, form and dissolve. 0 holds them still')
+  add.addSliderInteger('Evening mood', 3, 0, 6, 'Colour of sunsets. 0 by chance, 1 as photographed, 2 pink haze, 3 deep red, 4 purple storm, 5 amber, 6 blue hour')
+  add.addSliderFloat('Moonlight', 1.32, 0, 3, 'Light and a faint ring around the moon, and clouds that it lights')
   add.addSliderFloat('Light rays', 1, 0, 3, 'Rays of a low sun between buildings and trees')
   add.addSliderFloat('Aurora', 1.06, 0, 2, 'Northern lights at night while it snows')
   add.addCheckbox('Aurora every night', false, 'Also without snow')
@@ -419,10 +440,10 @@ function init_pure_script()
   add.addSliderFloat('Lightning', 1, 0, 2, 'Flashes in thunderstorms. 0 for none')
   add.addSliderFloat('Rainbow', 1, 0, 3, 'After rain, when the sun comes out')
   add.addSliderFloat('Low mist', 1, 0, 3, 'Drifting mist on the ground at dawn, dusk and night, and after rain. Lamps light it')
-  add.addSliderFloat('Film look', 1.14, 0, 2, 'Red halation around lamps, fine grain and slightly darker corners')
+  add.addSliderFloat('Film look', 0.8, 0, 2, 'Red halation around lamps, fine grain and slightly darker corners')
   add.addSliderFloat('Lamp glow', 0.32, 0, 6, 'Halos around street lamps, headlights and tail lights')
-  add.addSliderFloat('Contrast', 1.1, 0.6, 1.6, 'Contrast around middle grey')
-  add.addSliderFloat('Local contrast', 2.07, 0, 3, 'Depth of asphalt, concrete and clouds')
+  add.addSliderFloat('Contrast', 1.05, 0.6, 1.6, 'Contrast around middle grey')
+  add.addSliderFloat('Local contrast', 1.3, 0, 3, 'Depth of asphalt, concrete and clouds')
   add.addSliderFloat('Colour', 1.03, 0, 2, 'Vivid colours are changed less')
   add.addSliderFloat('Paint colour', 1.02, 0, 1.4, 'Takes white shine off car paint under lamps, so yellow stays yellow. 0 is how the game draws it')
   add.addSliderFloat('White balance', 0.79, 0, 1.8, 'How far eyes get used to orange street light. 0 leaves everything orange')
@@ -509,6 +530,7 @@ local function rememberAmbient(dt)
 end
 
 function update_pure_script(dt)
+  updateMood(dt)
   local ok, err = pcall(assignSkies)
   if not ok then
     skiesReady = true
@@ -523,7 +545,7 @@ function update_pure_script(dt)
   end
   -- Reflected sky by day is far too dim for linear light otherwise
   local day = pure.mod.twilight(0)
-  pure.config.set('reflections.sky.luminance', 1 + 3.5 * day ^ 4, true)
+  pure.config.set('reflections.sky.luminance', 1 + lerp(1.5, 3.5, mood.wet) * day ^ 4, true)
   pure.config.set('reflections.sky.gamma', 1 + 0.4 * day ^ 2, true)
 
   preset = presets[math.floor(rawGet('Preset') + 0.5)] or presets[1]
@@ -539,7 +561,6 @@ function update_pure_script(dt)
     running = 1e6
     ac.log('Noctis Realism: ambient light is not kept per car, ' .. tostring(why))
   end
-  updateMood(dt)
   NoctisScene.mood = mood
   local button = get('Capture frame for tuning')
   if lastButton ~= nil and button ~= lastButton then NoctisScene.capture = true end

@@ -47,7 +47,7 @@ float4 main(PS_IN pin) {
   float3 colour = -1;
   bool under = false;
   [loop]
-  for (int i = 0; i < 46; ++i) {
+  for (int i = 0; i < 32; ++i) {
     float3 p = pos + dir * t;
     uv = project(p);
     if (p.z < 0.5 || any(uv < 0.002 || uv > 0.998)) break;
@@ -59,7 +59,7 @@ float4 main(PS_IN pin) {
     if (!ground && behind > 0 && behind < 0.35 + (t - before) * 1.2) {
       float a = before, b = t;
       [unroll]
-      for (int j = 0; j < 5; ++j) {
+      for (int j = 0; j < 3; ++j) {
         float m = (a + b) * 0.5;
         p = pos + dir * m;
         uv = project(p);
@@ -79,7 +79,7 @@ float4 main(PS_IN pin) {
     // Close behind something thick: the underside of a car, which the screen does not show. It is dark there
     under = under || !ground && behind > 0 && t < 2.5 && p.z - behind > gWet.z;
     before = t;
-    t *= 1.21;
+    t *= 1.27;
   }
   if (colour.r < 0) {
     // Sky, or something outside of the screen: average light from around the edge the ray left through

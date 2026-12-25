@@ -1,7 +1,11 @@
 // Boxes around the nearest cars, camera at the origin, axes of the view. For car i: A centre and half width, B direction and half
 // length, C up and half height. Half width 0: no car. E: x spray it throws up, y how much its way bends, z 1 for traffic, whose paint hardly
 // mirrors anything, less for cars of other players, 0 for the own one
-#define NR_CARS(DO) DO(0) DO(1) DO(2) DO(3) DO(4) DO(5) DO(6) DO(7) DO(8) DO(9) DO(10) DO(11) DO(12) DO(13) DO(14) DO(15)
+#define NR_CARS(DO, COUNT) \
+  [branch] if (COUNT > 0)  { DO(0) DO(1) DO(2) DO(3) } \
+  [branch] if (COUNT > 4)  { DO(4) DO(5) DO(6) DO(7) } \
+  [branch] if (COUNT > 8)  { DO(8) DO(9) DO(10) DO(11) } \
+  [branch] if (COUNT > 12) { DO(12) DO(13) DO(14) DO(15) }
 
 // x: 1 inside of a car, y: how much of the light from the sky a car takes from the ground next to and below it, z: x times E.z, w: height
 // over the ground
@@ -18,14 +22,16 @@ void __nr_car(float3 pos, float3 normal, float4 a, float4 b, float4 c, float pla
     r.z = max(r.z, inside * plain);
     if (inside > 0.5) r.w = low;
     float2 away = max(q.xz - size + float2(0.25, 0.35), 0);
-    r.y = max(r.y, exp(-dot(away, away) * 5.5) * (1 - smoothstep(0.25, 0.55, abs(low))));
+    float2 tyre = (q.xz - size * float2(0.82, 0.61)) * float2(5.5, 3.8);
+    float contact = max(0.72 * exp(-dot(away, away) * 7), exp(-dot(tyre, tyre)));
+    r.y = max(r.y, contact * (1 - smoothstep(0.12, 0.42, abs(low))));
   }
 }
 
 float4 __nr_cars(float3 pos, float3 normal) {
   float4 r = 0;
 #define NR_CAR(i) __nr_car(pos, normal, gCarA##i, gCarB##i, gCarC##i, gCarE##i.z, r);
-  NR_CARS(NR_CAR)
+  NR_CARS(NR_CAR, gCarCount)
   return r;
 }
 
@@ -41,7 +47,7 @@ float __nr_track(float3 pos, float4 a, float4 b, float4 c, float bend) {
 float __nr_tracks(float3 pos) {
   float r = 0;
 #define NR_TRACK(i) r = max(r, __nr_track(pos, gCarA##i, gCarB##i, gCarC##i, gCarE##i.y));
-  NR_CARS(NR_TRACK)
+  NR_CARS(NR_TRACK, gTrailCount)
   return r;
 }
 
@@ -54,5 +60,5 @@ void __nr_onCar(float3 pos, float3 normal, float4 a, float4 b, float4 c, inout f
 void __nr_carPlace(float3 pos, float3 normal, out float3 at, out float3 n) {
   at = 0; n = float3(0, 1, 0);
 #define NR_PLACE(i) __nr_onCar(pos, normal, gCarA##i, gCarB##i, gCarC##i, at, n);
-  NR_CARS(NR_PLACE)
+  NR_CARS(NR_PLACE, gCarCount)
 }

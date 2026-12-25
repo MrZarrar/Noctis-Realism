@@ -69,6 +69,6 @@ if __name__ == '__main__':
         c, cloud = grade(n, sys.argv[1], s); al = np.clip(cloud if n.startswith('night_clear') else np.maximum(cloud, sm(.7, 1.1, lum(c) / SKIES[n]['level'] / .4)), 0, 1)
         o = np.concatenate([(c / 1.5) ** (1 / 3), al], -1)
         # Channel by channel: with alpha Pillow drops colour where it is 0
-        if s == 1: o = np.clip(np.stack([np.asarray(Image.fromarray(o[..., i].astype('f4')).resize((8192, 2048), Image.BICUBIC)) for i in range(4)], -1), 0, 1)
+        if s == 1: o = np.clip(np.stack([np.asarray(Image.fromarray(o[..., i].astype('f4')).resize((4096, 1024), Image.BICUBIC)) for i in range(4)], -1), 0, 1)
         assert (o[..., :3].max(-1) > .02).all(), n + ' has holes'
         Image.fromarray((o * 255 + .5).astype('u1')).save(os.path.join(sys.argv[2], n + '.png'))

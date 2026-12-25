@@ -40,10 +40,11 @@ function script.update(dt, cameraIndex)
   local pos, look, side, up = car.transform.position, car.look, car.side, car.up
 
   -- A car that was moved to another place takes the camera with it
-  if (pos - lastPos):lengthSquared() > 400 then
+  if car.justJumped or (pos - lastPos):lengthSquared() > 400 then
     for _, s in ipairs(springs) do s.reset() end
     velocity:set(car.velocity)
     fast, lastGear = 0, car.gear
+    rough = 0
   end
   lastPos:set(pos)
 
@@ -73,14 +74,51 @@ function script.update(dt, cameraIndex)
   -- The view opens with speed. The camera comes closer meanwhile, so the car keeps its size and only the world rushes past
   fast = smooth(fast, math.saturateN((speed - 40) / 260), 1.6, dt)
   local fov = 56 + (17 * fast ^ 1.15 + clamp(ahead, 0, 1) * 2.5 * moving) * math.min(strength, 1.4)
-  -- How much taller than a sports car it is
-  local size = car.aabbSize
-  local over = size and math.max(0, size.y - 1.35) or 0
-  local distance = (parameters.distance + 1.6) * (1 - 0.55 * (1 - math.tan(math.rad(28)) / math.tan(math.rad(fov / 2)))) + away
-  distance = math.max(distance, (parameters.distance + 1.6) * (over > 0.1 and 0.85 or 0.7))
-  local height = parameters.height - 0.3 - 0.14 * fast * strength
-  -- Tall cars: the camera has to look over the roof, or the road ahead is hidden. car.aabbSize: size of the car
-  height = math.max(height, size and size.y + 0.25 + over * 0.9 or 0)
+  local near = cameraIndex == 1
+  local size, mid = car.aabbSize, car.aabbCenter
+  local origin = car.position or pos
+
+  -- Ground relative to the vehicle model origin.
+  local ground = 0
+  if car.wheels then
+    for i = 0, 3 do
+      local w = car.wheels[i]
+      ground = ground
+        + (math.dot(w.position - origin, up) - w.tyreRadius) / 4
+    end
+
+    if ground ~= ground or ground < -1 or ground > 0.3 then
+      ground = 0
+    end
+  end
+
+  local roof = size and size.y or 1.35
+  if mid and size then
+    roof = math.max(roof, mid.y + size.y * 0.5 - ground)
+  end
+
+  local t = clamp((roof - 1.2) / 0.55, 0, 1)
+  local half = size and size.z * 0.5 or 2.25
+
+  -- Longer arm for taller vehicles.
+  local base = parameters.distance + 2.05 + 0.90 * t
+
+  local height = roof + (
+    near and 0.26 + 0.08 * t
+         or 0.22 + 0.06 * t
+  )
+
+  -- Preserve the speed effect with less movement towards the roof.
+  local zoom = 1 - math.tan(math.rad(28))
+    / math.tan(math.rad(fov * 0.5))
+
+  local distance = math.max(
+    base * (1 - 0.24 * zoom) + away,
+    half + height / math.tan(math.rad(fov * 0.5 + 7))
+  )
+
+  local pivot = origin + up * ground
+    + look * (mid and mid.z or 0)
 
   -- Slides: the camera looks along the way the car goes. At walking pace it stays behind the car
   local pace = #velocity
@@ -95,10 +133,31 @@ function script.update(dt, cameraIndex)
   local shake = (fast ^ 2.2 * 0.55 + rough * 0.5) * cfg.SHAKE * strength
   local function wobble(rate, seed) return math.perlin(clock * rate + seed, 2) end
 
-  local position = pos + side * (shift + wobble(5.3, 3) * 0.012 * shake) + (side * sin - look * cos) * distance + vec3(0, height + wobble(6.1, 40) * 0.016 * shake, 0)
-  -- Looks further ahead and a bit higher over a tall car, so the road stays in the picture
-  local direction = (pos + look * (1 + over * 6) + up * (1 - math.abs(lookAround) + over * 0.5) - position):normalize()
-  direction:rotate(quat.fromAngleAxis(math.rad(5 - parameters.pitch + tip * 0.6 + wobble(4.7, 80) * 0.16 * shake), side))
+  local back = side * sin - look * cos
+
+  local eye = height
+    + wobble(6.1, 40) * 0.016 * shake
+
+  local position = pivot
+    + back * distance
+    + up * eye
+    + side * (shift + wobble(5.3, 3) * 0.012 * shake)
+
+  -- Fixed resting pitch with the original dive spring.
+  local down = (near and 5.5 or 3.5)
+    + 0.6 * tip
+    + wobble(4.7, 80) * 0.16 * shake
+
+  -- Keep the rear bumper inside the bottom of the frame.
+  down = math.max(
+    down,
+    math.deg(math.atan(eye / (distance - half)))
+      + 1 - fov * 0.5
+  )
+
+  local direction = (
+    back * -1 - up * math.tan(math.rad(down))
+  ):normalize()
 
   ac.Camera.position = position
   ac.Camera.direction = direction

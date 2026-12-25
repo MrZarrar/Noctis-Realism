@@ -2,7 +2,7 @@
 colour part numerically, parses the Lua, runs the filter script in a Lua VM with a mocked Pure, checks CSP calls against the
 installed SDK, Pure calls against the owner's own copy of Pure, and all profile keys against the installed CSP.
 Usage: python tools/check_static.py [folder with Pure, defaults to the game folder]"""
-import glob, json, os, re, shutil, subprocess, sys, tempfile
+import glob, json, os, re, shutil, struct, subprocess, sys, tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 AC = r'C:\Program Files (x86)\Steam\steamapps\common\assettocorsa'
@@ -22,7 +22,7 @@ STUB = '''
 SamplerState samLinear, samLinearSimple, samLinearClamp, samPointClamp;
 struct PS_IN { float4 PosH : SV_POSITION; float2 Tex : TEXCOORD0; };
 cbuffer cb : register(b0) {
-  float4 gView, gUp, gParams, gTexel, gToWorldX, gToWorldZ, gSheen, gWhite, gLow, gHigh, gTone, gLook, gLand, gSky, gAir, gCityLow, gCityHigh, gWet, gSun, gMoon, gSkyLow, gSkyHigh, gSkyLit, gSkyShade, gMix, gTurn, gHaze, gMaterial, gCabin, gMist, gFilm, gAmbient, gCabS, gCabU, gCabL, gCarA0, gCarB0, gCarC0, gCarA1, gCarB1, gCarC1, gCarA2, gCarB2, gCarC2, gCarA3, gCarB3, gCarC3, gCarA4, gCarB4, gCarC4, gCarA5, gCarB5, gCarC5, gCarA6, gCarB6, gCarC6, gCarA7, gCarB7, gCarC7; float gScale, gSunset, gPaint; float4x4 gTexToCamera, gRoof; float4 gSpeed, gFit, gCamera, gRoofAt, gDrift, gTintLow, gTintHigh, gSky2, gSnow, gCity, gSunWorld, gMoonWorld, gCarA8, gCarB8, gCarC8, gCarA9, gCarB9, gCarC9, gCarA10, gCarB10, gCarC10, gCarA11, gCarB11, gCarC11, gCarA12, gCarB12, gCarC12, gCarA13, gCarB13, gCarC13, gCarA14, gCarB14, gCarC14, gCarA15, gCarB15, gCarC15, gCarE0, gCarE1, gCarE2, gCarE3, gCarE4, gCarE5, gCarE6, gCarE7, gCarE8, gCarE9, gCarE10, gCarE11, gCarE12, gCarE13, gCarE14, gCarE15;
+  float4 gView, gUp, gParams, gTexel, gToWorldX, gToWorldZ, gSheen, gWhite, gLow, gHigh, gTone, gLook, gLand, gSky, gAir, gCityLow, gCityHigh, gWet, gSun, gMoon, gSkyLow, gSkyHigh, gSkyLit, gSkyShade, gMix, gTurn, gHaze, gMaterial, gCabin, gMist, gFilm, gAmbient, gCabS, gCabU, gCabL, gCarA0, gCarB0, gCarC0, gCarA1, gCarB1, gCarC1, gCarA2, gCarB2, gCarC2, gCarA3, gCarB3, gCarC3, gCarA4, gCarB4, gCarC4, gCarA5, gCarB5, gCarC5, gCarA6, gCarB6, gCarC6, gCarA7, gCarB7, gCarC7; float gScale, gSunset, gPaint, gCarCount, gTrailCount; float4x4 gTexToCamera, gRoof; float4 gSpeed, gFit, gCamera, gRoofAt, gDrift, gTintLow, gTintHigh, gSky2, gSnow, gCity, gSunWorld, gMoonWorld, gCarA8, gCarB8, gCarC8, gCarA9, gCarB9, gCarC9, gCarA10, gCarB10, gCarC10, gCarA11, gCarB11, gCarC11, gCarA12, gCarB12, gCarC12, gCarA13, gCarB13, gCarC13, gCarA14, gCarB14, gCarC14, gCarA15, gCarB15, gCarC15, gCarE0, gCarE1, gCarE2, gCarE3, gCarE4, gCarE5, gCarE6, gCarE7, gCarE8, gCarE9, gCarE10, gCarE11, gCarE12, gCarE13, gCarE14, gCarE15;
 }
 '''
 TEX = {
@@ -34,7 +34,7 @@ TEX = {
     'cabin_light.fx': 'Texture2D txInput, txBefore;',
     'mirror_sky.fx': 'Texture2D txDuskGold, txDuskRose, txNightClear, txNightClouds; Texture3D txNoise3D;',
     'star.fx': 'Texture2D txInput; Texture2D<float> txDepth;',
-    'white.fx': 'Texture2D txInput, txBefore;',
+    'white.fx': 'Texture2D txInput, txBefore; Texture2D<float> txDepth;',
     'spray.fx': 'Texture2D<float> txDepth; Texture3D txNoise3D;',
     'rays.fx': 'Texture2D txInput; Texture2D<float> txDepth;',
     'cabin_shadow.fx': 'Texture2D txSurface, txCabinLight; Texture2D<float> txDepth;',
@@ -61,9 +61,20 @@ for name, tex in TEX.items():
     slots = re.search(r'Approximately (\d+) instruction', p.stdout)
     report('shader %s%s' % (name, ' ~%s instructions' % slots.group(1) if slots else ''), p.returncode == 0, p.stderr)
 
+# Original DX10 BC7 mip 1 becomes mip 0. Include the two sub-block tail levels.
+skies = [path for pattern in ('dusk_*.dds', 'night_*.dds') for path in glob.glob(os.path.join(NOCTIS, pattern))]
+def valid_sky(path):
+    with open(path, 'rb') as source:
+        header = source.read(148)
+    return (os.path.getsize(path) == 5592612 and header[:4] == b'DDS ' and header[84:88] == b'DX10'
+            and struct.unpack_from('<5I', header, 12) == (1024, 4096, 4194304, 1, 13)
+            and struct.unpack_from('<I', header, 128)[0] == 98)
+report('eight 4096x1024 BC7 skies with 13 mip levels', len(skies) == 8 and all(map(valid_sky, skies)))
+
 # ---- Lua
 lua_files = glob.glob(SCRIPTS + '/**/*.lua', recursive=True)
 apps = glob.glob(os.path.join(ROOT, 'mod', 'apps', 'lua', '*', '*.lua'))
+apps.append(os.path.join(ROOT, 'tools', 'traffic_probe', 'traffic_probe.lua'))
 cache = os.path.join(tempfile.gettempdir(), 'nr-luaparse')
 if not os.path.isdir(os.path.join(cache, 'node_modules', 'fengari')):
     os.makedirs(cache, exist_ok=True)
@@ -114,12 +125,15 @@ def ini_keys(path):
         if m: found.add((section, m.group(1)))
     return found
 schema, bad = {}, []
+video = os.path.expanduser('~/Documents/Assetto Corsa/cfg/video.ini')
+if os.path.isfile(video):
+    schema['video.ini'] = ini_keys(video)
 profiles = json.loads(read(os.path.join(ROOT, 'config', 'profiles.json')))
 for name, edits in profiles.items():
     ids = [(e['file'], e['section'], e['key']) for e in edits]
     if len(ids) != len(set(ids)): bad.append(name + ': duplicates')
     for file, section, key in ids:
-        if file == 'video.ini': continue
+        if file == 'video.ini' and file not in schema: continue
         if file not in schema: schema[file] = ini_keys(os.path.join(AC, 'extension', 'config', os.path.basename(file)))
         if (section, key) not in schema[file]: bad.append('%s: %s [%s] %s' % (name, file, section, key))
     if not os.path.exists(os.path.join(ROOT, 'config', 'pure', name + '.ini')): bad.append(name + ': no Pure config')

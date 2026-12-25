@@ -25,7 +25,7 @@ float2 __nr_life(float3 dir) {
 float4 __nr_cloud(Texture2D tx, float2 uv, float mip, float thick) {
   float4 c = __nr_photo(tx, uv, mip);
   // Against its own soft version a cloud thins out into a veil or builds up
-  [branch] if (mip < 1 && abs(thick - 1) > 0.04) c = max(lerp(__nr_photo(tx, uv, 5.5), c, thick), 0);
+  [branch] if (mip < 1 && abs(thick - 1) > 0.04) c = max(lerp(__nr_photo(tx, uv, 4.5), c, thick), 0);
   return c;
 }
 

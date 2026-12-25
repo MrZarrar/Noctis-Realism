@@ -6,9 +6,9 @@ float4 main(PS_IN pin) {
   float4 sum = 0;
   float weights = 0, limit = s.a < 0 ? 0.02 - 0.03 * s.a : 0.06 * s.a + 0.1;
   [unroll]
-  for (int y = -2; y <= 2; ++y) {
+  for (int y = -1; y <= 1; ++y) {
     [unroll]
-    for (int x = -2; x <= 2; ++x) {
+    for (int x = -1; x <= 1; ++x) {
       float2 uv = pin.Tex + float2(x, y) * gTexel.xy * gParams.x;
       float4 o = txSurface.SampleLevel(samPointClamp, uv, 0);
       float w = saturate(1 - abs(o.a - s.a) / limit) * saturate(dot(o.rgb, s.rgb) * 2 - 0.6) * (o.a * s.a > 0 ? 1 : 0) + (x == 0 && y == 0 ? 0.01 : 0);

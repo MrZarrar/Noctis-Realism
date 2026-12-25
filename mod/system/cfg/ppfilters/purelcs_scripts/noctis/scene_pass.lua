@@ -24,7 +24,8 @@ local isTraffic = {}
 local moved = {}
 local function realSpeed(car, dt)
   local m, p = moved[car.index], car.position
-  if not m then
+  if car.index == 0 then return car.speedMs end
+  if not m or car.justJumped then
     moved[car.index] = { x = p.x, y = p.y, z = p.z, time = 0, speed = car.speedMs }
     return car.speedMs
   end
@@ -33,7 +34,7 @@ local function realSpeed(car, dt)
     local x, y, z = p.x - m.x, p.y - m.y, p.z - m.z
     local v = math.sqrt(x * x + y * y + z * z) / m.time
     -- Faster than any car: it was moved to another place
-    if v < 140 then m.speed = m.speed + (v - m.speed) * 0.5 end
+    if v >= 140 or v ~= v then m.speed = car.speedMs else m.speed = m.speed + (v - m.speed) * 0.5 end
     m.x, m.y, m.z, m.time = p.x, p.y, p.z, 0
   end
   return math.max(m.speed, car.speedMs)
@@ -42,45 +43,88 @@ local function toView(out, x, y, z, w)
   out:set(x * camSide.x + y * camSide.y + z * camSide.z, x * camUp.x + y * camUp.y + z * camUp.z, x * camLook.x + y * camLook.y + z * camLook.z, w)
 end
 local bend = vec4()
-local function updateCars(interior, s)
+local loaded, discover = pcall(dofile, folder .. 'traffic.lua')
+local retained, pool = {}, {}
+local function candidate(car, key, pos, distance, focused, trails)
+  local visible = focused or ac.isVisibleInMainCamera(pos, 6, false)
+  if not visible and not (trails and ac.isVisibleInMainCamera(pos, 50, false)) then return end
+  local i = #nearest + 1
+  local v = pool[i] or {}
+  pool[i], nearest[i] = v, v
+  v.car, v.key, v.visible = car, key, visible
+  v.score = focused and -1 or distance * (retained[key] and 0.85 or 1) + (visible and 0 or 160)
+end
+
+local function nearer(a, b) return a.score < b.score end
+
+local function updateCars(interior, s, b)
+  local start = os.preciseClock()
   table.clear(nearest)
   local sim = ac.getSim()
+  local trails = math.max(s.wet.x, s.snow.x) > 0.02 or s.spray > 0.01
   for i = 0, sim.carsCount - 1 do
     local car = ac.getCar(i)
-    if car and car.isActive and car.distanceToCamera < 160 and not (interior and i == sim.focusedCar) then nearest[#nearest + 1] = car end
-  end
-  table.sort(nearest, function (a, b) return a.distanceToCamera < b.distanceToCamera end)
-  for i = 0, 15 do
-    local car, box = nearest[i + 1], cars[i]
-    if car then
-      local p, u, l, m, h = car.position, car.up, car.look, car.aabbCenter, car.aabbSize
-      -- The box comes from the collider, which ends above the ground, and origin of a car is somewhere in it. Ground is below the wheels
-      local ground = 0
-      for w = 0, 3 do
-        local wheel = car.wheels[w]
-        local q = wheel.position
-        ground = ground + ((q.x - p.x) * u.x + (q.y - p.y) * u.y + (q.z - p.z) * u.z - wheel.tyreRadius) / 4
-      end
-      if ground ~= ground or ground < -1 or ground > 0.3 then ground = 0 end
-      local half = math.max(m.y + h.y / 2 - ground, 0.9) / 2
-      local y = ground + half
-      toView(box.a, p.x + u.x * y + l.x * m.z - camPos.x, p.y + u.y * y + l.y * m.z - camPos.y, p.z + u.z * y + l.z * m.z - camPos.z, h.x / 2)
-      toView(box.b, l.x, l.y, l.z, h.z / 2)
-      toView(box.c, u.x, u.y, u.z, half)
-      local k = car.index
-      if isTraffic[k] == nil then isTraffic[k] = (ac.getCarID(k) or ''):find('traffic') and 1 or 0.45 end
-      -- How the way behind a car bends: change of direction per metre, sideways
-      local w, speed, across = car.angularVelocity, realSpeed(car, sim.dt), 0
-      if speed > 4 and w then
-        toView(bend, (w.y * l.z - w.z * l.y) / speed, (w.z * l.x - w.x * l.z) / speed, (w.x * l.y - w.y * l.x) / speed, 0)
-        local B, C = box.b, box.c
-        across = bend.x * (B.y * C.z - B.z * C.y) + bend.y * (B.z * C.x - B.x * C.z) + bend.z * (B.x * C.y - B.y * C.x)
-      end
-      box.e:set(math.min(1, math.max(0, speed - 5) / 20) * s.spray, math.clampN(across == across and across or 0, -0.03, 0.03), k == sim.focusedCar and 0 or isTraffic[k], 0)
-    else
-      box.a.w = 0
+    local focused = i == sim.focusedCar
+    if car and not (interior and focused) and (focused or (car.isActive and car.distanceToCamera < 160)) then
+      candidate(car, i, car.position, car.distanceToCamera, focused, trails)
     end
   end
+  if loaded and discover then
+    local found, status = discover(sim, camPos, s.jumpSerial, start)
+    s.traffic = status
+    for _, v in ipairs(found) do candidate(v, v, v.position, v.distance, false, trails) end
+  else
+    s.traffic = 'disabled'
+  end
+  table.sort(nearest, nearer)
+  table.clear(retained)
+  local bodies, spray = 0, 0
+  for i = 0, 15 do
+    local item, box = nearest[i + 1], cars[i]
+    if item then
+      local car = item.car
+      retained[item.key] = true
+      if item.visible then bodies = i + 1 end
+      if type(item.key) == 'table' then
+        local p, l, u = car.position, car.look, car.up
+        toView(box.a, p.x - camPos.x, p.y - camPos.y, p.z - camPos.z, car.width * 0.5)
+        toView(box.b, l.x, l.y, l.z, car.length * 0.5)
+        toView(box.c, u.x, u.y, u.z, car.height * 0.5)
+        box.e:set(math.clampN((car.speed - 5) / 20, 0, 1) * s.spray, car.bend, 1, 0)
+      else
+        local p, u, l, m, h = car.position, car.up, car.look, car.aabbCenter, car.aabbSize
+        -- The box comes from the collider, which ends above the ground, and origin of a car is somewhere in it. Ground is below the wheels
+        local ground = 0
+        for w = 0, 3 do
+          local wheel = car.wheels[w]
+          local q = wheel.position
+          ground = ground + ((q.x - p.x) * u.x + (q.y - p.y) * u.y + (q.z - p.z) * u.z - wheel.tyreRadius) / 4
+        end
+        if ground ~= ground or ground < -1 or ground > 0.3 then ground = 0 end
+        local half = math.max(m.y + h.y / 2 - ground, 0.9) / 2
+        local y = ground + half
+        toView(box.a, p.x + u.x * y + l.x * m.z - camPos.x, p.y + u.y * y + l.y * m.z - camPos.y, p.z + u.z * y + l.z * m.z - camPos.z, h.x / 2)
+        toView(box.b, l.x, l.y, l.z, h.z / 2)
+        toView(box.c, u.x, u.y, u.z, half)
+        local k = car.index
+        if isTraffic[k] == nil then isTraffic[k] = (ac.getCarID(k) or ''):find('traffic') and 1 or 0.45 end
+        -- How the way behind a car bends: change of direction per metre, sideways
+        local w, speed, across = car.angularVelocity, realSpeed(car, sim.dt), 0
+        if speed > 4 and w then
+          toView(bend, (w.y * l.z - w.z * l.y) / speed, (w.z * l.x - w.x * l.z) / speed, (w.x * l.y - w.y * l.x) / speed, 0)
+          local B, C = box.b, box.c
+          across = bend.x * (B.y * C.z - B.z * C.y) + bend.y * (B.z * C.x - B.x * C.z) + bend.z * (B.x * C.y - B.y * C.x)
+        end
+        box.e:set(math.min(1, math.max(0, speed - 5) / 20) * s.spray, math.clampN(across == across and across or 0, -0.03, 0.03), k == sim.focusedCar and 0 or isTraffic[k], 0)
+      end
+      if box.e.x > 0.02 then spray = i + 1 end
+    else
+      box.a.w, box.e.x = 0, 0
+    end
+  end
+  b.passScene.values.gCarCount = bodies
+  b.passScene.values.gTrailCount = trails and math.min(#nearest, 16) or 0
+  b.passSpray.values.gCarCount = spray
 end
 
 -- Axes of the car around the camera, and where the camera is in it
@@ -165,16 +209,15 @@ render.on('mirror.root.transparent', function ()
   if NoctisScene.active and NoctisScene.paint.x > 0.01 then render.fullscreenPass(mirrorSky) end
 end)
 
--- The track from above around the car, only its depth: what lies under a roof stays dry. Drawn again every 50 metres, and only in weather
--- that needs it
+-- Depth from above keeps covered roads dry. Defer the first redraw after a teleport.
 local roof = { at = vec3(0, 1e8, 0), matrix = mat4x4(), pos = vec4(), down = vec3(0, -1, 0), north = vec3(0, 0, 1), from = vec3() }
-local roofSize = 480
+local roofSize, roofRefreshDistance = 480, 85
 local function updateRoof(s)
   roof.pos:set(camPos.x, camPos.y, camPos.z, 0)
-  if roof.failed or math.max(s.wet.x, s.snow.x, s.skyTurn.z) < 0.01 then return end
+  if roof.failed or (roof.after and ac.getSim().frame < roof.after) or math.max(s.wet.x, s.snow.x, s.skyTurn.z) < 0.01 then return end
   if not roof.shot then
     local ok, err = pcall(function ()
-      roof.shot = ac.GeometryShot(ac.findNodes('trackRoot:yes'), vec2(1024, 1024), 1, true)
+      roof.shot = ac.GeometryShot(ac.findNodes('trackRoot:yes'), vec2(512, 512), 1, true)
       roof.shot:setShadersType(render.ShadersType.SampleDepth)
       roof.shot:setOrthogonalParams(vec2(roofSize, roofSize), 600)
       roof.shot:setGrass(false)
@@ -187,7 +230,7 @@ local function updateRoof(s)
     end
   end
   local dx, dz = camPos.x - roof.at.x, camPos.z - roof.at.z
-  if dx * dx + dz * dz > 2500 or math.abs(camPos.y - roof.at.y) > 60 then
+  if dx * dx + dz * dz > roofRefreshDistance ^ 2 or math.abs(camPos.y - roof.at.y) > 60 then
     roof.at:set(camPos.x, camPos.y, camPos.z)
     roof.from:set(camPos.x + camLook.x * 90, camPos.y + 200, camPos.z + camLook.z * 90)
     roof.shot:update(roof.from, roof.down, roof.north, 0)
@@ -226,7 +269,8 @@ local function create(size)
   local s = NoctisScene
   local b = {
     output = ui.ExtraCanvas(size, 1, none, hdr),
-    painted = ui.ExtraCanvas(size, 1, none, hdr),
+    half = half, hdr = hdr, none = none, jumpSerial = s.jumpSerial, resetWhite = true, resetCabin = true,
+    neutral = ui.ExtraCanvas(vec2(1, 1), 1, none, hdr),
     source = ui.ExtraCanvas(quarter, 1, none, hdr),
     sheenRaw = ui.ExtraCanvas(quarter, 1, none, hdr),
     sheen = ui.ExtraCanvas(quarter, 1, none, hdr),
@@ -237,19 +281,15 @@ local function create(size)
     glow = ui.ExtraCanvas(eighth, 1, none, hdr),
     glowWide = ui.ExtraCanvas(eighth, 1, none, hdr),
     glowTemp = ui.ExtraCanvas(eighth, 1, none, hdr),
-    wet = ui.ExtraCanvas(half, 1, none, hdr),
-    wetSoft = ui.ExtraCanvas(half, 1, none, hdr),
     baseRaw = ui.ExtraCanvas(small, 1, none, render.TextureFormat.R16.Float),
     base = ui.ExtraCanvas(small, 1, none, render.TextureFormat.R16.Float),
     road = ui.ExtraCanvas(half, 1, none, render.TextureFormat.R8.UNorm),
     cabinLight = ui.ExtraCanvas(vec2(4, 1), 1, none, render.TextureFormat.R32G32B32A32.Float),
     cabinBefore = ui.ExtraCanvas(vec2(4, 1), 1, none, render.TextureFormat.R32G32B32A32.Float),
     cabinParams = vec4(1, 0, 0, 0),
-    white = ui.ExtraCanvas(vec2(1, 1), 1, none, render.TextureFormat.R32G32B32A32.Float),
-    whiteBefore = ui.ExtraCanvas(vec2(1, 1), 1, none, render.TextureFormat.R32G32B32A32.Float),
+    white = ui.ExtraCanvas(vec2(2, 1), 1, none, render.TextureFormat.R32G32B32A32.Float),
+    whiteBefore = ui.ExtraCanvas(vec2(2, 1), 1, none, render.TextureFormat.R32G32B32A32.Float),
     whiteParams = vec4(1, 0, 0, 0),
-    star = ui.ExtraCanvas(quarter, 1, none, hdr),
-    starRaw = ui.ExtraCanvas(quarter, 1, none, hdr),
     starParams = vec4(12, 0.055, 0, 0),
     cabinShadowRaw = ui.ExtraCanvas(quarter, 1, none, render.TextureFormat.R8.UNorm),
     cabinShadow = ui.ExtraCanvas(quarter, 1, none, render.TextureFormat.R8.UNorm),
@@ -351,7 +391,8 @@ local function create(size)
     shader = folder .. 'sky.fx'
   }
   b.passWhite = {
-    async = true, cacheKey = 1, textures = { txInput = b.air, txBefore = b.whiteBefore }, values = { gParams = b.whiteParams }, shader = folder .. 'white.fx'
+    async = true, cacheKey = 2, textures = { txInput = b.air, txBefore = b.whiteBefore, ['txDepth.1'] = 'dynamic::pp::depth' },
+    values = { gParams = b.whiteParams, gSun = b.sun, gView = b.view }, shader = folder .. 'white.fx'
   }
   b.passStar = {
     async = true, cacheKey = 1, textures = { txInput = 'dynamic::pp::hdr', ['txDepth.1'] = 'dynamic::pp::depth' },
@@ -359,7 +400,7 @@ local function create(size)
   }
   b.passSpray = {
     async = true, cacheKey = 1, textures = { ['txDepth.1'] = 'dynamic::pp::depth', txNoise3D = folder .. 'noise3D.dds' },
-    values = { gView = b.view, gUp = b.up, gTexel = quarterTexel, gWet = s.wet, gParams = b.sprayParams }, shader = folder .. 'spray.fx'
+    values = { gCarCount = 0, gTrailCount = 0, gView = b.view, gUp = b.up, gTexel = quarterTexel, gWet = s.wet, gParams = b.sprayParams }, shader = folder .. 'spray.fx'
   }
   b.passRays = {
     async = true, cacheKey = 1, textures = { txInput = 'dynamic::pp::hdr', ['txDepth.1'] = 'dynamic::pp::depth' },
@@ -369,13 +410,14 @@ local function create(size)
     async = true, cacheKey = 1, textures = { ['txDepth.1'] = 'dynamic::pp::depth', txSurface = b.surface, txCabinLight = b.cabinLight },
     values = { gView = b.view, gUp = b.up, gWet = s.wet }, shader = folder .. 'cabin_shadow.fx'
   }
+  b.neutral:clear(rgbm(0, 0, 0, 1))
   b.passScene = {
     async = true, cacheKey = 1,
     textures = { txInput = 'dynamic::pp::hdr', ['txDepth.1'] = 'dynamic::pp::depth', txSheen = b.sheen, ['txBase.1'] = b.base, ['txRoof.1'] = b.base,
       txSheenWide = b.sheenWide, txAir = b.air, txGlow = b.glow, txGlowWide = b.glowWide,
-      txWet = b.wet, txWetSoft = b.wetSoft, txNoise3D = folder .. 'noise3D.dds',
-      txRoad = b.road, txWhite = b.white, txStar = b.star, txCabinLight = b.cabinLight, txCabinShadow = b.cabinShadow, txSpray = b.spray, txRays = b.rays, txSurface = b.surface, txBounce = b.bounce, txDuskGold = skies[1], txDuskRose = skies[2], txNightClear = skies[3], txNightClouds = skies[4] },
-    values = {
+      txWet = b.neutral, txWetSoft = b.neutral, txNoise3D = folder .. 'noise3D.dds',
+      txRoad = b.road, txWhite = b.white, txStar = b.neutral, txCabinLight = b.cabinLight, txCabinShadow = b.cabinShadow, txSpray = b.spray, txRays = b.rays, txSurface = b.surface, txBounce = b.bounce, txDuskGold = skies[1], txDuskRose = skies[2], txNightClear = skies[3], txNightClouds = skies[4] },
+    values = { gCarCount = 0, gTrailCount = 0,
       gView = b.view, gUp = b.up, gTexel = vec4(1 / size.x, 1 / size.y, 0, 0), gMaterial = s.material, gCabin = s.cabin, gMist = s.mist, gFilm = s.film, gAmbient = s.ambient, gCabS = cabin.side, gCabU = cabin.up, gCabL = cabin.look, gMix = s.skyMix, gTurn = s.skyTurn, gDrift = s.drift, gTintLow = s.tintLow, gTintHigh = s.tintHigh, gSky2 = s.sky2, gSnow = s.snow, gCity = s.city, gSheen = b.sheenValues, gScale = 1,
       gWhite = s.white, gLow = s.low, gHigh = s.high, gTone = s.tone, gLook = s.look, gLand = s.land, gSky = s.sky,
       gAir = s.air, gCityLow = s.cityLow, gCityHigh = s.cityHigh, gSun = b.sun, gSkyLow = s.skyLow, gSkyHigh = s.skyHigh, gSkyLit = s.skyLit, gSkyShade = s.skyShade, gMoon = b.moon, gSunset = 0, gPaint = 0, gHaze = s.skyHaze,
@@ -431,6 +473,12 @@ local function draw(params, exposure, mainPass, updateExposure, size, input)
   end
 
   local s = NoctisScene
+  if b.jumpSerial ~= s.jumpSerial then
+    b.jumpSerial, b.resetWhite, b.resetCabin = s.jumpSerial, true, true
+    thrust, speed.x = 0, 0
+    table.clear(moved)
+    roof.pos.w, roof.at.y, roof.after = 0, 1e8, ac.getSim().frame + 3
+  end
   local near, far = params.cameraNearPlane, params.cameraFarPlane
   local tanY = math.tan(params.cameraVerticalFOVRad / 2)
   ac.getCameraUpTo(camUp)
@@ -466,6 +514,7 @@ local function draw(params, exposure, mainPass, updateExposure, size, input)
   mirrorSky.values.gSunWorld:set(sun.x, sun.y, sun.z, 0)
   mirrorSky.values.gMoonWorld:set(moon.x, moon.y, moon.z, 0)
   if s.paint.x > 0.01 then
+    if not b.painted then b.painted = ui.ExtraCanvas(size, 1, b.none, b.hdr) end
     b.skyTexel:set(1 / size.x, 1 / size.y, s.skyTime, s.mood.night)
     b.passSky.textures.txInput = input
     b.passSky.values.gScale, b.passSky.values.gSunset = s.scale, s.skyColour
@@ -473,15 +522,20 @@ local function draw(params, exposure, mainPass, updateExposure, size, input)
   end
   b.passScene.values.gPaint, b.passScene.values.gSunset = paint, s.sunset
 
-  updateCars(ac.isInteriorView(), s)
+  updateCars(ac.isInteriorView(), s, b)
   updateCabin(s)
   updateRoof(s)
   updateSpeed(s, tanY * size.x / size.y, tanY)
-  if roof.shot then b.passScene.textures['txRoof.1'] = roof.shot:depth() end
+  if roof.shot then b.passScene.textures['txRoof.1'] = roof.shot:depth() or b.base end
   if not b.road:updateWithShader(b.passRoad) then return input end
-  b.passAverage.textures.txInput, b.passAverage.values.gScale = input, s.scale
-  if not (b.surfaceRaw:updateWithShader(b.passSurface) and b.surface:updateWithShader(b.passSmooth) and b.average:updateWithShader(b.passAverage)
-    and b.bounceRaw:updateWithShader(b.passBounce) and b.bounceMid:updateWithShader(b.passBlur1) and b.bounce:updateWithShader(b.passBlur2)) then return input end
+  if not (b.surfaceRaw:updateWithShader(b.passSurface) and b.surface:updateWithShader(b.passSmooth)) then return input end
+  local needBounce = s.material.w > 0.02 or s.cabin.w > 0
+  b.passScene.textures.txBounce = needBounce and b.bounce or b.neutral
+  if needBounce then
+    b.passAverage.textures.txInput, b.passAverage.values.gScale = input, s.scale
+    if not (b.average:updateWithShader(b.passAverage) and b.bounceRaw:updateWithShader(b.passBounce)
+      and b.bounceMid:updateWithShader(b.passBlur1) and b.bounce:updateWithShader(b.passBlur2)) then return input end
+  end
 
   local sheenReady = false
   if s.sheen > 0 then
@@ -505,17 +559,18 @@ local function draw(params, exposure, mainPass, updateExposure, size, input)
   b.glowParams.x = s.glowFrom
   if not b.airRaw:updateWithShader(b.passAir) or not b.glowRaw:updateWithShader(b.passGlow) then return input end
   b.air:gaussianBlurFrom(b.airRaw, 35)
+  -- Swap only after a successful draw so an async miss cannot advance history.
+  b.whiteParams.x = b.resetWhite and 1 or math.min(1, ac.getSim().dt * 0.9 + 0.001)
+  b.passWhite.textures.txBefore = b.white
+  if not b.whiteBefore:updateWithShader(b.passWhite) then return input end
   b.whiteBefore, b.white = b.white, b.whiteBefore
-  b.passWhite.textures.txBefore, b.passScene.textures.txWhite = b.whiteBefore, b.white
-  b.whiteParams.x = math.min(1, ac.getSim().dt * 0.9 + 0.001)
-  if not b.white:updateWithShader(b.passWhite) then return input end
+  b.passScene.textures.txWhite, b.resetWhite = b.white, false
   if s.cabin.w > 0 then
+    b.cabinParams.x = b.resetCabin and 1 or math.min(1, ac.getSim().dt * 9 + 0.02)
+    b.passCabin.textures.txBefore = b.cabinLight
+    if not b.cabinBefore:updateWithShader(b.passCabin) then return input end
     b.cabinBefore, b.cabinLight = b.cabinLight, b.cabinBefore
-    b.passCabin.textures.txBefore, b.passScene.textures.txCabinLight = b.cabinBefore, b.cabinLight
-    b.cabinParams.x = math.min(1, ac.getSim().dt * 9 + 0.02)
-    if not b.cabinLight:updateWithShader(b.passCabin) then return input end
-  end
-  if s.cabin.w > 0 then
+    b.passScene.textures.txCabinLight, b.resetCabin = b.cabinLight, false
     b.passCabinShadow.textures.txCabinLight = b.cabinLight
     if not b.cabinShadowRaw:updateWithShader(b.passCabinShadow) then return input end
     b.cabinShadow:gaussianBlurFrom(b.cabinShadowRaw, 15)
@@ -523,7 +578,10 @@ local function draw(params, exposure, mainPass, updateExposure, size, input)
   if s.spray > 0.01 then
     b.sprayParams.x = s.skyTime
     if not b.spray:updateWithShader(b.passSpray) then return input end
+  elseif b.sprayReady then
+    b.spray:clear(rgbm(0, 0, 0, 0))
   end
+  b.sprayReady = s.spray > 0.01
   if s.sky2.w > 0.001 then
     b.passRays.textures.txInput, b.passRays.values.gScale = input, s.scale
     if not b.raysRaw:updateWithShader(b.passRays) then return input end
@@ -532,20 +590,27 @@ local function draw(params, exposure, mainPass, updateExposure, size, input)
     b.rays:clear(rgbm(0, 0, 0, 0))
   end
   b.raysReady = s.sky2.w > 0.001
-  if s.camera.w > 0.001 then
+  if s.camera.w >= 0.06 then
+    if not b.star then
+      b.starRaw = ui.ExtraCanvas(b.quarter, 1, b.none, b.hdr)
+      b.star = ui.ExtraCanvas(b.quarter, 1, b.none, b.hdr)
+      b.passScene.textures.txStar = b.star
+    end
     b.passStar.textures.txInput, b.passStar.values.gScale = input, s.scale
     if not b.starRaw:updateWithShader(b.passStar) then return input end
     b.star:gaussianBlurFrom(b.starRaw, 7)
-  elseif b.starReady then
-    b.star:clear(rgbm(0, 0, 0, 0))
   end
-  b.starReady = s.camera.w > 0.001
   b.glow:gaussianBlurFrom(b.glowRaw, 15)
   -- Twice, or edges of the kernel show up as straight lines in the sky
   b.glowTemp:gaussianBlurFrom(b.glowRaw, 63)
   b.glowWide:gaussianBlurFrom(b.glowTemp, 63)
 
   if s.wet.x > 0 then
+    if not b.wet then
+      b.wet = ui.ExtraCanvas(b.half, 1, b.none, b.hdr)
+      b.wetSoft = ui.ExtraCanvas(b.half, 1, b.none, b.hdr)
+      b.passScene.textures.txWet, b.passScene.textures.txWetSoft = b.wet, b.wetSoft
+    end
     b.wetParams:set(s.ripples, 16 / s.scale, s.mood.rain, s.skyTime % 3600)
     b.passWet.textures.txInput = input
     b.passWet.values.gScale = s.scale
