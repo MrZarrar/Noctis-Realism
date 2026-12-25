@@ -71,7 +71,6 @@ NoctisScene.skyTurn:set(os.time() % 2 * 2 - 1, os.time() % 997 / 997, 0, 0)
 local mood = { snow = 0, grey = 0, night = 0, twilight = 0, overcast = 0, wet = 0, rain = 0, haze = 0 }
 local cspEngine = ac.INIConfig.cspModule(ac.CSPModuleID.WeatherFX):get('PP_ENGINE', 'ENGINE', 2) == 2
 local mediumOffset = vec3()
-local cabinLight = rgb()
 local lastStatus, lastButton, lastHue, lastLight, running = nil, nil, nil, nil, 0
 
 local lerp, saturate, invSat = math.lerp, math.saturateN, math.lerpInvSat
@@ -359,11 +358,10 @@ local function updatePure()
   set('csp_lights.displays', byTime(1, 0.85, 0.55))
   pure.config.set('csp_lights.range', get('Headlight reach'), true)
 
-  -- Light of dashboard screens on the cabin. Pure makes screens a lot brighter by day, so they stay readable in the sun, but not less
-  -- of their light reaches the cabin then: at noon it was painted blue by the gauges. In the sun it cannot be seen, at night just a bit
-  local spill = get('Screen light in cabin') * lerp(byTime(0.02, 0.15, 0.4), 0.02, mood.overcast * 0.5)
-  if ac.setWeatherBouncedLightMultiplier then ac.setWeatherBouncedLightMultiplier(cabinLight:set(0.45 * spill, 0.45 * spill, 0.45 * spill)) end
-  pure.config.set('csp_lights.true_emissive', lerp(1, byTime(0.05, 0.4, 0.8), amount), true)
+  -- Glowing parts light what is next to them. In a cabin those are the screens and the ambient strips of the car, a few centimetres from
+  -- the doors: at the strength that suits tail lights they flood pillars, wheel and gauges with blue. The sun drowns them
+  local glow = ac.isInteriorView() and get('Screen light in cabin') * byTime(0.0006, 0.005, 0.015) or byTime(0.05, 0.4, 0.8)
+  pure.config.set('csp_lights.true_emissive', lerp(1, glow, amount), true)
 end
 
 -- Without the CSP engine (YEBIS chosen, triple screens or VR) CSP reports volumetrics as unavailable, and Pure's own rays remain
@@ -454,7 +452,7 @@ function init_pure_script()
   add.addSliderFloat('Ambient colour', 0.75, 0, 1, 'Red 0, amber 0.08, green 0.33, ice blue 0.55, blue 0.66, violet 0.75, pink 0.9')
   add.addSliderFloat('Windscreen film', 1.23, 0, 3, 'Traces of dust and wipers that catch lamps and the sun')
   add.addSliderFloat('Cabin light', 0.45, 0, 2, 'Lifts dark parts of the cabin only')
-  add.addSliderFloat('Screen light in cabin', 1.73, 0, 3, 'How much gauges and screens light up the cabin around them')
+  add.addSliderFloat('Screen light in cabin', 1.73, 0, 3, 'How much gauges, screens and the ambient strips of the car light up the cabin around them')
   add.addSliderFloat('Soft highlights', 0.7, 0, 1.5, 'Calms lamps, sun and their glare')
   add.addSeparator()
   add.addSliderFloat('Road reflections', 1.17, 0, 2, 'Lamps and tail lights on dry and damp roads at night. 0 also saves GPU time')

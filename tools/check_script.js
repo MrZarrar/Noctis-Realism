@@ -57,7 +57,7 @@ CAR = {wheels = {[0] = WHEEL, WHEEL, WHEEL, WHEEL}, index = 0, isActive = true, 
 ac = {getCar = function () return CAR end, store = function (k, v) assert((k == 'noctis.chase' or k == 'noctis.cockpit') and type(v) == 'number') end, getMoonFraction = function () return 0.6 end, storage = function (t) STORED = STORED or t return STORED end, getConditionsSet = function () return {currentType = 15, upcomingType = 15, transition = 0} end, getConditionsSetTo = function (w) w.currentType = world.weather or 15 w.upcomingType = w.currentType end, getCarID = function () return 'nohesi_traffic_audi_a6' end, log = function (t) assert(not t:find('no map'), t) end, findNodes = function () return {} end, GeometryShot = function () CALLS.roof = 0 return {setShadersType = NOP, setOrthogonalParams = NOP, setClippingPlanes = NOP, setGrass = NOP, setSky = NOP, setParticles = NOP, update = function () CALLS.roof = CALLS.roof + 1 end, viewMatrix = mat4x4, projectionMatrix = mat4x4, depth = function () return 'depth' end} end, FolderID = {}, getFolder = function () return 'X:' end, getPpTonemapGamma = function () return 1.4 end, CSPModuleID = {WeatherFX = 1}, INIConfig = {cspModule = function () return {get = function () return world.engine end} end},
   isInteriorView = function () return false end, isNativeVolumetricSunAvailable = function () return world.native end, isNativeVolumetricLightsAvailable = function () return world.native end,
   setVolumetricMedium = record 'medium', setVolumetricMediumOffset = record 'offset', setVolumetricSun = record 'sun', setVolumetricLights = record 'lights',
-  setWeatherBouncedLightMultiplier = function (c) CALLS.spill = c.r end, setFogBlurMult = record 'fogBlur', setHeatShimmerMult = record 'shimmer',
+  setFogBlurMult = record 'fogBlur', setHeatShimmerMult = record 'shimmer',
   getCameraUpTo = function (v) v:set(0, 1, 0) end, getCameraSideTo = function (v) v:set(1, 0, 0) end, getCameraForwardTo = function (v) v:set(0, 0, 1) end,
   getCameraPositionTo = function (v) v:set(-5000, 10, 9000) end}
 function NOP() end
@@ -182,11 +182,12 @@ function check(name, w)
     s.tone.x, s.tone.z, s.land.x, CALLS.sun and CALLS.sun[1] or -1, CALLS.lights and CALLS.lights[1] or -1, CALLS.fogBlur and CALLS.fogBlur[1] or -1)
   TONES = {s.tone.x, s.tone.y, s.tone.w, s.low.w, s.high.w}
 end
-check('day', {y = 0.7}) assert(CALLS.spill < 0.02 and NoctisScene.sheen < 0.05 and not CALLS.mirror and NoctisScene.wet.x == 0, 'dry by day')
+check('day', {y = 0.7}) assert(NoctisScene.sheen < 0.05 and not CALLS.mirror and NoctisScene.wet.x == 0, 'dry by day')
 assert(#SKY.Clear.sections == 3 and #SKY.Rain.sections == 2, 'skies have clouds')
 check('overcast', {overcast = 1, shadow = 1}) assert(CALLS.sun[1] == 0, 'no shafts under clouds')
 check('sunset', {y = 0.05, overcast = 0, shadow = 0, exposure = 0.08})
 check('night', {y = -0.5, exposure = 0.3}) assert(NoctisScene.wet.x == 0 and NoctisScene.sheen > 0.05 and NoctisScene.sheen < 0.5 and CALLS.sun[1] == 0)
+assert(CONFIG['csp_lights.true_emissive'] > 0.5, 'tail lights glow') ac.isInteriorView = function () return true end check('cabin', {}) assert(CONFIG['csp_lights.true_emissive'] < 0.05, 'ambient strips do not flood the cabin') ac.isInteriorView = function () return false end
 check('wet night', {rain = 0.6, wet = 1}) assert(NoctisScene.sheen < 0.6 and CALLS.fogBlur[1] < 0.01)
 assert(NoctisScene.wet.x < 0.05, 'soaks slowly')
 for i = 1, 40 do update_pure_script(1) end assert(NoctisScene.wet.x > 0.7, 'wet in rain')

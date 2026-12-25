@@ -52,7 +52,7 @@ For an offline check, copy the optional `tools\traffic_probe` folder to `apps\lu
 | Ambient colour | 0.75 | 0 to 1 | Red 0, amber 0.08, green 0.33, ice blue 0.55, blue 0.66, violet 0.75, pink 0.9. Colour and light are kept for each car you change them in. The slider itself shows the common value after a restart |
 | Windscreen film | 1.23 | 0 to 3 | Traces of dust and wipers that catch lamps and the sun |
 | Cabin light | 0.45 | 0 to 2 | Lifts dark parts of the cabin only |
-| Screen light in cabin | 1.73 | 0 to 3 | How much gauges and screens light up the cabin around them |
+| Screen light in cabin | 1.73 | 0 to 3 | How much gauges, screens and the ambient strips of the car light up the cabin around them |
 | Soft highlights | 0.7 | 0 to 1.5 | Calms lamps, sun and their glare |
 | Road reflections | 1.17 | 0 to 2 | Streaks of lamps and tail lights on dry and damp roads. Strong at night, weak by day. 0 also saves GPU time |
 | Headlight reach | 1.01 | 0.5 to 1.5 | Range of dynamic lights |

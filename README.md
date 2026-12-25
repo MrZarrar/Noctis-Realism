@@ -81,6 +81,10 @@ The test drive is in [docs/TESTING.md](docs/TESTING.md).
 
 ## Changelog
 
+### Next
+
+- Ambient strips and gauges of cars no longer flood the cabin with blue. CSP cast their light at the strength meant for tail lights, which also turned red gauges blue. The strips still show and glow faintly at night. The slider Screen light in cabin now controls this; before, it changed the light headlights bounce off the road.
+
 ### 3.7.0 beta, 25 December 2026
 
 - Noctis looks for moving traffic models in the scene. The Traffic line on the Noctis page shows how many it finds. This version has not been checked online.
