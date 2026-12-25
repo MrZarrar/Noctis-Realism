@@ -73,12 +73,13 @@ function script.update(dt, cameraIndex)
   -- The view opens with speed. The camera comes closer meanwhile, so the car keeps its size and only the world rushes past
   fast = smooth(fast, math.saturateN((speed - 40) / 260), 1.6, dt)
   local fov = 56 + (17 * fast ^ 1.15 + clamp(ahead, 0, 1) * 2.5 * moving) * math.min(strength, 1.4)
-  local distance = (parameters.distance + 1.6) * (1 - 0.55 * (1 - math.tan(math.rad(28)) / math.tan(math.rad(fov / 2)))) + away
-  distance = math.max(distance, (parameters.distance + 1.6) * 0.62)
-  local height = parameters.height - 0.3 - 0.14 * fast * strength
-  -- Tall cars: the camera has to look over the roof, or the road ahead is hidden. car.aabbSize: size of the car
+  -- How much taller than a sports car it is
   local size = car.aabbSize
   local over = size and math.max(0, size.y - 1.35) or 0
+  local distance = (parameters.distance + 1.6) * (1 - 0.55 * (1 - math.tan(math.rad(28)) / math.tan(math.rad(fov / 2)))) + away
+  distance = math.max(distance, (parameters.distance + 1.6) * (over > 0.1 and 0.85 or 0.7))
+  local height = parameters.height - 0.3 - 0.14 * fast * strength
+  -- Tall cars: the camera has to look over the roof, or the road ahead is hidden. car.aabbSize: size of the car
   height = math.max(height, size and size.y + 0.25 + over * 0.9 or 0)
 
   -- Slides: the camera looks along the way the car goes. At walking pace it stays behind the car

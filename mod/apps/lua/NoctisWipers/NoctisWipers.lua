@@ -27,9 +27,9 @@ local function updateView(dt)
   end
   local wish = 0
   if sim.cameraMode == ac.CameraMode.Cockpit and sim.focusedCar == 0 then
-    local fast = math.max(0, math.min(1, (car.speedKmh - 40) / 260))
+    local fast = math.max(0, math.min(1, (car.speedKmh - 30) / 210))
     local push = math.max(0, math.min(1, car.acceleration.z))
-    wish = (10 * fast ^ 1.15 + 2.5 * push) * (tonumber(ac.load('noctis.cockpit')) or 0)
+    wish = (12 * fast ^ 1.1 + 3 * push) * (tonumber(ac.load('noctis.cockpit')) or 0)
   end
   extra = extra + (wish - extra) * (1 - math.exp(-3 * dt))
   if wish == 0 and extra < 0.05 then extra = 0 end

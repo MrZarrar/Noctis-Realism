@@ -191,7 +191,7 @@ local function updateSpeed(s, tanX, tanY)
   if ahead.z < 3 then return end
   speed.y = math.clampN(0.5 + 0.5 * ahead.x / (ahead.z * tanX), 0.2, 0.8)
   speed.z = math.clampN(0.5 - 0.5 * ahead.y / (ahead.z * tanY), 0.25, 0.75)
-  speed.x = math.min(1, math.max(0, car.speedKmh - 50) / 220) * s.cockpitSpeed
+  speed.x = math.min(1, math.max(0, car.speedKmh - 40) / 170) * s.cockpitSpeed
 end
 
 local function create(size)

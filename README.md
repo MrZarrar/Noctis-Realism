@@ -1,4 +1,4 @@
-# Noctis Realism 3.3.0 beta
+# Noctis Realism 3.4.0 beta
 
 A night and day look for Assetto Corsa, built as a PP filter with a script for Pure 3.59 LCS on Custom Shaders Patch. Pure does the sky, clouds, weather, light and exposure. Noctis adds reflections of lamps on dry and damp roads, colour and depth, and drives light in the air.
 
@@ -80,6 +80,16 @@ Time, weather, rain and wetness come from the game or the server. Profiles conta
 The test drive is in [docs/TESTING.md](docs/TESTING.md).
 
 ## Changelog
+
+### 3.4.0 beta, 25 December 2026
+
+- Speed from the cockpit: the view widens with speed and acceleration, and the world streaks past at the edges while the cabin stays sharp. Slider "Cockpit speed", 0 is off. NeckFX and the own field of view are kept.
+- All cars look wet in rain, traffic too: a film of water that mirrors sky, lamps and road over darker paint.
+- The chase camera looks over tall cars such as SUVs, and stays further back under braking.
+- The back of cars can be seen at night.
+- Default sliders follow the author's own settings, with less lamp glow.
+
+Checked offline on Magione, Shutoko and No Hesi 110 at 60 FPS, up to about 225 km/h in the chase view and 150 km/h in the cockpit. Not checked online yet.
 
 ### 3.3.0 beta, 24 December 2026
 
