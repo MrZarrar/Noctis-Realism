@@ -41,7 +41,7 @@
     {"file": "extension/smart_shadows.ini", "section": "CUSTOM_SHADOW_MATRICES", "key": "ENABLED", "value": "1", "why": "Needed for adaptive cascades."},
     {"file": "extension/smart_shadows.ini", "section": "CUSTOM_SHADOW_MATRICES", "key": "CUT_BY_HEIGHTS", "value": "1", "why": "Cascades adapt to the scene."},
     {"file": "extension/smart_shadows.ini", "section": "CUSTOM_SHADOW_MATRICES", "key": "SHADOW_MAP_16BIT", "value": "1", "why": "Compact shadow maps, half the VRAM."},
-    {"file": "extension/smart_shadows.ini", "section": "CUSTOM_SHADOW_MATRICES", "key": "FOURTH_CASCADE", "value": "0", "why": "Skip the distant cascade."},
+    {"file": "extension/smart_shadows.ini", "section": "CUSTOM_SHADOW_MATRICES", "key": "FOURTH_CASCADE", "value": "1", "why": "Headlight beams and sun shafts need it."},
     {"file": "extension/smart_shadows.ini", "section": "NO_CAR_SHADOWS_IN_THIRD_CASCADE", "key": "INTERIOR_VIEW", "value": "1", "why": "Skip distant vehicle shadow draws."},
     {"file": "extension/smart_shadows.ini", "section": "NO_CAR_SHADOWS_IN_THIRD_CASCADE", "key": "EXTERIOR_VIEW", "value": "1", "why": "Skip distant vehicle shadow draws."},
     {"file": "extension/extra_fx.ini", "section": "BASIC", "key": "ENABLED", "value": "1", "why": "Extra FX on."},

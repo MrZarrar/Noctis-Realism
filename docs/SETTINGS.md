@@ -23,7 +23,7 @@ For an offline check, copy the optional `tools\traffic_probe` folder to `apps\lu
 | Bounced light | 0.54 | 0 to 2.5 | Lit walls, tail lights and signs light what is next to them |
 | Car shine | 1.3 | 0 to 2.5 | Lamps slide over the paint of all cars, yours too |
 | Shade under cars | 1 | 0 to 1.6 | Traffic stands on the road in place of floating |
-| Mood | 1.5 | 0 to 2 | Higher is darker and more dramatic, lower shows more |
+| Mood | 1.2 | 0 to 2 | Higher is darker and more dramatic, lower shows more |
 | Atmosphere | 1.34 | 0 to 2.6 | Haze that separates near from far and carries light |
 | Dreamy sky | 1.26 | 0 to 1.8 | Photographed skies at dusk and at night, higher is more colourful. 0 is the plain sky |
 | Living clouds | 1.57 | 0 to 2 | Clouds of dusk and night move, form and dissolve. 0 holds them still |
