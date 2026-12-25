@@ -1,7 +1,7 @@
 #include "road.hlsl"
 #include "cars.hlsl"
 #include "sky.hlsl"
-// Shader cache does not notice changes in included files, so change this line with any change of road.hlsl, cars.hlsl, sky.hlsl or cabin.hlsl: y1
+// Shader cache does not notice changes in included files, so change this line with any change of road.hlsl, cars.hlsl, sky.hlsl or cabin.hlsl: z1
 
 // Noctis scene pass. Works on the linear HDR picture before Pure exposes and tonemaps it. Values are scaled by gScale first, which
 // puts middle grey of the final picture near 0.18, and are scaled back at the end. Exposure and film curve stay with Pure.
@@ -249,10 +249,10 @@ float4 main(PS_IN pin) {
     [unroll]
     for (int w = 0; w < 12; ++w)
       level += log2(dot(max(txInput.SampleLevel(samLinearClamp, pin.Tex + float2(cos(w * 2.4), sin(w * 2.4)) * sqrt((w + 0.7) / 12) * wide * gTexel.xy, 0).rgb, 0), LUMA) + 1e-7) / 12;
-    // Most of the contrast between a drop and what is around it goes, both ways. Edges of the car and panel gaps keep theirs
+    // Only what is brighter than its surroundings gets calmer. Dark gaps, spokes and grilles stay dark, or a car looks like clay
     float over = own / exp2(level), pure_ = 1 - min(c.r, min(c.g, c.b)) / (max(c.r, max(c.g, c.b)) + 1e-7);
     float drops = car.x * saturate(gWet.x * 4) * 0.8 * (1 - 0.7 * crease) * saturate(1.4 - bends * 3) * (1 - smoothstep(0.45, 0.75, pure_)) * (1 - smoothstep(4, 9, own * gScale));
-    c *= pow(clamp(over, 0.1, 20), -0.68 * drops);
+    c *= pow(clamp(over, 1, 20), -0.5 * drops);
   }
 
   // Pure's gamma and film curve compress the scene by about this power on the way to the screen. Everything below works on values with
@@ -419,7 +419,7 @@ float4 main(PS_IN pin) {
     }
     float body = saturate(1.35 - bends * 6) * smoothstep(0.1, 0.4, car.w) * (1 - smoothstep(1.2, 3, dot(c, LUMA)));
     c *= 1 - 0.18 * coated * body;
-    c += world * ((0.035 + 0.6 * flat_) * coated * body);
+    c += world * ((0.014 + 0.7 * flat_ * flat_ + 0.12 * flat_) * coated * body);
   }
 
   float3 dir = normalize(__nr_viewDir(pin.Tex, gView));
@@ -673,10 +673,10 @@ float4 main(PS_IN pin) {
     luma = max(dot(c, LUMA), 1e-6);
     float x = log2(luma / middle), harder = (gCamera.z - 1) * strength;
     // Black is reached softly. Nothing gets more than one and a half stops brighter
-    float dark = lerp(0.7, 1.15, saturate(gLook.z * 2.8)) * (1 - 0.8 * car.x) * lerp(0.35, 1, outside) * lerp(1, 0.4, sky);
+    float dark = lerp(0.7, 1.15, saturate(gLook.z * 2.8)) * (1 - lerp(0.8, 0.3, coated) * car.x) * lerp(0.35, 1, outside) * lerp(1, 0.4, sky);
     float y = x > 0 ? min(x * (1 + harder), x + lerp(1.5, 0.35, max(road, (1 - sky) * smoothstep(250, 700, z)))) : x * (1 + harder * dark);
     // A camera exposes for the car: its shade is lifted until it has shape. Tyres and grilles stay the darkest
-    y += 0.75 * strength * car.x * smoothstep(-1.2, -3.8, x) * smoothstep(-9, -5.5, x);
+    y += 0.75 * strength * (1 - 0.65 * coated) * car.x * smoothstep(-1.2, -3.8, x) * smoothstep(-9, -5.5, x);
     // At night the back of a car turned into a black hole
     y += 0.8 * strength * saturate(gLook.z * 2.8) * car.x * smoothstep(-0.8, -3, x) * smoothstep(-12, -7, x);
     // The same for the cabin, less of it
