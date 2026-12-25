@@ -9,8 +9,9 @@ const root = path.join(__dirname, '..', 'mod/system/cfg/ppfilters/purelcs_script
 const main = fs.readFileSync(path.join(root, 'Noctis_Realism.lua'), 'utf8')
 const pass = fs.readFileSync(path.join(root, 'noctis/scene_pass.lua'), 'utf8')
 const traffic = fs.readFileSync(path.join(root, 'noctis/traffic.lua'), 'utf8')
+const recorder = fs.readFileSync(path.join(root, 'noctis/recorder.lua'), 'utf8')
 const probe = fs.readFileSync(path.join(__dirname, 'traffic_probe/traffic_probe.lua'), 'utf8')
-for (const code of [main, pass, traffic, probe]) parser.parse(code, { luaVersion: 'LuaJIT' })
+for (const code of [main, pass, traffic, recorder, probe]) parser.parse(code, { luaVersion: 'LuaJIT' })
 
 const mock = `
 function math.clampN(v, a, b) return math.max(a, math.min(b, v)) end
@@ -62,7 +63,8 @@ ac = {getCar = function () return CAR end, store = function (k, v) assert((k == 
   getCameraPositionTo = function (v) v:set(-5000, 10, 9000) end}
 function NOP() end
 local sim = {carsCount = 1, focusedCar = 0, dt = 0.016, frame = 0, timeHours = 18}
-ac.getPerformanceCPUAndGPUTime = function () return 5, world.gpu or 13 end
+ac.getPerformanceCPUAndGPUTime = function () return world.cpu or 5, world.gpu or 13 end
+sim.cameraMode, sim.driveableCameraMode, sim.carCameraIndex = 2, 1, 3
 sim.fps = 60
 ac.getSim = function () sim.timeHours = world.hours or 18 return sim end
 ac.onCarJumped = function (i, f) assert(i == -1) JUMP = f end
@@ -100,7 +102,31 @@ ui = {ExtraCanvas = function (size)
 SAVED = {}
 io = {fileExists = function () return HASBASE end, createDir = function () end, save = function (n, data) SAVED[#SAVED + 1] = n REPORT = data return true end}
 JSON = {stringify = function () return '' end}
-dofile = function (file) if file:find('traffic.lua', 1, true) then return TRAFFIC() end pureLCS__init = function () CALLS.base = true end pureLCS__set = function () end pureLCS__update = function () CALLS.update = true end end
+local framePath = 'X:\\\\noctis_realism\\\\frames.txt'
+FRAME_READS, FRAME_WRITES = 0, 0
+local exists, save = io.fileExists, io.save
+function io.fileExists(file)
+  if file ~= framePath then return exists(file) end
+  FRAME_READS = FRAME_READS + 1
+  return FRAME_LOG ~= nil
+end
+function io.fileSize(file) assert(file == framePath) return #FRAME_LOG end
+function io.load(file) assert(file == framePath) return FRAME_LOG end
+function io.save(file, data, ensure)
+  if file ~= framePath then return save(file, data) end
+  assert(ensure == true and #data < 32768)
+  FRAME_WRITES = FRAME_WRITES + 1
+  if FAIL_SAVE then return false end
+  FRAME_LOG = data
+  return true
+end
+dofile = function (file)
+  if file:find('traffic.lua', 1, true) then return TRAFFIC() end
+  if file:find('recorder.lua', 1, true) then return RECORDER() end
+  pureLCS__init = function () CALLS.base = true end
+  pureLCS__set = function () end
+  pureLCS__update = function () CALLS.update = true end
+end
 SPICE_HDR__addFilter = function (_, draw, init, update) DRAW, UPDATE = draw, update init() end
 `
 // One-based scene references with independent native object identity.
@@ -363,10 +389,84 @@ local state
 for i=1,4 do sim.frame = sim.frame + 1 local _, result = broken(sim,vec3(),0) state = result end
 assert(state == 'disabled', state)
 `
+const testRecorder = String.raw`
+local sim, scene = ac.getSim(), NoctisScene
+if HASBASE then
+  -- Raw GPU time crosses 17 ms at the cap while the controller stays at level zero.
+  assert(FRAME_LOG and FRAME_LOG:find('over=GPU') and FRAME_LOG:find('level=0'), FRAME_LOG or 'budget integration')
+else
+  -- A failed atomic replace must stay throttled, then disable only the recorder.
+  FAIL_SAVE, world.cpu, world.gpu, sim.dt = true, 22, 10, 0.25
+  UI['Hold 60 FPS'] = 0
+  for i=1,260 do
+    sim.frame = sim.frame + 1
+    update_pure_script(sim.dt)
+  end
+  assert(FRAME_WRITES == 3 and FRAME_READS == 3 and not FRAME_LOG and scene.active)
+  return
+end
+FRAME_LOG, FRAME_READS, FRAME_WRITES = nil, 0, 0
+local sample = RECORDER()
+local function frames(n, cpu, gpu)
+  for i=1,n do sample(sim, scene, cpu, gpu, 2) end
+end
+sim.dt, sim.carsCount = 1/60, 4
+world.rain, world.wet, scene.mood.night = 0.4, 0.7, 1
+scene.traffic = 'server 12 near, 155 known'
+ac.isInteriorView = function () return true end
+ac.getCar = function (i)
+  return {isActive = i ~= 3, distanceToCamera = i * 60, speedKmh = 72, name = 'PrivateDriver'}
+end
+frames(179, 18, 8)
+scene.jumpSerial = scene.jumpSerial + 1
+frames(179, 8, 18)
+sim.isPaused = true
+frames(1, 22, 22)
+sim.isPaused = false
+frames(179, 22, 22)
+scene.jumpSerial = scene.jumpSerial + 1
+frames(179, 22, 22)
+scene.jumpSerial = scene.jumpSerial + 1
+frames(100, 20, 10)
+frames(1, 10, 10) -- a single fast frame does not restart the count
+frames(61, 20, 10)
+frames(17, 30, 15)
+assert(FRAME_READS == 0 and FRAME_WRITES == 0, 'no file work before trigger')
+frames(1, 30, 15)
+assert(FRAME_WRITES == 1)
+for _, expected in ipairs{'over=CPU cpu_ms=20.94 cpu_p95=30.00 gpu_ms=10.50 gpu_p95=15.00 fps=60.0',
+    'level=2 cars=4 within60m=2 traffic="server 12 near, 155 known"', 'rain=0.40 wet=0.70 night=1.00',
+    'interior=1 kmh=72.0 camera=2 drivable=1 carCameraIndex=3'} do
+  assert(FRAME_LOG:find(expected, 1, true), expected)
+end
+scene.traffic = 'PrivateDriver example.net'
+frames(1199, 22, 23)
+assert(FRAME_WRITES == 1 and FRAME_READS == 1)
+frames(1, 22, 23)
+assert(FRAME_WRITES == 2 and FRAME_LOG:find('over=CPU+GPU',1,true))
+assert(not FRAME_LOG:find('PrivateDriver') and not FRAME_LOG:find('example.net'))
+-- A new session retains the file, with exactly one comparison per five minutes.
+sample = RECORDER()
+sim.dt = 0.25
+frames(1199, 12, 13)
+assert(FRAME_WRITES == 2)
+frames(1, 12, 13)
+assert(FRAME_WRITES == 3 and FRAME_LOG:find('over=none'))
+frames(1200, 12, 13)
+assert(FRAME_WRITES == 4)
+for i=1,41 do frames(80, 11, 25) end
+local _, lines = FRAME_LOG:gsub('\n', '')
+assert(lines == 40 and not FRAME_LOG:find('over=none') and FRAME_LOG:find('over=GPU'))
+FRAME_LOG = nil
+frames(80, 20, 10)
+assert(FRAME_LOG:find('over=CPU') and not FRAME_LOG:find('over=GPU'))
+LOG[#LOG + 1] = '      Recorder thresholds, p95, cooldown, comparisons, privacy, rollover and deletion passed'
+`
 function run(hasBase) {
   const L = lauxlib.luaL_newstate()
   lualib.luaL_openlibs(L)
-  for (const [name, code] of [['mock', mock + `HASBASE = ${hasBase}`], ['graph', graph], ['traffic', 'function TRAFFIC()\n' + traffic + '\nend'], ['Noctis_Realism', main], ['test', test], ['scene_pass', pass], ['pass test', testPass]]) {
+  for (const [name, code] of [['mock', mock + `HASBASE = ${hasBase}`], ['graph', graph], ['traffic', 'function TRAFFIC()\n' + traffic + '\nend'],
+    ['recorder', 'function RECORDER()\n' + recorder + '\nend'], ['Noctis_Realism', main], ['test', test], ['scene_pass', pass], ['pass test', testPass], ['recorder test', testRecorder]]) {
     if (lauxlib.luaL_loadbuffer(L, to_luastring(code), null, to_luastring(name)) || lua.lua_pcall(L, 0, 0, 0)) {
       console.error(name + ': ' + lua.lua_tojsstring(L, -1)); process.exit(1)
     }

@@ -70,6 +70,8 @@ At "Noctis look" 0 Pure's base look stays, and so do headlight reach, beams, sun
 
 The GPU line shows the target level and smoothed GPU time in milliseconds. "Waiting" means the timer has no usable sample. Level 0 is full detail. Each step takes about 0.8 seconds to fade. The controller uses the same textures at every level.
 
+After three seconds above 17 ms on the CPU or GPU, the recorder saves frame times, traffic counts and driving conditions at most once every 20 seconds, with a normal comparison every five minutes. The last 40 samples stay on this PC even with Hold 60 FPS off. Delete `Documents\Assetto Corsa\cfg\extension\state\noctis_realism\frames.txt` to clear them.
+
 | Level | What changes at this step |
 |---|---|
 | 1 | Fewer samples for cockpit blur and wet streaks. Road sheen, lamp stars, low sun rays and heat shimmer fade out. Wet reflections stay on. |

@@ -87,6 +87,7 @@ The test drive is in [docs/TESTING.md](docs/TESTING.md).
 - "Hold 60 FPS" starts on. When GPU time stays high and frame rate falls, Noctis fades out effects in stages. The GPU line shows the level and time per frame. Existing 3.7 sliders keep their values.
 - The filter reuses temporary textures and calculates car coverage at half resolution. Balanced keeps 4x MSAA and traces screen space reflections at half resolution.
 - Ambient strips and gauges no longer flood the cabin with blue. "Screen light in cabin" controls how much light they cast around them.
+- The last 40 slowdown and normal driving samples stay on this PC with frame times, traffic counts and driving conditions. Delete `Documents\Assetto Corsa\cfg\extension\state\noctis_realism\frames.txt` to clear them.
 
 In offline night rain with 40 player cars loaded and 155 lit traffic models, GPU time averaged 13.17 ms with 3.7 settings and 14.04 ms with 3.6 settings. The test ran uncapped. It did not reproduce the reported 25 ms online. All Noctis passes together cost about 1 ms in a separate test. Reducing those passes alone cannot recover the 8.3 ms needed to turn a 25 ms frame into a 60 FPS frame. The 3.8 changes and server traffic detection still need an online drive.
 

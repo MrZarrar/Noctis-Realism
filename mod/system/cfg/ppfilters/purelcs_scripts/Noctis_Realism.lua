@@ -263,6 +263,8 @@ end
 -- time at the limiter by requiring a drop in actual throughput as well.
 local level, pressure, gpuMs, slow, recovery, warmup = 0, 0, nil, 0, 0, 3
 local budgetJump, budgetFrame, capped = -1, -1, 0
+local recording, record = pcall(dofile, NoctisScene.folder .. 'recorder.lua')
+local recordErrors = 0
 local function updateBudget()
   local sim, s = ac.getSim(), NoctisScene
   local enabled = rawGet('Hold 60 FPS') ~= 0 and get('Noctis look') > 0
@@ -274,7 +276,7 @@ local function updateBudget()
   if budgetFrame ~= sim.frame then
     budgetFrame = sim.frame
     local dt, fps = sim.dt, sim.fps or 0
-    local _, ms = ac.getPerformanceCPUAndGPUTime()
+    local cpu, ms = ac.getPerformanceCPUAndGPUTime()
     if sim.isPaused or not (dt > 0 and dt < 0.08 and fps > 0 and ms and ms > 0 and ms < 65) then
       slow, recovery, warmup, gpuMs, capped = 0, 0, math.max(warmup, 1), nil, 0
     else
@@ -297,6 +299,13 @@ local function updateBudget()
     end
     local step = math.clampN(dt, 0, 0.04) * 1.25
     pressure = pressure + math.clampN(level - pressure, -step, step)
+    if recording and not pcall(record, sim, s, cpu, ms, level) then
+      recordErrors = recordErrors + 1
+      if recordErrors >= 3 then
+        recording = false
+        ac.log('Noctis Realism: frame recorder disabled for this session')
+      end
+    end
   end
   s.budget:set(saturate(1 - pressure), saturate(2 - pressure), saturate(3 - pressure),
     byTime(1, 0, 0) * (1 - mood.overcast) * (1 - saturate(math.max(mood.wet, mood.rain, s.snow.x) * 5)))
