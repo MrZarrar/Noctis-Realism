@@ -12,7 +12,7 @@ end
 -- Speed from the cockpit: the view widens as the car goes faster and a bit more while it accelerates. Head movement is left alone. The
 -- own field of view is kept, also when the game ends while the view is wider
 local kept = ac.storage({ base = 0, set = 0 })
-local base, applied, extra = nil, nil, 0
+local base, applied, extra, thrust = nil, nil, 0, 0
 
 local function updateView(dt)
   local sim, car = ac.getSim(), ac.getCar(0)
@@ -26,12 +26,15 @@ local function updateView(dt)
     applied = now
   end
   local wish = 0
+  -- Road cars pull about half a g: that is full effect. It hits at once and eases off slowly, like being pushed into the seat
+  local g = math.max(0, math.min(1, car.acceleration.z / 0.5)) * math.min(1, car.speedKmh / 15)
+  thrust = thrust + (g - thrust) * (1 - math.exp(-(g > thrust and 7 or 2) * dt))
+  if g == 0 and thrust < 0.005 then thrust = 0 end
   if sim.cameraMode == ac.CameraMode.Cockpit and sim.focusedCar == 0 then
     local fast = math.max(0, math.min(1, (car.speedKmh - 30) / 210))
-    local push = math.max(0, math.min(1, car.acceleration.z))
-    wish = (12 * fast ^ 1.1 + 3 * push) * (tonumber(ac.load('noctis.cockpit')) or 0)
+    wish = (12 * fast ^ 1.1 + 7 * thrust) * (tonumber(ac.load('noctis.cockpit')) or 0)
   end
-  extra = extra + (wish - extra) * (1 - math.exp(-3 * dt))
+  extra = extra + (wish - extra) * (1 - math.exp(-(wish > extra and 8 or 3) * dt))
   if wish == 0 and extra < 0.05 then extra = 0 end
   local to = base + extra
   if math.abs(to - applied) > 0.02 or (extra == 0 and applied ~= base) then

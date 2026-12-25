@@ -198,7 +198,7 @@ end
 
 -- Where the car heads to on the screen, and how fast it goes, for the streaks seen from the cockpit
 local speed = vec4(0, 0.5, 0.5, 0)
-local ahead = vec4()
+local ahead, thrust = vec4(), 0
 local function updateSpeed(s, tanX, tanY)
   local sim = ac.getSim()
   local car = sim.focusedCar >= 0 and ac.getCar(sim.focusedCar)
@@ -209,7 +209,11 @@ local function updateSpeed(s, tanX, tanY)
   if ahead.z < 3 then return end
   speed.y = math.clampN(0.5 + 0.5 * ahead.x / (ahead.z * tanX), 0.2, 0.8)
   speed.z = math.clampN(0.5 - 0.5 * ahead.y / (ahead.z * tanY), 0.25, 0.75)
-  speed.x = math.min(1, math.max(0, car.speedKmh - 40) / 170) * s.cockpitSpeed
+  speed.x = math.min(1, math.max(0, car.speedKmh - 40) / 170)
+  -- Accelerating streaks the world at any speed
+  local g = math.max(0, math.min(1, car.acceleration.z / 0.5)) * math.min(1, car.speedKmh / 40)
+  thrust = thrust + (g - thrust) * math.min(1, sim.dt * (g > thrust and 7 or 2))
+  speed.x = math.min(1.4, speed.x + 0.5 * thrust) * s.cockpitSpeed
 end
 
 local function create(size)

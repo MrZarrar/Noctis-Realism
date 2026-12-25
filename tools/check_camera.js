@@ -69,6 +69,8 @@ ui = {}
 const drive = `
 function run(seconds) for i = 1, seconds * 60 do script.update(1 / 60) end return SIM.firstPersonFOV end
 assert(run(1) == 56, 'still')
+CAR.speedKmh = 60 local cruise = run(4) CAR.acceleration.z = 0.5 local pushed = run(0.5) assert(pushed > cruise + 5, 'felt at once ' .. pushed - cruise)
+CAR.acceleration.z = 0 assert(math.abs(run(5) - cruise) < 0.1, 'eases off')
 CAR.speedKmh = 300 local wide = run(4) assert(wide > 64 and wide < 70, 'wider when fast ' .. wide)
 SIM.firstPersonFOV = wide + 2 run(1) CAR.speedKmh = 0 assert(math.abs(run(4) - 58) < 1e-6, 'a change by hand stays ' .. SIM.firstPersonFOV)
 CAR.speedKmh = 300 run(4) SIM.cameraMode = 2 assert(math.abs(run(4) - 58) < 1e-6, 'outside views keep the own one')
