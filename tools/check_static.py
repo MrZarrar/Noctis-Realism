@@ -22,7 +22,7 @@ STUB = '''
 SamplerState samLinear, samLinearSimple, samLinearClamp, samPointClamp;
 struct PS_IN { float4 PosH : SV_POSITION; float2 Tex : TEXCOORD0; };
 cbuffer cb : register(b0) {
-  float4 gView, gUp, gParams, gTexel, gToWorldX, gToWorldZ, gSheen, gWhite, gLow, gHigh, gTone, gLook, gLand, gSky, gAir, gCityLow, gCityHigh, gWet, gSun, gMoon, gSkyLow, gSkyHigh, gSkyLit, gSkyShade, gMix, gTurn, gHaze, gMaterial, gCabin, gMist, gFilm, gAmbient, gCabS, gCabU, gCabL, gCarA0, gCarB0, gCarC0, gCarA1, gCarB1, gCarC1, gCarA2, gCarB2, gCarC2, gCarA3, gCarB3, gCarC3, gCarA4, gCarB4, gCarC4, gCarA5, gCarB5, gCarC5, gCarA6, gCarB6, gCarC6, gCarA7, gCarB7, gCarC7; float gScale, gSunset, gPaint, gCarCount, gTrailCount; float4x4 gTexToCamera, gRoof; float4 gSpeed, gFit, gCamera, gRoofAt, gDrift, gTintLow, gTintHigh, gSky2, gSnow, gCity, gSunWorld, gMoonWorld, gCarA8, gCarB8, gCarC8, gCarA9, gCarB9, gCarC9, gCarA10, gCarB10, gCarC10, gCarA11, gCarB11, gCarC11, gCarA12, gCarB12, gCarC12, gCarA13, gCarB13, gCarC13, gCarA14, gCarB14, gCarC14, gCarA15, gCarB15, gCarC15, gCarE0, gCarE1, gCarE2, gCarE3, gCarE4, gCarE5, gCarE6, gCarE7, gCarE8, gCarE9, gCarE10, gCarE11, gCarE12, gCarE13, gCarE14, gCarE15;
+  float4 gBudget, gView, gUp, gParams, gTexel, gToWorldX, gToWorldZ, gSheen, gWhite, gLow, gHigh, gTone, gLook, gLand, gSky, gAir, gCityLow, gCityHigh, gWet, gSun, gMoon, gSkyLow, gSkyHigh, gSkyLit, gSkyShade, gMix, gTurn, gHaze, gMaterial, gCabin, gMist, gFilm, gAmbient, gCabS, gCabU, gCabL, gCarA0, gCarB0, gCarC0, gCarA1, gCarB1, gCarC1, gCarA2, gCarB2, gCarC2, gCarA3, gCarB3, gCarC3, gCarA4, gCarB4, gCarC4, gCarA5, gCarB5, gCarC5, gCarA6, gCarB6, gCarC6, gCarA7, gCarB7, gCarC7; float gScale, gSunset, gPaint, gCarCount, gTrailCount; float4x4 gTexToCamera, gRoof; float4 gSpeed, gFit, gCamera, gRoofAt, gDrift, gTintLow, gTintHigh, gSky2, gSnow, gCity, gSunWorld, gMoonWorld, gCarA8, gCarB8, gCarC8, gCarA9, gCarB9, gCarC9, gCarA10, gCarB10, gCarC10, gCarA11, gCarB11, gCarC11, gCarA12, gCarB12, gCarC12, gCarA13, gCarB13, gCarC13, gCarA14, gCarB14, gCarC14, gCarA15, gCarB15, gCarC15, gCarE0, gCarE1, gCarE2, gCarE3, gCarE4, gCarE5, gCarE6, gCarE7, gCarE8, gCarE9, gCarE10, gCarE11, gCarE12, gCarE13, gCarE14, gCarE15;
 }
 '''
 TEX = {
@@ -38,6 +38,7 @@ TEX = {
     'spray.fx': 'Texture2D<float> txDepth; Texture3D txNoise3D;',
     'rays.fx': 'Texture2D txInput; Texture2D<float> txDepth;',
     'cabin_shadow.fx': 'Texture2D txSurface, txCabinLight; Texture2D<float> txDepth;',
+    'car_mask.fx': 'Texture2D txSurface; Texture2D<float> txDepth;',
     'surface.fx': 'Texture2D<float> txDepth;',
     'smooth.fx': 'Texture2D txSurface;',
     'average.fx': 'Texture2D txInput; Texture2D<float> txDepth;',
@@ -47,7 +48,7 @@ TEX = {
     'air.fx': 'Texture2D txInput; Texture2D<float> txDepth;',
     'glow.fx': 'Texture2D txInput; Texture2D<float> txDepth;',
     'wet.fx': 'Texture2D txInput, txAir, txRoad; Texture2D<float> txDepth; Texture3D txNoise3D;',
-    'scene.fx': 'Texture3D txNoise3D; Texture2D txWet, txWetSoft, txInput, txSheen, txSheenWide, txAir, txGlow, txGlowWide, txSurface, txBounce, txRoad, txWhite, txStar, txCabinLight, txCabinShadow, txSpray, txRays, txDuskGold, txDuskRose, txNightClear, txNightClouds; Texture2D<float> txDepth, txBase, txRoof;',
+    'scene.fx': 'Texture3D txNoise3D; Texture2D txCarMask, txWet, txWetSoft, txInput, txSheen, txSheenWide, txAir, txGlow, txGlowWide, txSurface, txBounce, txRoad, txWhite, txStar, txCabinLight, txCabinShadow, txSpray, txRays, txDuskGold, txDuskRose, txNightClear, txNightClouds; Texture2D<float> txDepth, txBase, txRoof;',
 }
 fxcs = sorted(glob.glob(r'C:\Program Files (x86)\Windows Kits\10\bin\*\x64\fxc.exe'))
 report('fxc present', bool(fxcs), 'Windows SDK not found, shaders were not compiled')
@@ -75,7 +76,7 @@ report('eight 4096x1024 BC7 skies with 13 mip levels', len(skies) == 8 and all(m
 lua_files = glob.glob(SCRIPTS + '/**/*.lua', recursive=True)
 apps = glob.glob(os.path.join(ROOT, 'mod', 'apps', 'lua', '*', '*.lua'))
 apps.append(os.path.join(ROOT, 'tools', 'traffic_probe', 'traffic_probe.lua'))
-cache = os.path.join(tempfile.gettempdir(), 'nr-luaparse')
+cache = os.environ.get('NR_LUA_CACHE') or os.path.join(tempfile.gettempdir(), 'nr-luaparse')
 if not os.path.isdir(os.path.join(cache, 'node_modules', 'fengari')):
     os.makedirs(cache, exist_ok=True)
     subprocess.run([shutil.which('npm'), 'install', '--silent', '--no-save', '--prefix', cache, 'luaparse', 'fengari'])

@@ -30,7 +30,7 @@ float __nr_strip(float3 p, float3 n, float3 a, float3 b) {
 float3 __nr_cabin(float3 c, float2 uv, float3 here, float z) {
   static const float3 WEIGHTS = float3(0.2126, 0.7152, 0.0722);
   float3 n = __nr_cabinNormal(uv, z);
-  float4 around = txBounce.SampleLevel(samLinearClamp, uv, 0); // a: 1 open, 0 deep in a seam
+  float4 around = lerp(float4(0, 0, 0, 1), txBounce.SampleLevel(samLinearClamp, uv, 0), gBudget.y); // a: 1 open, 0 deep in a seam
   float luma = dot(c, WEIGHTS);
   float plain = 1 - smoothstep(0.3, 1.2, luma);                // displays, mirrors and what the sun hits stay as they are
 

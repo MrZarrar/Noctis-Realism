@@ -1,4 +1,4 @@
-# Noctis Realism 3.7.0 beta
+# Noctis Realism 3.8.0-beta
 
 A night and day look for Assetto Corsa, built as a PP filter with a script for Pure 3.59 LCS on Custom Shaders Patch. Pure does the sky, clouds, weather, light and exposure. Noctis adds reflections of lamps on dry and damp roads, colour and depth, and drives light in the air.
 
@@ -65,7 +65,7 @@ Pure lights the scene, the Noctis scene pass works on the HDR picture, Pure appl
 
 Time, weather, rain and wetness come from the game or the server. Profiles contain no physics keys, and networking, controller, NeckFX and audio are not changed.
 
-## Limits of this alpha
+## Limits of this beta
 
 - Pure and the CSP post-processing engine work together on the author's PC, other setups are untested. If the picture is wrong, set the engine to YEBIS in Content Manager: Settings, Custom Shaders Patch, Weather FX.
 - With YEBIS, in VR or on triple screens, native sun shafts and headlight beams are not available. Pure's own rays remain.
@@ -81,9 +81,14 @@ The test drive is in [docs/TESTING.md](docs/TESTING.md).
 
 ## Changelog
 
-### Next
+### 3.8.0-beta, 25 December 2026
 
-- Ambient strips and gauges of cars no longer flood the cabin with blue. CSP cast their light at the strength meant for tail lights, which also turned red gauges blue. The strips still show and glow faintly at night. The slider Screen light in cabin now controls this; before, it changed the light headlights bounce off the road.
+- Dry cars get a sharper sky reflection over a softer base. The filter estimates glass, tyres and trim from the picture and the car's shape. It applies the same treatment to server traffic it can detect. Tyres cast a smaller shadow and dry asphalt reflects less sunlight.
+- "Hold 60 FPS" starts on. When GPU time stays high and frame rate falls, Noctis fades out effects in stages. The GPU line shows the level and time per frame. Existing 3.7 sliders keep their values.
+- The filter reuses temporary textures and calculates car coverage at half resolution. Balanced keeps 4x MSAA and traces screen space reflections at half resolution.
+- Ambient strips and gauges no longer flood the cabin with blue. "Screen light in cabin" controls how much light they cast around them.
+
+In offline night rain with 40 player cars loaded and 155 lit traffic models, GPU time averaged 13.17 ms with 3.7 settings and 14.04 ms with 3.6 settings. The test ran uncapped. It did not reproduce the reported 25 ms online. All Noctis passes together cost about 1 ms in a separate test. Reducing those passes alone cannot recover the 8.3 ms needed to turn a 25 ms frame into a 60 FPS frame. The 3.8 changes and server traffic detection still need an online drive.
 
 ### 3.7.0 beta, 25 December 2026
 

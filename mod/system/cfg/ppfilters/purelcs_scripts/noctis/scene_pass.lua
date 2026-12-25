@@ -124,6 +124,7 @@ local function updateCars(interior, s, b)
   end
   b.passScene.values.gCarCount = bodies
   b.passScene.values.gTrailCount = trails and math.min(#nearest, 16) or 0
+  b.passCars.values.gCarCount, b.passCars.values.gTrailCount = bodies, b.passScene.values.gTrailCount
   b.passSpray.values.gCarCount = spray
 end
 
@@ -265,22 +266,23 @@ local function create(size)
   local quarter = vec2(math.ceil(size.x / 4), math.ceil(size.y / 4))
   local small = vec2(math.ceil(size.x / 16), math.ceil(size.y / 16))
   local eighth = vec2(math.ceil(size.x / 8), math.ceil(size.y / 8))
+  local wetSize = vec2(math.ceil(size.x * 3 / 8), math.ceil(size.y * 3 / 8))
+  local sheenSize = vec2(math.ceil(size.x * 3 / 16), math.ceil(size.y * 3 / 16))
+  local sheenTexel = vec4(1 / sheenSize.x, 1 / sheenSize.y, 1 / size.x, 1 / size.y)
   local quarterTexel = vec4(1 / quarter.x, 1 / quarter.y, 0, 0)
   local s = NoctisScene
   local b = {
     output = ui.ExtraCanvas(size, 1, none, hdr),
-    half = half, hdr = hdr, none = none, jumpSerial = s.jumpSerial, resetWhite = true, resetCabin = true,
+    wetSize = wetSize, sheenSize = sheenSize, hdr = hdr, none = none, jumpSerial = s.jumpSerial, resetWhite = true, resetCabin = true,
     neutral = ui.ExtraCanvas(vec2(1, 1), 1, none, hdr),
-    source = ui.ExtraCanvas(quarter, 1, none, hdr),
-    sheenRaw = ui.ExtraCanvas(quarter, 1, none, hdr),
-    sheen = ui.ExtraCanvas(quarter, 1, none, hdr),
-    sheenWide = ui.ExtraCanvas(quarter, 1, none, hdr),
+    sheenRaw = ui.ExtraCanvas(sheenSize, 1, none, hdr),
+    sheen = ui.ExtraCanvas(sheenSize, 1, none, hdr),
+    sheenWide = ui.ExtraCanvas(sheenSize, 1, none, hdr),
     airRaw = ui.ExtraCanvas(small, 1, none, hdr),
     air = ui.ExtraCanvas(small, 1, none, hdr),
     glowRaw = ui.ExtraCanvas(eighth, 1, none, hdr),
     glow = ui.ExtraCanvas(eighth, 1, none, hdr),
     glowWide = ui.ExtraCanvas(eighth, 1, none, hdr),
-    glowTemp = ui.ExtraCanvas(eighth, 1, none, hdr),
     baseRaw = ui.ExtraCanvas(small, 1, none, render.TextureFormat.R16.Float),
     base = ui.ExtraCanvas(small, 1, none, render.TextureFormat.R16.Float),
     road = ui.ExtraCanvas(half, 1, none, render.TextureFormat.R8.UNorm),
@@ -291,31 +293,34 @@ local function create(size)
     whiteBefore = ui.ExtraCanvas(vec2(2, 1), 1, none, render.TextureFormat.R32G32B32A32.Float),
     whiteParams = vec4(1, 0, 0, 0),
     starParams = vec4(12, 0.055, 0, 0),
-    cabinShadowRaw = ui.ExtraCanvas(quarter, 1, none, render.TextureFormat.R8.UNorm),
     cabinShadow = ui.ExtraCanvas(quarter, 1, none, render.TextureFormat.R8.UNorm),
     spray = ui.ExtraCanvas(quarter, 1, none, render.TextureFormat.R8.UNorm),
-    raysRaw = ui.ExtraCanvas(eighth, 1, none, hdr),
     rays = ui.ExtraCanvas(eighth, 1, none, hdr),
     sprayParams = vec4(),
     surfaceRaw = ui.ExtraCanvas(half, 1, none, hdr),
     surface = ui.ExtraCanvas(half, 1, none, hdr),
     average = ui.ExtraCanvas(eighth, 1, none, hdr),
-    bounceRaw = ui.ExtraCanvas(quarter, 1, none, hdr),
     bounceMid = ui.ExtraCanvas(quarter, 1, none, hdr),
     bounce = ui.ExtraCanvas(quarter, 1, none, hdr),
     quarter = quarter,
     view = vec4(), up = vec4(), params = vec4(), toWorldX = vec4(), toWorldZ = vec4(), sheenValues = vec4(), glowParams = vec4(), wetParams = vec4(), sun = vec4(), moon = vec4(), skyTexel = vec4(),
   }
+  -- Reuse only after the last reader has finished. Each pair has identical format and dimensions.
+  b.carMask = b.surfaceRaw                  -- smooth reads raw normals before car classification
+  b.source = b.sheen                        -- source -> sheenRaw -> sheen
+  b.bounceRaw, b.starRaw = b.bounce, b.bounceMid
+  b.raysRaw, b.glowTemp = b.average, b.average  -- average, then rays, then wide glow
+  b.cabinShadowRaw = b.spray                -- cabin blur precedes spray
   b.passSource = {
     async = true, cacheKey = 1,
     textures = { txInput = 'dynamic::pp::hdr', ['txDepth.1'] = 'dynamic::pp::depth' },
-    values = { gView = b.view, gUp = b.up, gParams = b.params, gTexel = quarterTexel },
+    values = { gView = b.view, gUp = b.up, gParams = b.params, gTexel = sheenTexel },
     shader = folder .. 'source.fx'
   }
   b.passSheen = {
     async = true, cacheKey = 1,
     textures = { txInput = b.source, ['txDepth.1'] = 'dynamic::pp::depth', txRoad = b.road, txNoise3D = folder .. 'noise3D.dds' },
-    values = { gView = b.view, gUp = b.up, gParams = b.params, gTexel = quarterTexel, gToWorldX = b.toWorldX, gToWorldZ = b.toWorldZ, gWet = s.wet },
+    values = { gView = b.view, gUp = b.up, gParams = b.params, gTexel = sheenTexel, gToWorldX = b.toWorldX, gToWorldZ = b.toWorldZ, gWet = s.wet },
     shader = folder .. 'sheen.fx'
   }
   b.passBlur = {
@@ -345,7 +350,7 @@ local function create(size)
     async = true, cacheKey = 1,
     textures = { txInput = 'dynamic::pp::hdr', ['txDepth.1'] = 'dynamic::pp::depth', txAir = b.air, txRoad = b.road, txNoise3D = folder .. 'noise3D.dds' },
     values = {
-      gView = b.view, gUp = b.up, gParams = b.wetParams, gTexel = vec4(1 / half.x, 1 / half.y, 0, 0), gScale = 1, gWet = s.wet,
+      gView = b.view, gUp = b.up, gParams = b.wetParams, gBudget = s.budget, gTexel = vec4(1 / size.x, 1 / size.y, 0, 0), gScale = 1, gWet = s.wet,
       gToWorldX = b.toWorldX, gToWorldZ = b.toWorldZ
     },
     shader = folder .. 'wet.fx'
@@ -365,6 +370,11 @@ local function create(size)
   }
   b.passSmooth = {
     async = true, cacheKey = 1, textures = { txSurface = b.surfaceRaw }, values = { gView = b.view, gTexel = halfTexel }, shader = folder .. 'smooth.fx'
+  }
+  b.passCars = {
+    async = true, cacheKey = 1, textures = { txSurface = b.surface, ['txDepth.1'] = 'dynamic::pp::depth' },
+    values = { gView = b.view, gUp = b.up, gTexel = vec4(1 / size.x, 1 / size.y, 0, 0),
+      gWet = s.wet, gCarCount = 0, gTrailCount = 0 }, shader = folder .. 'car_mask.fx'
   }
   b.passAverage = {
     async = true, cacheKey = 1, textures = { txInput = 'dynamic::pp::hdr', ['txDepth.1'] = 'dynamic::pp::depth' },
@@ -400,7 +410,7 @@ local function create(size)
   }
   b.passSpray = {
     async = true, cacheKey = 1, textures = { ['txDepth.1'] = 'dynamic::pp::depth', txNoise3D = folder .. 'noise3D.dds' },
-    values = { gCarCount = 0, gTrailCount = 0, gView = b.view, gUp = b.up, gTexel = quarterTexel, gWet = s.wet, gParams = b.sprayParams }, shader = folder .. 'spray.fx'
+    values = { gCarCount = 0, gTrailCount = 0, gView = b.view, gUp = b.up, gTexel = quarterTexel, gWet = s.wet, gBudget = s.budget, gParams = b.sprayParams }, shader = folder .. 'spray.fx'
   }
   b.passRays = {
     async = true, cacheKey = 1, textures = { txInput = 'dynamic::pp::hdr', ['txDepth.1'] = 'dynamic::pp::depth' },
@@ -413,12 +423,12 @@ local function create(size)
   b.neutral:clear(rgbm(0, 0, 0, 1))
   b.passScene = {
     async = true, cacheKey = 1,
-    textures = { txInput = 'dynamic::pp::hdr', ['txDepth.1'] = 'dynamic::pp::depth', txSheen = b.sheen, ['txBase.1'] = b.base, ['txRoof.1'] = b.base,
+    textures = { txInput = 'dynamic::pp::hdr', ['txDepth.1'] = 'dynamic::pp::depth', txCarMask = b.carMask, txSheen = b.sheen, ['txBase.1'] = b.base, ['txRoof.1'] = b.base,
       txSheenWide = b.sheenWide, txAir = b.air, txGlow = b.glow, txGlowWide = b.glowWide,
       txWet = b.neutral, txWetSoft = b.neutral, txNoise3D = folder .. 'noise3D.dds',
       txRoad = b.road, txWhite = b.white, txStar = b.neutral, txCabinLight = b.cabinLight, txCabinShadow = b.cabinShadow, txSpray = b.spray, txRays = b.rays, txSurface = b.surface, txBounce = b.bounce, txDuskGold = skies[1], txDuskRose = skies[2], txNightClear = skies[3], txNightClouds = skies[4] },
     values = { gCarCount = 0, gTrailCount = 0,
-      gView = b.view, gUp = b.up, gTexel = vec4(1 / size.x, 1 / size.y, 0, 0), gMaterial = s.material, gCabin = s.cabin, gMist = s.mist, gFilm = s.film, gAmbient = s.ambient, gCabS = cabin.side, gCabU = cabin.up, gCabL = cabin.look, gMix = s.skyMix, gTurn = s.skyTurn, gDrift = s.drift, gTintLow = s.tintLow, gTintHigh = s.tintHigh, gSky2 = s.sky2, gSnow = s.snow, gCity = s.city, gSheen = b.sheenValues, gScale = 1,
+      gView = b.view, gUp = b.up, gTexel = vec4(1 / size.x, 1 / size.y, 0, 0), gBudget = s.budget, gMaterial = s.material, gCabin = s.cabin, gMist = s.mist, gFilm = s.film, gAmbient = s.ambient, gCabS = cabin.side, gCabU = cabin.up, gCabL = cabin.look, gMix = s.skyMix, gTurn = s.skyTurn, gDrift = s.drift, gTintLow = s.tintLow, gTintHigh = s.tintHigh, gSky2 = s.sky2, gSnow = s.snow, gCity = s.city, gSheen = b.sheenValues, gScale = 1,
       gWhite = s.white, gLow = s.low, gHigh = s.high, gTone = s.tone, gLook = s.look, gLand = s.land, gSky = s.sky,
       gAir = s.air, gCityLow = s.cityLow, gCityHigh = s.cityHigh, gSun = b.sun, gSkyLow = s.skyLow, gSkyHigh = s.skyHigh, gSkyLit = s.skyLit, gSkyShade = s.skyShade, gMoon = b.moon, gSunset = 0, gPaint = 0, gHaze = s.skyHaze,
       gSpeed = speed, gCamera = s.camera, gFit = fit.box, gRoof = roof.matrix, gRoofAt = roof.pos, gWet = s.wet, gToWorldX = b.toWorldX, gToWorldZ = b.toWorldZ
@@ -426,7 +436,7 @@ local function create(size)
     shader = folder .. 'scene.fx'
   }
   for i = 0, 15 do
-    for _, v in ipairs({ b.passScene.values, b.passSpray.values }) do
+    for _, v in ipairs({ b.passScene.values, b.passSpray.values, b.passCars.values }) do
       v['gCarA' .. i], v['gCarB' .. i], v['gCarC' .. i], v['gCarE' .. i] = cars[i].a, cars[i].b, cars[i].c, cars[i].e
     end
   end
@@ -529,7 +539,9 @@ local function draw(params, exposure, mainPass, updateExposure, size, input)
   if roof.shot then b.passScene.textures['txRoof.1'] = roof.shot:depth() or b.base end
   if not b.road:updateWithShader(b.passRoad) then return input end
   if not (b.surfaceRaw:updateWithShader(b.passSurface) and b.surface:updateWithShader(b.passSmooth)) then return input end
-  local needBounce = s.material.w > 0.02 or s.cabin.w > 0
+  if (b.passCars.values.gCarCount > 0 or b.passCars.values.gTrailCount > 0)
+      and not b.carMask:updateWithShader(b.passCars) then return input end
+  local needBounce = s.budget.y > 0 and (s.material.w > 0.001 or s.cabin.w > 0)
   b.passScene.textures.txBounce = needBounce and b.bounce or b.neutral
   if needBounce then
     b.passAverage.textures.txInput, b.passAverage.values.gScale = input, s.scale
@@ -546,7 +558,7 @@ local function draw(params, exposure, mainPass, updateExposure, size, input)
     sheenReady = b.sheen:updateWithShader(b.passBlur) and sheenReady
     if sheenReady then b.sheenWide:gaussianBlurFrom(b.sheen, 35) end
   end
-  b.sheenValues:set(sheenReady and s.sheen or 0, s.shoulder, b.quarter.x, b.quarter.y)
+  b.sheenValues:set(sheenReady and s.sheen or 0, s.shoulder, b.sheenSize.x, b.sheenSize.y)
 
   -- Until shaders are compiled Pure's own picture stays on the screen
   b.passBase.textures.txInput = input
@@ -575,13 +587,12 @@ local function draw(params, exposure, mainPass, updateExposure, size, input)
     if not b.cabinShadowRaw:updateWithShader(b.passCabinShadow) then return input end
     b.cabinShadow:gaussianBlurFrom(b.cabinShadowRaw, 15)
   end
-  if s.spray > 0.01 then
+  local spraying = s.spray > 0.01 and b.passSpray.values.gCarCount > 0
+  if spraying then
     b.sprayParams.x = s.skyTime
     if not b.spray:updateWithShader(b.passSpray) then return input end
-  elseif b.sprayReady then
-    b.spray:clear(rgbm(0, 0, 0, 0))
   end
-  b.sprayReady = s.spray > 0.01
+  b.passScene.textures.txSpray = spraying and b.spray or b.neutral
   if s.sky2.w > 0.001 then
     b.passRays.textures.txInput, b.passRays.values.gScale = input, s.scale
     if not b.raysRaw:updateWithShader(b.passRays) then return input end
@@ -590,9 +601,8 @@ local function draw(params, exposure, mainPass, updateExposure, size, input)
     b.rays:clear(rgbm(0, 0, 0, 0))
   end
   b.raysReady = s.sky2.w > 0.001
-  if s.camera.w >= 0.06 then
+  if s.camera.w >= 0.06 and s.budget.x > 0 then
     if not b.star then
-      b.starRaw = ui.ExtraCanvas(b.quarter, 1, b.none, b.hdr)
       b.star = ui.ExtraCanvas(b.quarter, 1, b.none, b.hdr)
       b.passScene.textures.txStar = b.star
     end
@@ -607,8 +617,8 @@ local function draw(params, exposure, mainPass, updateExposure, size, input)
 
   if s.wet.x > 0 then
     if not b.wet then
-      b.wet = ui.ExtraCanvas(b.half, 1, b.none, b.hdr)
-      b.wetSoft = ui.ExtraCanvas(b.half, 1, b.none, b.hdr)
+      b.wet = ui.ExtraCanvas(b.wetSize, 1, b.none, b.hdr)
+      b.wetSoft = ui.ExtraCanvas(b.wetSize, 1, b.none, b.hdr)
       b.passScene.textures.txWet, b.passScene.textures.txWetSoft = b.wet, b.wetSoft
     end
     b.wetParams:set(s.ripples, 16 / s.scale, s.mood.rain, s.skyTime % 3600)

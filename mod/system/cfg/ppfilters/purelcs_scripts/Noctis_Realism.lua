@@ -16,6 +16,7 @@ if hasBaseLook then dofile(baseLook) end
 
 -- Shared with the scene pass. Colours are gains with neutral luminance
 NoctisScene = {
+  budget = vec4(1, 1, 1, 0), -- secondary light, bounce, fine detail, dry daylight
   jumpSerial = 0, traffic = 'none found',
   folder = scripts .. 'noctis\\',
   active = false,
@@ -258,6 +259,51 @@ local function byMood(t, i)
   return lerp(lerp(v, i and t[4][i] or t[4], mood.night), i and t[3][i] or t[3], mood.twilight)
 end
 
+-- Pure 3.59 uses milliseconds for the second timer. Guard against idle
+-- time at the limiter by requiring a drop in actual throughput as well.
+local level, pressure, gpuMs, slow, recovery, warmup = 0, 0, nil, 0, 0, 3
+local budgetJump, budgetFrame, capped = -1, -1, 0
+local function updateBudget()
+  local sim, s = ac.getSim(), NoctisScene
+  local enabled = rawGet('Hold 60 FPS') ~= 0 and get('Noctis look') > 0
+  local jumped = budgetJump ~= s.jumpSerial
+  if jumped or not enabled then
+    budgetJump, level, slow, recovery, warmup, capped = s.jumpSerial, 0, 0, 0, 3, 0
+    if jumped then pressure, gpuMs = 0, nil end
+  end
+  if budgetFrame ~= sim.frame then
+    budgetFrame = sim.frame
+    local dt, fps = sim.dt, sim.fps or 0
+    local _, ms = ac.getPerformanceCPUAndGPUTime()
+    if sim.isPaused or not (dt > 0 and dt < 0.08 and fps > 0 and ms and ms > 0 and ms < 65) then
+      slow, recovery, warmup, gpuMs, capped = 0, 0, math.max(warmup, 1), nil, 0
+    else
+      gpuMs = lerp(gpuMs or ms, ms, math.min(1, dt * 3))
+      if enabled then
+        warmup = math.max(0, warmup - dt)
+        if warmup == 0 then
+          slow = gpuMs > 17.1 and fps < 58.5 and slow + dt or 0
+          recovery = gpuMs < 15.4 and fps >= 59 and recovery + dt or 0
+          -- Some limiters can leave the timer near 16.67 even at low
+          -- load. Try a single step back after a longer stable interval.
+          capped = fps >= 59.5 and gpuMs < 16.9 and capped + dt or 0
+          if slow >= 1.5 and level < 3 then
+            level, slow, warmup, capped = level + 1, 0, 1, 0
+          elseif (recovery >= 8 or capped >= 30) and level > 0 then
+            level, recovery, warmup, capped = level - 1, 0, 2, 0
+          end
+        end
+      end
+    end
+    local step = math.clampN(dt, 0, 0.04) * 1.25
+    pressure = pressure + math.clampN(level - pressure, -step, step)
+  end
+  s.budget:set(saturate(1 - pressure), saturate(2 - pressure), saturate(3 - pressure),
+    byTime(1, 0, 0) * (1 - mood.overcast) * (1 - saturate(math.max(mood.wet, mood.rain, s.snow.x) * 5)))
+  pure.script.ui.setString('GPU', string.format('%s  %s', enabled and ('Level ' .. level) or 'Off',
+    gpuMs and string.format('%.1f ms', gpuMs) or 'waiting'))
+end
+
 local function updateScene()
   local s = NoctisScene
   local amount = get('Noctis look')
@@ -270,7 +316,9 @@ local function updateScene()
   -- Dry asphalt is matte: only a trace of strong lamps, near the horizon. On a wet road SSLR of CSP does most of the work
   s.sheen = get('Road reflections') * byTime(0, 0.1, 0.24) * lerp(0.18, 1.8, math.min(1, mood.wet * 2)) * (1 - invSat(mood.wet, 0.5, 0.95))
   -- In full rain wet.fx already mirrors the same lamps, sharper, so this pass is skipped
-  if s.sheen < 0.02 then s.sheen = 0 end -- not worth the time
+  if s.sheen < 0.02 then s.sheen = 0 end
+  s.sheen = s.sheen * s.budget.x
+  s.sky2.w = s.sky2.w * s.budget.x
   s.roughness = lerp(0.07, 0.03, mood.wet)
 
   setTint(s.white, whites, amount, get('Warmth'))
@@ -304,7 +352,7 @@ local function updateScene()
   s.wet:set(wish > 0 and saturate(0.85 * mood.wet * wish) or 0, math.min(1.6, 0.4 + 0.7 * wish),
     ac.isInteriorView() and 3.5 or 1.2, 0)
   ac.getCameraPositionTo(cameraAt)
-  s.material:set(get('Surface detail') * math.min(1, amount), cameraAt.y % 900, get('Shade under cars') * byTime(0.45, 0.6, 0.55), get('Bounced light') * byTime(1, 1.2, 1.4))
+  s.material:set(get('Surface detail') * math.min(1, amount) * s.budget.z, cameraAt.y % 900, get('Shade under cars') * byTime(0.45, 0.6, 0.55), get('Bounced light') * s.budget.y * byTime(1, 1.2, 1.4))
   -- Mist comes with cool air: at dawn, dusk and night, and most of all on a road that has just been rained on
   s.mist:set(get('Low mist') * math.min(1, amount) * byTime(0, 0.012, 0.010) * (1 + 1.6 * mood.wet * (1 - mood.rain)) * (1 - 0.7 * mood.rain) + get('Low mist') * 0.006 * mood.wet * (1 - mood.rain),
     1.7, 1.25, s.skyTime * 0.0011 % 96)
@@ -338,6 +386,8 @@ local function updatePure()
     pure.config.set(key, 1 + (value - 1) * amount, true)
   end
   local clear = 1 - mood.overcast
+  -- Reduce uniform fill on clear days.
+  set('light.ambient_radiosity.level', 1 - 0.10 * NoctisScene.budget.w)
   set('light.sun.saturation', byTime(1.02, 0.75, 1))
   set('light.sky.saturation', byTime(1.08, 1.15, 0.9))
   set('light.directional_ambient.saturation', byTime(1, 1.2, 1))
@@ -356,7 +406,7 @@ local function updatePure()
   set('csp_lights.emissive', byTime(1, 1, 0.92))
   -- Screens turn themselves down in the dark, the way they do in real cars
   set('csp_lights.displays', byTime(1, 0.85, 0.55))
-  pure.config.set('csp_lights.range', get('Headlight reach'), true)
+  pure.config.set('csp_lights.range', get('Headlight reach') * (0.92 + 0.08 * NoctisScene.budget.z), true)
 
   -- Glowing parts light what is next to them. In a cabin those are the screens and the ambient strips of the car, a few centimetres from
   -- the doors: at the strength that suits tail lights they flood pillars, wheel and gauges with blue. The sun drowns them
@@ -366,6 +416,7 @@ end
 
 -- Without the CSP engine (YEBIS chosen, triple screens or VR) CSP reports volumetrics as unavailable, and Pure's own rays remain
 local function updateAir(dt)
+  local budget = NoctisScene.budget
   local sun = cspEngine and ac.isNativeVolumetricSunAvailable and ac.isNativeVolumetricSunAvailable()
   local lights = cspEngine and ac.isNativeVolumetricLightsAvailable and ac.isNativeVolumetricLightsAvailable()
   if sun or lights then
@@ -376,10 +427,13 @@ local function updateAir(dt)
   end
   if sun then
     local open = 1 - saturate(pure.world.getCloudShadow())
-    ac.setVolumetricSun(get('Sun shafts') * open * lerp(0.6, 3, mood.haze) * byTime(0.8, 0.45, 0), lerp(0.7, 0.4, mood.haze), 500)
+    ac.setVolumetricSun(get('Sun shafts') * budget.z * open * lerp(0.6, 3, mood.haze) * byTime(0.8, 0.45, 0), lerp(0.7, 0.4, mood.haze), 500)
   end
   if lights then
-    ac.setVolumetricLights(get('Headlight beams') * lerp(2.4, 3, mood.haze), 1, 0.35, lerp(0.7, 1, mood.haze))
+    -- Stay above CSP's 0.5 high-beam cutoff throughout the fade.
+    local range = lerp(0.7, 1, mood.haze)
+    range = lerp(0.51, range, 0.3 * budget.x + 0.4 * budget.y + 0.3 * budget.z)
+    ac.setVolumetricLights(get('Headlight beams') * lerp(2.4, 3, mood.haze), 1, 0.35, range)
   end
   pure.pp.set('pp.godrays', sun and 0.5 or 1, true)
 
@@ -387,7 +441,7 @@ local function updateAir(dt)
     -- No blur in rain: it would smear drops in front of the fog
     ac.setFogBlurMult(lerp(0.4, 1.3, mood.haze) * (1 - mood.rain))
   end
-  if ac.setHeatShimmerMult then ac.setHeatShimmerMult(byTime(0.8, 0.3, 0.2) * (1 - mood.wet)) end
+  if ac.setHeatShimmerMult then ac.setHeatShimmerMult(budget.x * byTime(0.8, 0.3, 0.2) * (1 - mood.wet)) end
 
   local status = (cspEngine and 'CSP engine' or 'YEBIS or minimal engine')
     .. (sun and ', sun shafts' or '') .. (lights and ', headlight beams' or '')
@@ -396,18 +450,20 @@ local function updateAir(dt)
   pure.script.ui.setString('Traffic', NoctisScene.traffic)
   if status ~= lastStatus then
     lastStatus = status
-    ac.log('Noctis Realism 3.7: ' .. status)
+    ac.log('Noctis Realism 3.8.0-beta: ' .. status)
   end
 end
 
 function init_pure_script()
-  pure.script.setVersion(3.7)
+  pure.script.setVersion(3.7) -- settings schema only, keep saved sliders
   pure.script.setAuthor('MrZarrar')
   pure.script.resetSettingsWithNewVersion()
   if pure.system.isHDR() then pure.pp.forceYEBISBypass() end
 
   local add = pure.script.ui
   add.addPage('Noctis')
+  add.addStateString('GPU', 'Level 0  waiting')
+  add.addSliderInteger('Hold 60 FPS', 1, 0, 1, '1 fades costly effects during sustained GPU slowdowns. 0 keeps full detail')
   add.addStateString('Traffic', 'none found')
   add.addStateString('Running', 'CSP engine, sun shafts, headlight beams')
   if not hasBaseLook then add.addText('Pure base look was not found, install Pure 3.59 again') end
@@ -564,6 +620,7 @@ function update_pure_script(dt)
   if lastButton ~= nil and button ~= lastButton then NoctisScene.capture = true end
   lastButton = button
   updateSky(dt)
+  updateBudget()
   updateScene()
   updatePure()
   updateAir(dt)

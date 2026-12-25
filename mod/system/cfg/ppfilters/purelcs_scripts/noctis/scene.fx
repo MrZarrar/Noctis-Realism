@@ -1,7 +1,7 @@
 #include "road.hlsl"
 #include "cars.hlsl"
 #include "sky.hlsl"
-// Shader cache does not notice changes in included files, so change this line with any change of road.hlsl, cars.hlsl, sky.hlsl or cabin.hlsl: z5
+// Shader cache does not notice changes in included files, so change this line with any change of road.hlsl, cars.hlsl, sky.hlsl or cabin.hlsl: z6
 
 // Noctis scene pass. Works on the linear HDR picture before Pure exposes and tonemaps it. Values are scaled by gScale first, which
 // puts middle grey of the final picture near 0.18, and are scaled back at the end. Exposure and film curve stay with Pure.
@@ -10,7 +10,7 @@
 static const float3 LUMA = float3(0.2126, 0.7152, 0.0722);
 static const float RESPONSE = 0.61;
 
-// Upscales road sheen from a quarter of resolution, preferring texels at a similar distance. Edges come from the road mask, which
+// Upscales road sheen from 3/16 resolution, preferring texels at a similar distance. Edges come from the road mask, which
 // is computed for each screen pixel, so nothing gets blocky and nothing leaks onto cars
 // Most of it is spread wide: rough asphalt has no sharp mirror image, only a soft one
 float3 sheenAt(float2 uv, float z) {
@@ -144,7 +144,7 @@ float4 main(PS_IN pin) {
     }
     crease = smoothstep(0.0004, 0.0012, flat_) * (1 - smoothstep(25, 55, z)); // a far road is never quite flat
     [branch]
-    if (flat_ > 0.0007) {
+    if (flat_ > 0.0007 && gBudget.z > 0) {
       float2 slope = 0;
       [unroll]
       for (int e = 0; e < 8; ++e) {
@@ -156,7 +156,7 @@ float4 main(PS_IN pin) {
       float3 line_ = c;
       [unroll]
       for (int m = 1; m <= 3; ++m) line_ += max(txInput.SampleLevel(samLinearClamp, pin.Tex + along * m * 1.7, 0).rgb, 0) + max(txInput.SampleLevel(samLinearClamp, pin.Tex - along * m * 1.7, 0).rgb, 0);
-      c = lerp(c, line_ / 7, 0.9 * smoothstep(0.6, 1.6, steep) * outside);
+      c = lerp(c, line_ / 7, 0.9 * smoothstep(0.6, 1.6, steep) * outside * gBudget.z);
     }
     c *= lerp(1, min(1, (most * 1.08 + 1e-5) / (dot(c, LUMA) + 1e-5)), outside);
   }
@@ -170,12 +170,18 @@ float4 main(PS_IN pin) {
     [branch] if (reach > 0.0001) {
       float3 sum = c;
       float n = 1;
+      // Fade out alternating taps before skipping them. Keep the mean
+      // displacement at half reach and retain the depth test at both costs.
       [unroll]
       for (int s_ = 1; s_ <= 7; ++s_) {
-        float2 at = pin.Tex - from * (reach * s_ / 7);
-        float here_ = __nr_viewZ(at, gView, gUp) > gWet.z ? 1 : 0;
-        sum += max(txInput.SampleLevel(samLinearClamp, at, 0).rgb, 0) * here_;
-        n += here_;
+        float weight = (s_ & 1) ? gBudget.x : 1;
+        [branch] if (weight > 0) {
+          float t = (s_ & 1) ? s_ / 7.0 : lerp(s_ / 6.0, s_ / 7.0, gBudget.x);
+          float2 at = pin.Tex - from * (reach * t);
+          float here_ = __nr_viewZ(at, gView, gUp) > gWet.z ? weight : 0;
+          sum += max(txInput.SampleLevel(samLinearClamp, at, 0).rgb, 0) * here_;
+          n += here_;
+        }
       }
       c = lerp(c, sum / n, outside);
     }
@@ -188,7 +194,20 @@ float4 main(PS_IN pin) {
   surface.rgb = surface.a > 0 ? normalize(surface.rgb + 1e-5) : 0;
   float bends = length(fwidth(surface.rgb));
   [branch]
-  if (outside > 0 && z < 130) car = __nr_cars(here, surface.rgb);
+  if (outside > 0 && z < 130 && max(gCarCount, gTrailCount) > 0) {
+    // Point sampling keeps car identity and height intact. At silhouettes
+    // try the neighbouring half texel on this pixel's side of the edge.
+    float2 uv = pin.Tex;
+    float dz = abs(txSurface.SampleLevel(samPointClamp, uv, 0).a - z);
+    float tolerance = 0.065 + 0.012 * z + 0.001 * z * z;
+    [branch] if (dz > tolerance) {
+      uv += (frac(pin.PosH.xy * 0.5) - 0.5) * 4 * gTexel.xy;
+      dz = abs(txSurface.SampleLevel(samPointClamp, uv, 0).a - z);
+    }
+    if (dz <= tolerance) car = txCarMask.SampleLevel(samPointClamp, uv, 0);
+    tracks = saturate(-car.w);
+    car.w = max(car.w, 0);
+  }
   [branch]
   if (gRoofAt.w > 0 && surface.a > 0 && outside > 0 && z < 220 && (gTurn.z > 0.01 || max(gWet.x, gSnow.x) > 0.01 && dot(surface.rgb, gUp.xyz) > 0.5)) roofed = covered(here + surface.rgb * 0.6);
 
@@ -218,7 +237,7 @@ float4 main(PS_IN pin) {
       road *= 1 - crease * (1 - smoothstep(0.8, 0.95, around));
     }
     road *= 1 - car.x;
-    if (road > 0.01 && max(gWet.x, gSnow.x) > 0.02 && z < 90) tracks = __nr_tracks(here);
+    tracks *= step(0.01, road);
     white_ *= 1 - 0.75 * tracks;
     road *= 1 - 0.95 * white_;
     [branch]
@@ -248,9 +267,16 @@ float4 main(PS_IN pin) {
         puddle *= 1 - roofed;
 
         float4 sharp = txWet.SampleLevel(samLinearClamp, pin.Tex, 0);
+        // Same streak length at five taps. Transfer odd weights to their
+        // neighbours so the premultiplied sum still integrates to one.
         float4 soft = 0;
         [unroll]
-        for (int k = -4; k <= 4; ++k) soft += txWetSoft.SampleLevel(samLinearClamp, pin.Tex + float2(0, k * 0.0085), 0) * (5 - abs(k)) / 25.;
+        for (int k = -4; k <= 4; ++k) {
+          float w = 5 - abs(k);
+          if (k & 1) w *= gBudget.x;
+          else w += (1 - gBudget.x) * min(w, 4);
+          [branch] if (w > 0) soft += txWetSoft.SampleLevel(samLinearClamp, pin.Tex + float2(0, k * 0.0085), 0) * (w / 25.);
+        }
         float3 streak = soft.rgb / max(soft.a, 1e-3);
         float3 mirror = lerp(streak, sharp.a > 0.02 ? sharp.rgb / sharp.a : streak, lerp(lerp(0.3, 0.6, smoothstep(12, 60, z)), 1, puddle) * lerp(0.25, 1, smoothstep(5, 14, z)) * (1 - 0.85 * smoothstep(35, 90, z)));
         float facing = saturate(-dot(normalize(pos), gUp.xyz));
@@ -307,6 +333,15 @@ float4 main(PS_IN pin) {
     }
   }
 
+  // Dry aggregate scatters sunlight. Compress the broad grazing sheen
+  // on neutral paving while leaving paint stripes and sunlit grit distinct.
+  [branch] if (road > 0.01 && gBudget.w > 0 && gWet.x == 0) {
+    float value = dot(c, LUMA), localMean = exp2(txBase.SampleLevel(samLinearClamp, pin.Tex, 0));
+    float stone = 1 - smoothstep(1.32, 2.1, value / max(localMean, 0.001));
+    float grazing = 1 - saturate(-dot(normalize(here), gUp.xyz));
+    c *= 1 - 0.21 * road * gBudget.w * stone * grazing * grazing * smoothstep(0.035, 0.26, value);
+  }
+
   // Lane markings have glass beads in them that send headlights back
   [branch]
   if (road > 0.3 && gLook.z > 0.01 && z < 75) {
@@ -316,7 +351,7 @@ float4 main(PS_IN pin) {
   }
 
   // Cars stand on the ground: they take the light of the sky from it. Traffic seems to float without this
-  c *= 1 - gMaterial.z * car.y * (1 - car.x) * smoothstep(0.7, 0.95, facingUp);
+  c *= 1 - saturate(gMaterial.z * (1 + 0.30 * gBudget.w)) * car.y * (1 - car.x) * smoothstep(0.7, 0.95, facingUp);
 
   // Light bounced by what is around. How much of it a surface gives back is guessed from how bright it is among its surroundings, so
   // tyres and grilles stay black
@@ -347,6 +382,15 @@ float4 main(PS_IN pin) {
     // Use the existing height and normal to limit shine on tyres and estimate sloped upper glass.
     float glass = smoothstep(0.85, 1.15, car.w) * smoothstep(0.15, 0.4, facingUp) * (1 - smoothstep(0.7, 0.95, facingUp));
     fresnel *= 1 + 0.18 * glass * edge;
+    float daylight = wetCar ? 0 : gBudget.w;
+    float value = dot(c, LUMA);
+    float darkNeutral = (1 - smoothstep(0.018, 0.10, value))
+      * (1 - smoothstep(0.25, 0.68, (max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b))) / (value + 0.001)));
+    float rubber = car.y * darkNeutral;
+    float trim = darkNeutral * max(1 - panel, 1 - smoothstep(0.22, 0.56, car.w));
+    float matte = saturate(max(rubber, trim) * daylight);
+    float pane = glass * panel * (1 - smoothstep(0.14, 0.6, value));
+    c *= 1 - car.x * daylight * (0.30 * pane + 0.17 * rubber + 0.09 * trim);
     float dryPanel = panel * smoothstep(0.18, 0.45, car.w);
     [branch] if (car.z > 0.01) {
       float shiny = dot(c, LUMA);
@@ -358,9 +402,16 @@ float4 main(PS_IN pin) {
         float3 env = lerp(groundLight * 0.35, middle * 0.68, smoothstep(-0.35, 0.08, up));
         env = lerp(env, high, smoothstep(0.03, 0.52, up));
         float body = smoothstep(0.20, 0.56, car.w);
-        float mask = car.z * panel * body * (1 - smoothstep(0.8, 2.5, shiny));
+        float mask = car.z * panel * body * (1 - matte) * (1 - smoothstep(0.8, 2.5, shiny));
         float3 basePaint = c * lerp(0.88, 1, smoothstep(0.25, 0.95, car.w));
-        c = lerp(c, lerp(basePaint, env, min(0.48, fresnel * 0.72)), mask);
+        // A broad, paint-coloured lobe follows the panel normal. Limit
+        // reflected energy relative to the base so black stays black.
+        float facingSun = saturate(dot(surface.rgb, gSun.xyz));
+        float3 diffuse = basePaint * (0.88 + 0.12 * facingSun) * (1 - 0.10 * pane);
+        float3 soft = env * min(1, shiny * 2.5 / (dot(env, LUMA) + 1e-5));
+        float3 oldBase = lerp(basePaint, env, min(0.48, fresnel * 0.72));
+        float3 newBase = lerp(diffuse, soft, (0.03 + 0.18 * f2) * (1 - pane));
+        c = lerp(c, lerp(oldBase, newBase, daylight), mask);
       } else {
         // Keep the original wet base underneath the water film.
         float3 around = lerp(middle * 1.25, high, smoothstep(0.03, 0.55, up));
@@ -410,7 +461,22 @@ float4 main(PS_IN pin) {
       float3 sky_ = above.rgb / max(above.a, 0.05);
       // Mesh and openings are darker than black paint, there is nothing that could mirror
       sky_ *= lerp(0.08, 1, smoothstep(0.0015, 0.012, dot(c, LUMA) / (dot(sky_, LUMA) + 1e-5)));
-      c += sky_ * (extra * smoothstep(-0.05, 0.45, up) * car.x * (1 - 0.7 * car.z) * (wetCar ? saturate(1.3 - bends * 7) * smoothstep(0.1, 0.4, car.w) : dryPanel)
+      // Use a sharp sky ray over the broad base. For directions outside
+      // the view, use the measured sky colour with a narrow horizon.
+      [branch] if (daylight > 0 && up > 0 && dryPanel > 0) {
+        float2 uv = float2(0.5, 0.5) + float2(m.x, -m.y) / (2 * gView.xy * max(m.z, 0.01));
+        float2 rim = saturate(min(uv, 1 - uv) * 12);
+        float3 reflected = sky_;
+        [branch] if (m.z > 0.05 && rim.x * rim.y > 0 && txDepth.SampleLevel(samPointClamp, uv, 0) >= SKY_DEPTH) {
+          float3 sampleSky = clamp(txInput.SampleLevel(samLinearClamp, uv, 0).rgb * gScale, 0, 2);
+          reflected = lerp(sky_, sampleSky, rim.x * rim.y);
+        }
+        float coat = fresnel * smoothstep(0.025, 0.14, up) * (0.32 + 0.38 * car.z + 0.26 * pane);
+        coat *= dryPanel * car.x * daylight * (1 - matte) * min(1, gCamera.x) * (1 - smoothstep(0.3, 1, value));
+        coat *= smoothstep(0.0003, 0.006, value / (dot(reflected, LUMA) + 1e-4));
+        c = lerp(c, lerp(dot(reflected, LUMA), reflected, 0.72), min(0.42, coat));
+      }
+      c += sky_ * ((1 - daylight) * extra * smoothstep(-0.05, 0.45, up) * car.x * (1 - 0.7 * car.z) * (wetCar ? saturate(1.3 - bends * 7) * smoothstep(0.1, 0.4, car.w) : dryPanel)
         * min(1, gCamera.x) * residual * (1 - 0.6 * saturate(gLook.z * 2.8)) * (1 - smoothstep(0.2, 0.9, dot(c, LUMA))));
     }
 
@@ -521,9 +587,9 @@ float4 main(PS_IN pin) {
   }
 
   // Not where many lamps glow together: there stars run into each other
-  [branch] if (gCamera.w >= 0.06) {
+  [branch] if (gCamera.w >= 0.06 && gBudget.x > 0) {
     float crowd = dot(wideGlow, LUMA) / 0.22;
-    c += txStar.SampleLevel(samLinearClamp, pin.Tex, 0).rgb * (gCamera.w * lerp(0.25, 1, outside) / (1 + crowd * crowd));
+    c += txStar.SampleLevel(samLinearClamp, pin.Tex, 0).rgb * (gCamera.w * gBudget.x * lerp(0.25, 1, outside) / (1 + crowd * crowd));
   }
 
   // Film halation: light of lamps goes through the film, comes back from behind it and leaves a red edge
@@ -739,10 +805,10 @@ float4 main(PS_IN pin) {
     // Black is reached softly. Nothing gets more than one and a half stops brighter
     float dark = lerp(0.7, 1.15, saturate(gLook.z * 2.8)) * (1 - lerp(0.65, 0.3, coated) * car.x) * lerp(0.35, 1, outside) * lerp(1, 0.4, sky);
     float y = x > 0 ? min(x * (1 + harder), x + lerp(1.5, 0.35, max(road, (1 - sky) * smoothstep(250, 700, z)))) : x * (1 + harder * dark);
-    // A camera exposes for the car: its shade is lifted until it has shape. Tyres and grilles stay the darkest
+    // Keep the dusk and rain exposure. Dry panels rely on directional light.
     float nightCar = saturate(gLook.z * 2.8);
     float shadeBand = smoothstep(-1.2, -3.8, x) * smoothstep(-9, -5.5, x);
-    float dryLift = lerp(0.46, 0.38, nightCar) * shadeBand;
+    float dryLift = lerp(0.46, 0.38, nightCar) * shadeBand * gSunset;
     float wetLift = 0.75 * (1 - 0.65 * coated) * shadeBand
       + 0.8 * nightCar * smoothstep(-0.8, -3, x) * smoothstep(-12, -7, x);
     y += strength * car.x * lerp(dryLift, wetLift, coated);
@@ -756,7 +822,7 @@ float4 main(PS_IN pin) {
     c = lerp(c, luma * float3(1.02, 1, 0.97), 0.55 * asphalt);
     c *= exp2(y - x);
     luma = dot(c, LUMA);
-    c = max(lerp(luma, c, 1 + 0.26 * strength * lerp(0.45, 1, saturate(gLook.z * 2.8)) * (1 - 1.3 * painted) * smoothstep(0.05, 0.4, neutral)), 1e-6);
+    c = max(lerp(luma, c, 1 + 0.26 * strength * (1 - gBudget.w * car.x) * lerp(0.45, 1, saturate(gLook.z * 2.8)) * (1 - 1.3 * painted) * smoothstep(0.05, 0.4, neutral)), 1e-6);
     float3 gold = lerp(float3(1.055, 1, 0.846), float3(1.025, 1, 0.93), saturate(gLook.z * 2.8));
     // Under one coloured kind of lamp everything has that colour already, more of it is neon
     c *= lerp(1, gold / dot(gold, LUMA), strength * smoothstep(0.05, 0.4, neutral) * smoothstep(-1.5, 2.5, log2(luma / 0.18)));

@@ -62,31 +62,41 @@ ac = {getCar = function () return CAR end, store = function (k, v) assert((k == 
   getCameraPositionTo = function (v) v:set(-5000, 10, 9000) end}
 function NOP() end
 local sim = {carsCount = 1, focusedCar = 0, dt = 0.016, frame = 0, timeHours = 18}
+ac.getPerformanceCPUAndGPUTime = function () return 5, world.gpu or 13 end
+sim.fps = 60
 ac.getSim = function () sim.timeHours = world.hours or 18 return sim end
 ac.onCarJumped = function (i, f) assert(i == -1) JUMP = f end
 ac.isVisibleInMainCamera = function (p, r) return p.x < 20 or r >= 45 end
 ac.ObjectClass = {NodeBoundingSphere = 4}
 os.preciseClock = function () return (OFFSET or 0) + sim.frame * sim.dt end
 ac.getCameraPositionTo = function (v) v:set(0, 1, 0) end
-PASSES, DRAWS = {}, {}
+PASSES, DRAWS, TARGETS, ALLOCATIONS = {}, {}, {}, 0
 
 local fmt = setmetatable({}, {__index = function () return {Float = 1} end})
 render = {TextureFormat = fmt, AntialiasingMode = {None = 0}, BlendMode = {AlphaBlend = 1}, DepthMode = {ReadOnly = 1}, ShadersType = {}, on = function (e, f) MIRROR = f end, fullscreenPass = function (p) assert(p.values.gScale > 0 and p.textures.txDuskGold:find('.dds', 1, true)) CALLS.mirrorSky = true end}
 rgbm = function () return {} end
-ui = {ExtraCanvas = function () return {updateWithShader = function (_, p) assert(p.shader:find('X:', 1, true) == 1 or p.values.gNear) local name = p.shader:match('([%w_]+%.fx)$')
+ui = {ExtraCanvas = function (size)
+  ALLOCATIONS = ALLOCATIONS + 1
+  return {size = size, updateWithShader = function (target, p) assert(p.shader:find('X:', 1, true) == 1 or p.values.gNear) local name = p.shader:match('([%w_]+%.fx)$')
     if name then
+      for k, resource in pairs(p.textures) do assert(resource ~= target, name .. ' reads its output ' .. k) end
+      TARGETS[name] = target
+      if name == 'scene.fx' or name == 'wet.fx' or name == 'spray.fx' then assert(p.values.gBudget == NoctisScene.budget) end
+      if name == 'car_mask.fx' then assert(p.textures.txSurface and p.values.gTexel and p.values.gView and p.values.gUp and p.values.gWet) end
       PASSES[name], DRAWS[name] = p, (DRAWS[name] or 0) + 1
-      if name == 'scene.fx' or name == 'spray.fx' then
+      if name == 'scene.fx' or name == 'spray.fx' or name == 'car_mask.fx' then
         assert(p.values.gCarCount and p.values.gTrailCount)
         for i = 0, 15 do for _, a in ipairs{'A','B','C','E'} do assert(p.values['gCar' .. a .. i]) end end
         if name == 'scene.fx' then
-          for _, k in ipairs{'txWet','txWetSoft','txStar','txBounce','txWhite','txRoof.1'} do assert(p.textures[k], k) end
+          for _, k in ipairs{'txCarMask','txWet','txWetSoft','txStar','txBounce','txWhite','txRoof.1'} do assert(p.textures[k], k) end
         end
       elseif name == 'white.fx' then
         assert(p.textures['txDepth.1'] and p.values.gSun and p.values.gView)
       end
     end
-    return COMPILED and name ~= FAIL end, clear = function () end, encode = function () return 'data' end, dispose = function () end, gaussianBlurFrom = function (_, _, k) assert(({[7] = 1, [15] = 1, [23] = 1, [35] = 1, [63] = 1})[k]) end} end}
+    return COMPILED and name ~= FAIL end, clear = function () end, encode = function () return 'data' end, dispose = function () end, gaussianBlurFrom = function (target, source, k)
+    assert(target ~= source and target.size.x == source.size.x and target.size.y == source.size.y)
+    assert(({[7] = 1, [15] = 1, [23] = 1, [35] = 1, [63] = 1})[k]) end} end}
 SAVED = {}
 io = {fileExists = function () return HASBASE end, createDir = function () end, save = function (n, data) SAVED[#SAVED + 1] = n REPORT = data return true end}
 JSON = {stringify = function () return '' end}
@@ -183,9 +193,11 @@ function check(name, w)
   TONES = {s.tone.x, s.tone.y, s.tone.w, s.low.w, s.high.w}
 end
 check('day', {y = 0.7}) assert(NoctisScene.sheen < 0.05 and not CALLS.mirror and NoctisScene.wet.x == 0, 'dry by day')
+assert(UI['Hold 60 FPS'] == 1 and NoctisScene.budget.w == 1 and CONFIG['light.ambient_radiosity.level'] == 0.9)
 assert(#SKY.Clear.sections == 3 and #SKY.Rain.sections == 2, 'skies have clouds')
 check('overcast', {overcast = 1, shadow = 1}) assert(CALLS.sun[1] == 0, 'no shafts under clouds')
 check('sunset', {y = 0.05, overcast = 0, shadow = 0, exposure = 0.08})
+assert(NoctisScene.budget.w == 0 and CONFIG['light.ambient_radiosity.level'] == 1)
 check('night', {y = -0.5, exposure = 0.3}) assert(NoctisScene.wet.x == 0 and NoctisScene.sheen > 0.05 and NoctisScene.sheen < 0.5 and CALLS.sun[1] == 0)
 assert(CONFIG['csp_lights.true_emissive'] > 0.5, 'tail lights glow') ac.isInteriorView = function () return true end check('cabin', {}) assert(CONFIG['csp_lights.true_emissive'] < 0.05, 'ambient strips do not flood the cabin') ac.isInteriorView = function () return false end
 check('wet night', {rain = 0.6, wet = 1}) assert(NoctisScene.sheen < 0.6 and CALLS.fogBlur[1] < 0.01)
@@ -222,6 +234,17 @@ assert(DRAWS['bounce.fx'] == before and not DRAWS['star.fx'])
 s.camera.w, s.wet.x, s.spray = 0.06, 0.6, 0.6
 draw()
 assert(DRAWS['star.fx'] == 1 and DRAWS['wet.fx'] == 1)
+local function dimensions(name, w, h)
+  local size = TARGETS[name].size
+  assert(size.x == w and size.y == h, name)
+end
+dimensions('car_mask.fx', 1280, 720)
+dimensions('wet.fx', 960, 540)
+dimensions('sheen.fx', 480, 270)
+assert(TARGETS['source.fx'] == TARGETS['sheen_blur.fx'])
+assert(TARGETS['surface.fx'] == TARGETS['car_mask.fx'])
+assert(PASSES['scene.fx'].textures.txCarMask == TARGETS['car_mask.fx'])
+assert(PASSES['wet.fx'].values.gTexel.x == 1 / 2560 and PASSES['sheen.fx'].values.gTexel.z == 1 / 2560)
 s.camera.w = 0
 for i = 1, 85 do
   FULL.matrix.position.z = 4 + i * 0.3
@@ -233,6 +256,8 @@ local v = draw()
 assert(s.traffic == 'server 2 near, 2 known', s.traffic)
 assert(MEASURED == 3, 'model cache ' .. tostring(MEASURED))
 assert(v.gCarCount == 3 and v.gCarE0.z == 0 and v.gCarE1.z == 1 and v.gCarE2.z == 1)
+local mask = PASSES['car_mask.fx'].values
+assert(mask.gCarCount == 3 and mask.gCarE1.z == 1 and mask.gCarA1 == v.gCarA1 and mask.gTrailCount == v.gTrailCount)
 assert(v.gCarE1.x > 0 and math.abs(v.gCarA1.z - FULL.matrix.position.z) < 0.01 and v.gCarA1.w == 1)
 GENERIC.matrix.position.x = 30
 v = draw()
@@ -274,6 +299,63 @@ if HASBASE then
   assert(#SAVED == 4 and REPORT:find('155 known'), 'diagnostic refresh')
   OFFSET = 65 draw()
   assert(#SAVED == 4, 'stable pool needs no more reports')
+end
+if HASBASE then
+  local function frames(count, ms, fps, dt)
+    sim.dt, sim.fps, world.gpu = dt or 1 / fps, fps, ms
+    for i=1,count do
+      sim.frame = sim.frame + 1
+      update_pure_script(sim.dt)
+    end
+  end
+  local function level(n)
+    assert(STRINGS.GPU:find('Level ' .. n) and STRINGS.GPU:find('ms'), STRINGS.GPU)
+  end
+  local b = s.budget
+  ac.isInteriorView = function () return true end
+  UI['Lamp stars'] = 1
+  JUMP(0)
+  frames(115, 25, 40) level(0) -- startup
+  frames(240, 17.4, 60) level(0) -- idle at the limiter
+  frames(1, 110, 9, 0.11)
+  frames(180, 12, 40) level(0) -- CPU slowdown
+  frames(8, 25, 40)
+  frames(100, 13, 60) level(0) -- short burst
+  draw()
+  local allocations, stars, bounce = ALLOCATIONS, DRAWS['star.fx'], DRAWS['bounce.fx']
+  frames(72, 25, 40) level(1)
+  assert(b.x > 0 and b.x < 1 and b.y == 1 and b.z == 1)
+  frames(35, 25, 40) level(1)
+  draw()
+  assert(s.sheen == 0 and DRAWS['star.fx'] == stars and DRAWS['bounce.fx'] > bounce)
+  frames(100, 25, 40) level(2)
+  bounce = DRAWS['bounce.fx']
+  draw()
+  s.wet.x, s.spray, s.snow.z = 0.8, 0.8, 0.8
+  local spray = DRAWS['spray.fx']
+  ac.isInteriorView = function () return false end
+  draw()
+  assert(DRAWS['spray.fx'] == spray + 1 and PASSES['spray.fx'].values.gBudget.y == 0 and PASSES['wet.fx'].values.gBudget.y == 0)
+  ac.isInteriorView = function () return true end
+  assert(b.y == 0 and DRAWS['bounce.fx'] == bounce and DRAWS['cabin_shadow.fx'] > 0)
+  frames(100, 25, 40) level(3)
+  draw()
+  assert(b.z == 0 and s.material.x == 0 and CALLS.lights[4] >= 0.5 and CALLS.lights[4] < 0.6)
+  assert(CONFIG['csp_lights.true_emissive'] < 0.05 and CONFIG['csp_lights.range'] < UI['Headlight reach'])
+  frames(300, 14, 60) level(3)
+  frames(240, 14, 60) level(2)
+  frames(1950, 16.67, 60) level(1) -- limiter plateau
+  UI['Hold 60 FPS'] = 0
+  frames(180, 25, 40)
+  draw()
+  assert(STRINGS.GPU:find('Off') and b.x == 1 and b.y == 1 and b.z == 1 and ALLOCATIONS == allocations)
+  UI['Hold 60 FPS'] = 1
+  frames(215, 25, 40) level(1)
+  JUMP(0)
+  frames(1, 25, 40) level(0)
+  assert(b.x == 1)
+  frames(2, 0, 60) assert(STRINGS.GPU:find('waiting'))
+  LOG[#LOG + 1] = '      GPU levels, cap, hitches, recovery, jump, shared targets and server mask passed'
 end
 local broken = TRAFFIC()
 ac.findNodes = function () error('unavailable') end

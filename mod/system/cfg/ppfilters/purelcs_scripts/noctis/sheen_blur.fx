@@ -7,9 +7,9 @@ float4 main(PS_IN pin) {
   [unroll]
   for (int y = -1; y <= 1; ++y) {
     [unroll]
-    for (int x = -6; x <= 6; ++x) {
+    for (int x = -4; x <= 4; ++x) {
       float4 c = txInput.Load(pixel + int3(x, y, 0));
-      float w = exp(-0.5 * x * x / (2.1 * 2.1)) * (y == 0 ? 1 : 0.35) * (c.w > 0 ? 1 : 0);
+      float w = exp(-0.5 * x * x / (1.6 * 1.6)) * (y == 0 ? 1 : 0.35) * (c.w > 0 ? 1 : 0);
       sum += c * w;
       weights += w;
     }

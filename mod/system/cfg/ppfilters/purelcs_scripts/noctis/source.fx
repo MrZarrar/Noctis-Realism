@@ -1,5 +1,5 @@
-// Quarter resolution scene for road sheen: averaged light, plus depth of the brightest part of each block, so that thin lamps in
-// front of the sky keep their real distance. Averaging makes sure that even a lamp of a single pixel gets reflected.
+// 3/16 resolution scene for road sheen: averaged light, plus depth of the brightest part of each block, so that thin lamps in
+// front of the sky keep their real distance. Small lamps can fall between taps.
 float4 main(PS_IN pin) {
   float3 sum = 0;
   float best = -1, bestZ = 0;

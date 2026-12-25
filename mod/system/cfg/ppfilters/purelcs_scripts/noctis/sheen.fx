@@ -1,13 +1,13 @@
 #include "road.hlsl"
 // Shader cache does not notice changes in included files, so change this line with any change of road.hlsl: q3
 
-// Road sheen, quarter resolution. Night asphalt is never fully matte: at grazing angles it mirrors lamps, tail lights and walls as
+// Road sheen, 3/16 resolution. Night asphalt is never fully matte: at grazing angles it mirrors lamps, tail lights and walls as
 // tall streaks. For each road pixel this gathers light from everything above it in its screen column, weighted by how many facets
 // of rough asphalt have the slope needed to mirror that light into the camera. Sample one row per interval with a fixed spatial offset. Shape of the road is not decided here, final pass masks the result in full resolution.
 // gParams.x: roughness
 float4 main(PS_IN pin) {
   float2 px = gTexel.xy;
-  float2 here = __nr_snap(pin.Tex, px * 0.25);
+  float2 here = __nr_snap(pin.Tex, gTexel.zw);
   float3 pos = __nr_viewPos(here, gView, gUp);
   float3 up = gUp.xyz;
   [branch]

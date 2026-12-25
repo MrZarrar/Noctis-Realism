@@ -7,7 +7,7 @@
   [branch] if (COUNT > 8)  { DO(8) DO(9) DO(10) DO(11) } \
   [branch] if (COUNT > 12) { DO(12) DO(13) DO(14) DO(15) }
 
-// x: 1 inside of a car, y: how much of the light from the sky a car takes from the ground next to and below it, z: x times E.z, w: height
+// x: 1 inside of a car, y: contact shade on ground or tyre likelihood on body, z: x times E.z, w: height
 // over the ground
 void __nr_car(float3 pos, float3 normal, float4 a, float4 b, float4 c, float plain, inout float4 r) {
   float3 d = pos - a.xyz;
@@ -20,11 +20,17 @@ void __nr_car(float3 pos, float3 normal, float4 a, float4 b, float4 c, float pla
     inside *= 1 - saturate(dot(normal, c.xyz) * 10 - 8.5) * (1 - saturate((low - 0.4) * 10));
     r.x = max(r.x, inside);
     r.z = max(r.z, inside * plain);
-    if (inside > 0.5) r.w = low;
+    if (inside > 0.5) {
+      r.w = low;
+      // Dark sidewalls near either axle. Estimate from car-local position,
+      // so a low bumper or the bottom of a door keeps its coat.
+      float2 wheel = (float2(q.z, low) - float2(b.w * 0.61, 0.32)) / float2(0.44, 0.38);
+      r.y = smoothstep(0.65, 0.9, q.x / a.w) * (1 - smoothstep(0.65, 1.2, dot(wheel, wheel)));
+    }
     float2 away = max(q.xz - size + float2(0.25, 0.35), 0);
-    float2 tyre = (q.xz - size * float2(0.82, 0.61)) * float2(5.5, 3.8);
-    float contact = max(0.72 * exp(-dot(away, away) * 7), exp(-dot(tyre, tyre)));
-    r.y = max(r.y, contact * (1 - smoothstep(0.12, 0.42, abs(low))));
+    float2 tyre = (q.xz - size * float2(0.82, 0.61)) * float2(6.8, 4.6);
+    float contact = max(0.65 * exp(-dot(away, away) * 12), exp(-dot(tyre, tyre)));
+    if (r.x <= 0.5) r.y = max(r.y, contact * (1 - smoothstep(0.10, 0.32, abs(low))));
   }
 }
 

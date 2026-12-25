@@ -2,7 +2,7 @@
 
 ## Sliders on the Noctis page
 
-Open the Pure PP app, page Noctis. The line "Running" shows which CSP parts are active. A new script version resets these settings to their defaults.
+Open the Pure PP app, page Noctis. The line "Running" shows which CSP parts are active. Version 3.8.0-beta keeps the 3.7 settings version so Pure preserves saved values.
 
 "Traffic" counts scene models detected separately from regular AC cars. "Near" covers 160 metres. The filter shares 16 boxes between both sorts of car and keeps the focused car first in outside views. "None found" can also mean the server models are hidden from WeatherFX. Repeated scene errors disable discovery for that session.
 
@@ -12,6 +12,7 @@ For an offline check, copy the optional `tools\traffic_probe` folder to `apps\lu
 
 | Name | Default | Range | What it does |
 |---|---|---|---|
+| Hold 60 FPS | 1 | 0 or 1 | 1 reduces GPU work during sustained slowdowns. 0 returns to full detail. The frame cap stays as set in the game |
 | Preset | As set | 5 looks | Natural, Dreamy, Tokyo Night and Cinematic multiply the sliders below. "As set" is the sliders alone |
 | Noctis look | 1.15 | 0 to 2 | Strength of Noctis colour and depth over Pure. At 0 the scene pass is off and Pure's settings are not moved. Above 1 only the tints and colour get stronger |
 | Camera look | 0.71 | 0 to 1.6 | As if filmed: black shade, lamps and sunlight that burn out, strong colours. 0 is how eyes see it |
@@ -65,6 +66,20 @@ For an offline check, copy the optional `tools\traffic_probe` folder to `apps\lu
 
 At "Noctis look" 0 Pure's base look stays, and so do headlight reach, beams, sun shafts, fog blur, heat shimmer, the brighter reflected sky by day and the mirror choice. Road reflections are off.
 
+## Hold 60 FPS
+
+The GPU line shows the target level and smoothed GPU time in milliseconds. "Waiting" means the timer has no usable sample. Level 0 is full detail. Each step takes about 0.8 seconds to fade. The controller uses the same textures at every level.
+
+| Level | What changes at this step |
+|---|---|
+| 1 | Fewer samples for cockpit blur and wet streaks. Road sheen, lamp stars, low sun rays and heat shimmer fade out. Wet reflections stay on. |
+| 2 | The extra bounce passes stop, including their shading in cabin seams. Small jets at the tyres fade out. The longer spray plumes stay visible. |
+| 3 | Fine surface detail, the long edge smoothing filter, ripple rings and native sun shafts fade out. Dynamic light reach drops by 8%. |
+
+The range of light scattered in the air falls at each step. The minimum multiplier is 0.51 to keep CSP's high beam spots. The controller leaves mirrors, shadow maps and SSLR settings alone during a drive.
+
+A step down needs GPU time above 17.1 ms and fewer than 58.5 FPS for 1.5 seconds. The controller ignores the first three seconds after loading or jumping and pauses after a hitch. It waits a second between reductions. A step back needs eight seconds below 15.4 ms at 59 FPS or more. It also tries a step after 30 seconds at 59.5 FPS or more below 16.9 ms in case the limiter affects the timer. It waits two seconds after restoring detail.
+
 ## Profiles
 
 ```powershell
@@ -77,10 +92,10 @@ Balanced is the default. All profiles set 2560x1440 and screen space reflections
 |---|---|---|---|---|
 | Antialiasing | 4x MSAA, CMAA extra sharp | Same as balanced | Same as balanced | DLAA, no MSAA, CMAA extra sharp |
 | Ambient occlusion | LSAO, 8 directions | LSAO, 16 directions | HBAO | CORTAO |
-| Screen space reflections | 32 steps, 62.5% resolution | 64 steps, full resolution | 28 steps, 50% resolution | 40 steps, 75% resolution |
+| Screen space reflections | 32 steps, 50% resolution | 64 steps, full resolution | 28 steps, 50% resolution | 40 steps, 75% resolution |
 | Cubemap size and faces per frame | 512, 1 | 1024, 2 | 512, 1 | 512, 1 |
 | Main cubemap resolution in Reflections FX | 512 | 1024 | 512 | 512 |
-| Shadow maps and distance | 2048, 150 m, fourth cascade off | 4096, 250 m | 2048, 150 m, no distant shadows | 4096, 200 m |
+| Shadow maps and distance | 2048, 150 m, fourth cascade on | 4096, 250 m | 2048, 150 m, fourth cascade off | 4096, 200 m |
 | Mirrors | 1024, 400 m, one per frame | 2048, all every frame, full colour | 1024, one per frame | 2048, one per frame |
 | Cars with lights | 8 | 12 | 5 | 8 |
 | Cars casting headlight shadows | 1 | 2 | none | 1 |
@@ -92,13 +107,17 @@ Balanced is the default. All profiles set 2560x1440 and screen space reflections
 | Pure economic cloud definitions | off | off | on | off |
 | Pure ground fog | off | on | off | off |
 
+Balanced asks CSP to compress missing mip levels it generates for incomplete textures. This can slow loading. Textures that already have a complete mip chain get no saving. CSP enables mesh and texture deduplication by default. Performance already has the fourth shadow cascade off, which can disable native beams. Choose Balanced for night driving.
+
+At 2560x1440 the Noctis wet pass uses 960x540, sheen uses 480x270 and the car mask uses 1280x720. Reusing targets and reducing resolution saves about 6.9 MiB of canvas storage before rain and 13.1 MiB after wet reflections have run, compared with 3.7 with lamp stars off. These are texture sizes. Driver allocation and actual memory residency can differ.
+
 ## Motion blur
 
 Balanced keeps Extra FX motion blur at 75%. To turn it off: Content Manager, Settings, Custom Shaders Patch, Extra FX, Motion blur. Running the installer again turns it back on.
 
 ## Pure's cloud quality
 
-Since 1.0.0 the photographed skies are used and the settings below only matter if you choose raymarched clouds in Pure Config again.
+All profiles start with photographed skies. The cloudsRM settings only apply to raymarched clouds. Pure 3.59 defaults to unloading unused sky textures. The installed set is default_16k. Lowering clouds2D.quality alone has no verified memory saving on this set.
 
 Cloud quality belongs to Pure and is changed in the Pure Config app, in Pure's cloud settings. The starting values come from `config\pure\<profile>.ini`, which the installer copies to `Noctis_Realism_PPconfig.ini` next to the script.
 
