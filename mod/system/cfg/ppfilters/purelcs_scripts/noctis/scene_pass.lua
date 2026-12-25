@@ -20,6 +20,24 @@ local morning = { evening[1]:find('2.dds', 1, true) and evening[1]:gsub('2%.dds'
 local cars, nearest = {}, {}
 for i = 0, 15 do cars[i] = { a = vec4(0, 0, 0, 0), b = vec4(0, 0, 0, 0), c = vec4(0, 0, 0, 0), e = vec4(0, 0, 0, 0) } end
 local isTraffic = {}
+-- Speed of other cars online, from how far they move: what the game reports for traffic of a server cannot be relied on
+local moved = {}
+local function realSpeed(car, dt)
+  local m, p = moved[car.index], car.position
+  if not m then
+    moved[car.index] = { x = p.x, y = p.y, z = p.z, time = 0, speed = car.speedMs }
+    return car.speedMs
+  end
+  m.time = m.time + dt
+  if m.time > 0.2 then
+    local x, y, z = p.x - m.x, p.y - m.y, p.z - m.z
+    local v = math.sqrt(x * x + y * y + z * z) / m.time
+    -- Faster than any car: it was moved to another place
+    if v < 140 then m.speed = m.speed + (v - m.speed) * 0.5 end
+    m.x, m.y, m.z, m.time = p.x, p.y, p.z, 0
+  end
+  return math.max(m.speed, car.speedMs)
+end
 local function toView(out, x, y, z, w)
   out:set(x * camSide.x + y * camSide.y + z * camSide.z, x * camUp.x + y * camUp.y + z * camUp.z, x * camLook.x + y * camLook.y + z * camLook.z, w)
 end
@@ -52,13 +70,13 @@ local function updateCars(interior, s)
       local k = car.index
       if isTraffic[k] == nil then isTraffic[k] = (ac.getCarID(k) or ''):find('traffic') and 1 or 0.45 end
       -- How the way behind a car bends: change of direction per metre, sideways
-      local w, speed, across = car.angularVelocity, car.speedMs, 0
+      local w, speed, across = car.angularVelocity, realSpeed(car, sim.dt), 0
       if speed > 4 and w then
         toView(bend, (w.y * l.z - w.z * l.y) / speed, (w.z * l.x - w.x * l.z) / speed, (w.x * l.y - w.y * l.x) / speed, 0)
         local B, C = box.b, box.c
         across = bend.x * (B.y * C.z - B.z * C.y) + bend.y * (B.z * C.x - B.x * C.z) + bend.z * (B.x * C.y - B.y * C.x)
       end
-      box.e:set(math.min(1, math.max(0, speed - 7) / 28) * s.spray, math.clampN(across == across and across or 0, -0.03, 0.03), k == sim.focusedCar and 0 or isTraffic[k], 0)
+      box.e:set(math.min(1, math.max(0, speed - 5) / 20) * s.spray, math.clampN(across == across and across or 0, -0.03, 0.03), k == sim.focusedCar and 0 or isTraffic[k], 0)
     else
       box.a.w = 0
     end

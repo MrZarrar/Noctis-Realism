@@ -44,3 +44,15 @@ float __nr_tracks(float3 pos) {
   NR_CARS(NR_TRACK)
   return r;
 }
+
+// Position in the car a place belongs to, and its normal there: x sideways, y up, z ahead. Marks fixed to these stay on the paint
+void __nr_onCar(float3 pos, float3 normal, float4 a, float4 b, float4 c, inout float3 at, inout float3 n) {
+  float3 d = pos - a.xyz, side = cross(b.xyz, c.xyz), q = float3(dot(d, side), dot(d, c.xyz), dot(d, b.xyz));
+  if (a.w > 0 && all(abs(q) < float3(a.w, c.w, b.w) + 0.12)) { at = q; n = float3(dot(normal, side), dot(normal, c.xyz), dot(normal, b.xyz)); }
+}
+
+void __nr_carPlace(float3 pos, float3 normal, out float3 at, out float3 n) {
+  at = 0; n = float3(0, 1, 0);
+#define NR_PLACE(i) __nr_onCar(pos, normal, gCarA##i, gCarB##i, gCarC##i, at, n);
+  NR_CARS(NR_PLACE)
+}

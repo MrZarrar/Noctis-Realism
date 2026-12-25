@@ -1,7 +1,7 @@
 #include "road.hlsl"
 #include "cars.hlsl"
 #include "sky.hlsl"
-// Shader cache does not notice changes in included files, so change this line with any change of road.hlsl, cars.hlsl, sky.hlsl or cabin.hlsl: z1
+// Shader cache does not notice changes in included files, so change this line with any change of road.hlsl, cars.hlsl, sky.hlsl or cabin.hlsl: z2
 
 // Noctis scene pass. Works on the linear HDR picture before Pure exposes and tonemaps it. Values are scaled by gScale first, which
 // puts middle grey of the final picture near 0.18, and are scaled back at the end. Exposure and film curve stay with Pure.
@@ -95,6 +95,17 @@ float covered(float3 at) {
   }
   float2 rim = saturate(min(uv, 1 - uv) * 30);
   return smoothstep(0.35, 0.8, r) * rim.x * rim.y;
+}
+
+float hash1(float2 p) { return frac(sin(dot(p, float2(127.1, 311.7))) * 43758.5453); }
+
+// One layer of drops on paint, one in most cells. Dark on the side of the light, bright where light comes out again, like small lenses
+float drops(float2 p, float size, float pixel) {
+  float2 cell = floor(p / size), at = frac(p / size) - 0.5;
+  float h = hash1(cell), r = lerp(0.12, 0.34, frac(h * 7.3));
+  at -= (float2(frac(h * 13.1), frac(h * 29.7)) - 0.5) * (0.9 - 2 * r);
+  float d = length(at) / r;
+  return h > 0.3 && d < 1 ? (at.y / r * -0.9 + 0.35 * smoothstep(0.55, 0, length(at / r - float2(-0.3, 0.35)))) * (1 - d * d) * saturate(1.6 - pixel / (size * 0.3)) : 0;
 }
 
 float hash2(float2 p) { return frac(sin(dot(p, float2(127.1, 311.7))) * 43758.5453); }
@@ -419,7 +430,18 @@ float4 main(PS_IN pin) {
     }
     float body = saturate(1.35 - bends * 6) * smoothstep(0.1, 0.4, car.w) * (1 - smoothstep(1.2, 3, dot(c, LUMA)));
     c *= 1 - 0.18 * coated * body;
-    c += world * ((0.014 + 0.7 * flat_ * flat_ + 0.12 * flat_) * coated * body);
+    // The game draws no drops on traffic. car.z is 1 there
+    [branch]
+    if (car.z > 0.7 && z < 22) {
+      float3 on, n;
+      __nr_carPlace(here, surface.rgb, on, n);
+      float3 way = abs(n);
+      float2 p = way.y > max(way.x, way.z) ? on.xz : way.x > way.z ? on.zy : on.xy;
+      float pixel = z * gView.y * gTexel.y * 2, bead = drops(p, 0.034, pixel) + drops(p + 0.31, 0.019, pixel);
+      c += bead * (0.5 * c + 0.16 * world) * coated * body;
+      c = max(c, 0);
+    }
+    c += world * ((1 + 0.6 * step(0.7, car.z)) * (0.014 + 0.7 * flat_ * flat_ + 0.12 * flat_) * coated * body);
   }
 
   float3 dir = normalize(__nr_viewDir(pin.Tex, gView));
