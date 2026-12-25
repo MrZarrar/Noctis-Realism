@@ -47,6 +47,9 @@ local _, wide = drive(6, 300) assert(wide > narrow + 12, 'opens up ' .. wide)
 car.gear = 5 local a = drive(0.1, 200) assert(a > 3, 'never inside of the car')
 car.transform.position = vec3(5000, 10, -3000) local far = drive(1 / 60, 200) assert(far < 9, 'follows a jump ' .. far)
 LOOK = 1 drive(1, 50) LOOK = 0
+car.aabbSize = vec3(2, 1.8, 4.9) drive(3, 80) local high = ac.Camera.position.y - car.transform.position.y
+assert(high > 2.3, 'looks over a tall car ' .. high) car.aabbSize = vec3(1.9, 1.2, 4.5) drive(3, 80) assert(ac.Camera.position.y - car.transform.position.y < 1.6, 'low car stays low')
+car.aabbSize = nil
 STRENGTH = 0 local d1, f1 = drive(6, 80) local d2, f2 = drive(2, 280, 1) assert(math.abs(d1 - d2) < 0.02 and f1 == 56 and f2 == 56, 'fixed at 0: ' .. d1 .. ' ' .. d2 .. ' ' .. f2)
 `
 const L = lauxlib.luaL_newstate(); lualib.luaL_openlibs(L)
