@@ -1,7 +1,7 @@
 #include "road.hlsl"
 #include "cars.hlsl"
 #include "sky.hlsl"
-// Shader cache does not notice changes in included files, so change this line with any change of road.hlsl, cars.hlsl, sky.hlsl or cabin.hlsl: z4
+// Shader cache does not notice changes in included files, so change this line with any change of road.hlsl, cars.hlsl, sky.hlsl or cabin.hlsl: z5
 
 // Noctis scene pass. Works on the linear HDR picture before Pure exposes and tonemaps it. Values are scaled by gScale first, which
 // puts middle grey of the final picture near 0.18, and are scaled back at the end. Exposure and film curve stay with Pure.
@@ -742,7 +742,7 @@ float4 main(PS_IN pin) {
     // A camera exposes for the car: its shade is lifted until it has shape. Tyres and grilles stay the darkest
     float nightCar = saturate(gLook.z * 2.8);
     float shadeBand = smoothstep(-1.2, -3.8, x) * smoothstep(-9, -5.5, x);
-    float dryLift = lerp(0.18, 0.32, nightCar) * shadeBand;
+    float dryLift = lerp(0.46, 0.38, nightCar) * shadeBand;
     float wetLift = 0.75 * (1 - 0.65 * coated) * shadeBand
       + 0.8 * nightCar * smoothstep(-0.8, -3, x) * smoothstep(-12, -7, x);
     y += strength * car.x * lerp(dryLift, wetLift, coated);
