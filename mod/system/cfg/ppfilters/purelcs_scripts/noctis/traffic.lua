@@ -1,5 +1,6 @@
 -- Scene-only vehicles. Never change server nodes or assume their order is stable.
-local roots = { 'carsRoot', 'dynamicRoot', 'sceneRoot', 'luaRoot', 'trackRoot', 'staticRoot' }
+-- The own root of this script is the track. Tracks are only listed: measuring one as if it was a car took 78 ms
+local roots = { 'carsRoot', 'dynamicRoot', 'sceneRoot', 'trackRoot', 'staticRoot' }
 local clock, yield = os.preciseClock, coroutine.yield
 local budget, uploadReserve = 0.0004, 0.0001
 local buckets = {}
@@ -37,8 +38,15 @@ local function sizeHint(ref)
   return 'unknown'
 end
 
+local function describe(v)
+  local a = v.shape
+  return string.format('  model %s hint=%s moving=%s speed=%.1f invalid=%s size=%s mesh=%s known=%s', label(v.name), tostring(v.hint and true or false), tostring(v.moving), v.speed,
+    tostring(v.invalid or false), a and string.format('%.2fx%.2fx%.2f', a.w, a.h, a.l) or 'none', v.mesh and tostring(v.mesh:isVisible()) or 'none', tostring(v.known or false))
+end
+
 local function save()
   local lines = { status, string.format('CPU mean %.3f ms, peak %.3f ms (%d frames)', elapsed * 1000 / math.max(1, samples), peak * 1000, samples) }
+  for i = 1, math.min(#entries, 12) do lines[#lines + 1] = describe(entries[i]) end
   for _, line in ipairs(report) do lines[#lines + 1] = line end
   local dir = ac.getFolder(ac.FolderID.ExtCfgState) .. '\\noctis_realism'
   io.createDir(dir)
@@ -49,19 +57,48 @@ local function plausible(w, h, l)
   return w >= 1.35 and w <= 2.65 and h >= 1 and h <= 2.8 and l >= 2.8 and l <= 6.8
 end
 
--- Starting with the children includes their local transforms, excluding the moving node's own transform.
+-- Bounds from the few largest meshes, each brought into the space of the moving node on its own. A box around the whole tree gets far
+-- too large, because every rotated node in it adds air: an A6 of 1.46 m came out 3.6 m tall
 local function measure(ref)
-  local children = ref:getChildren()
-  children:subtract(ref:findMeshes('{ ?SHADOW? | ?shadow? | ?Shadow? | ?FLAME? }'))
-  local lo, hi, count = children:getLocalAABB()
-  if not lo or not hi or count == 0 then return false end
-  return { centre = vec3((hi.x+lo.x)/2, (hi.y+lo.y)/2, (hi.z+lo.z)/2),
-    w = hi.x-lo.x, h = hi.y-lo.y, l = hi.z-lo.z }
+  local meshes, large = ref:findMeshes('?'), {}
+  for i = 1, #meshes do
+    local _, r = meshes:boundingSphere(i)
+    -- Parts are modelled in all scales, a wheel bolt can be a hundred times larger than a door before its node shrinks it
+    local at = r and meshes:at(i):getParent():getWorldTransformationRaw()
+    r = at and r * length(at.side) or nil
+    if i % 12 == 0 then yield() end
+    local name = (meshes:name(i) or ''):lower()
+    if r and r > 0.4 and r < 5 and not name:find('shadow', 1, true) and not name:find('flame', 1, true) then large[#large + 1] = { i = i, r = r } end
+  end
+  table.sort(large, function (a, b) return a.r > b.r end)
+  local lx, ly, lz, hx, hy, hz = 1e9, 1e9, 1e9, -1e9, -1e9, -1e9
+  for k = 1, math.min(#large, 6) do
+    if k > 1 then yield(true) end
+    if #ref == 0 then return nil end
+    local mesh = meshes:at(large[k].i)
+    local parent, own = mesh:getParent():getWorldTransformationRaw(), ref:getWorldTransformationRaw()
+    if parent and own then
+      local lo, hi = mesh:getLocalAABB()
+      if lo and hi and lo.x <= hi.x then
+        -- getLocalAABB takes a transform, but turns parts the wrong way with it. Corners are moved here instead
+        local m, corner = parent:mul(own:inverse()), vec3()
+        for c = 0, 7 do
+          corner:set(c % 2 == 0 and lo.x or hi.x, c % 4 < 2 and lo.y or hi.y, c < 4 and lo.z or hi.z)
+          local q = m:transformPoint(corner)
+          lx, ly, lz = math.min(lx, q.x), math.min(ly, q.y), math.min(lz, q.z)
+          hx, hy, hz = math.max(hx, q.x), math.max(hy, q.y), math.max(hz, q.z)
+        end
+      end
+    end
+  end
+  if lx > hx then return false end
+  return { centre = vec3((hx+lx)/2, (hy+ly)/2, (hz+lz)/2), w = hx-lx, h = hy-ly, l = hz-lz }
 end
 
 local function bind(v)
   local meshes = v.ref:findMeshes('?')
   if #meshes == 0 then return end
+  if #meshes > 600 then v.invalid = true return end -- a whole fleet or a building
   -- Model signature includes the LOD and mesh layout. A pool ID identifies an instance only.
   local _, radius = meshes:boundingSphere(1)
   local key = table.concat({ v.name:gsub('[_%-]?%d+$', ''), #meshes, math.floor((radius or 0) * 100), meshes:name(1) or '',
@@ -168,7 +205,7 @@ local function refresh(sim)
     lines[#lines + 1] = string.format('%s %s children=%d', name, #root > 0 and label(root:name() or '') or '<missing>', count)
     if #root > 0 then
       visitedRoots:append(root)
-      if i == 1 or i == 2 or i == 4 then
+      if i <= 2 then
         local wrappers = root:findByClass(ac.ObjectClass.NodeBoundingSphere, '?')
         for j = 1, #wrappers do
           yield()
@@ -176,10 +213,14 @@ local function refresh(sim)
         end
       end
       -- Never walk the entire static track hierarchy looking for moving objects.
-      for j = 1, (i > 4 and math.min(count, 40) or count) do
+      for j = 1, (i > 3 and math.min(count, 12) or count) do
         yield()
         local ref = root:getChild(j)
-        inspect(ref, name .. '/' .. j, i > 4 and 0 or 1, false, j <= 40 and #lines + 1 or nil)
+        if i > 3 then
+          lines[#lines + 1] = string.format('  %s class=%d children=%d', label(ref:name() or ''), ref:class(), ref:getChildrenCount())
+        else
+          inspect(ref, name .. '/' .. j, 1, false, j <= 40 and #lines + 1 or nil)
+        end
       end
     end
   end

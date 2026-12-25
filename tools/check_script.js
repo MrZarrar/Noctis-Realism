@@ -131,13 +131,18 @@ end
 function R:findNodes() return ref() end
 function R:findMeshes(filter) return filter == '?' and self:findByClass(15) or ref() end
 function R:getWorldTransformationRaw() return self[1] and self[1].matrix end
-function R:getLocalAABB()
+function R:getParent() return ref({matrix = self[1].matrix, children = ref()}) end
+function R:getLocalAABB(transform)
+  assert(not transform, 'turns parts the wrong way')
   assert(LAST_MEASURE ~= ac.getSim().frame, 'one model per frame')
   LAST_MEASURE, MEASURED = ac.getSim().frame, (MEASURED or 0) + 1
   return vec3(-1, 0, -2), vec3(1, 1.6, 2), 1
 end
 local function node(name, class, z, ...)
   local matrix = {position = vec3(0,0,z), side = vec3(1,0,0), up = vec3(0,1,0), look = vec3(0,0,1)}
+  function matrix:inverse() return self end
+  function matrix:transformPoint(v) return v end
+  function matrix:mul() return self end
   function matrix:transformPointTo(p,v) p:set(self.position.x+v.x,v.y,self.position.z+v.z) end
   return {name=name, class=class, active=true, matrix=matrix, children=ref(...)}
 end
