@@ -87,7 +87,7 @@ The test drive is in [docs/TESTING.md](docs/TESTING.md).
 - Dry cars get a sharper sky reflection over a softer base. The filter estimates glass, tyres and trim from the picture and the car's shape. It applies the same treatment to server traffic it can detect. Tyres cast a smaller shadow and dry asphalt reflects less sunlight.
 - "Hold 60 FPS" starts on. When GPU time stays high and frame rate falls, Noctis fades out effects in stages. The GPU line shows the level and time per frame. Existing 3.7 sliders keep their values.
 - The filter reuses temporary textures and calculates car coverage at half resolution. Balanced keeps 4x MSAA and traces screen space reflections at half resolution.
-- New app Noctis One Hand: your driver steers with the palm of the right hand and rests the left on the thigh. The hand hangs over the rim on straights and lies flat when the wheel turns further. It uses the driver model of the car and changes no car files. Checked outside the game only.
+- New app Noctis One Hand: your driver steers with the palm of the right hand and rests the left on the thigh. The hand hangs over the rim on straights and lies flat when the wheel turns further. It uses the driver model of the car and changes no car files. Checked in the game on the M340i, offline and parked, from 90 degrees left to 180 degrees right.
 - Ambient strips and gauges no longer flood the cabin with blue. "Screen light in cabin" controls how much light they cast around them.
 - The last 40 slowdown and normal driving samples stay on this PC with frame times, traffic counts and driving conditions. Delete `Documents\Assetto Corsa\cfg\extension\state\noctis_realism\frames.txt` to clear them.
 
