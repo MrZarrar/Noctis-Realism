@@ -19,7 +19,8 @@ function node(n,parent) local o=setmetatable({n=n,parent=parent,raw={row1={},row
 function setm(o,...) local a={...} for r=0,3 do local w=o.raw['row'..(r+1)] w.x,w.y,w.z=a[r*3+1],a[r*3+2],a[r*3+3] end end
 function getm(o) local t={} for r=1,4 do local w=o.raw['row'..r] t[#t+1]=w.x t[#t+1]=w.y t[#t+1]=w.z end return unpack(t) end
 meshes={}
-ac.storage=function(t) return t end ac.getCarID=function() return 'x' end ac.findNodes=function(n) return nodes[n] end ac.log=print
+ac.storage=function(t) return t end ac.getCarID=function() return 'x' end ac.findNodes=function(n) return nodes[n] end ac.log=print ac.getSim=function() return {} end
+function M:getChildren() return setmetatable({},{__len=function() return 0 end}) end
 carstate={isDriverVisible=true,steer=0,speedKmh=90} ac.getCar=function() return carstate end ac.updateDriverModel=function() reset() end
 '''
 class Game:
@@ -39,7 +40,7 @@ class Game:
     def wheel(s,theta):
         Rz=np.eye(4); Rz[:3,:3]=pose.rot([0,0,1],theta); w=Rz@s.r.W; s.l.globals().setm(s.w,*w[:,:3].ravel().tolist())
     def frame(s,theta,dt=.016):
-        s.wheel(theta); g=s.l.globals(); g.script.worldUpdate(dt); out={}
+        s.wheel(theta); g=s.l.globals(); g.script.frameBegin(dt); out={}
         for k,n in s.n.items(): m=np.eye(4); m[:,:3]=np.array(g.getm(n)).reshape(4,3); out[k]=m
         return s.r.world(out)
 if __name__=='__main__':

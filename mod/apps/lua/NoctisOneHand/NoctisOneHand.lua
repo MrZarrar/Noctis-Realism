@@ -1,11 +1,13 @@
 -- Noctis One Hand: the driver steers with the palm of the right hand, the left hand rests on the thigh.
 -- Works on the driver the car already has. Changes the picture only: no car files, no physics, no input.
+-- With the app Real Driver Hands by Neo FX (separate, optional) its driver model is used, and its finger, grip and
+-- crash movements are kept: each frame they are read as the difference from the game's own pose and added to this one.
 -- Matrices here are 12 numbers, rows x, y, z and position, in the space of the car: x left, y up, z forward.
 
 local sqrt, sin, cos, atan2, abs, max, min, floor, rad, pi = math.sqrt, math.sin, math.cos, math.atan2, math.abs, math.max, math.min, math.floor, math.rad, math.pi
 local SECTORS = 48
 
-local set = ac.storage({ on = true, rest = true, move = true, place = 38 }, 'all')
+local set = ac.storage({ on = true, rest = true, move = true, place = 38, light = 0.5 }, 'all')
 local fit = ac.storage({ size = 0, depth = 0 }, 'car_' .. ac.getCarID(0) .. '_') -- millimetres, for this car
 
 -- Vectors
@@ -57,29 +59,33 @@ local function write(raw, m)
   a.x, a.y, a.z, b.x, b.y, b.z = m[1], m[2], m[3], m[4], m[5], m[6]
   c.x, c.y, c.z, d.x, d.y, d.z = m[7], m[8], m[9], m[10], m[11], m[12]
 end
-local function chain(node, top) -- local matrices from the node up to the car
+local function chain(node, top) -- nodes from this one up to the car
   local o = {}
   for _ = 1, 40 do
     if not node or #node == 0 or node:name(1) == top then break end
     local raw = node:getTransformationRaw()
-    if raw then o[#o + 1] = raw end
+    if raw then o[#o + 1] = { raw = raw, name = node:name(1) } end
     node = node:getParent()
   end
   return o
 end
-local function inCar(c, from)
-  local m = read(c[from or 1])
-  for i = (from or 1) + 1, #c do m = times(m, read(c[i])) end
+local function inCar(c, from, live) -- live: matrices by node name used instead of the game's own
+  local m
+  for i = from or 1, #c do
+    local l = live and live[c[i].name] or read(c[i].raw)
+    m = m and times(m, l) or l
+  end
   return m
 end
 
 local rig, rim, note, clock = nil, nil, 'Waiting for the driver', 0
 local FINGERS, STEPS = { 'Index', 'Middle', 'Ring', 'Pinkie' }, { 8, 12, 14 }
+local LIFT = { 1.9, 1.0, 1.2 }
 
 local function find()
   local root = ac.findNodes('carRoot:0') local top = root:name(1)
   local function get(n) local r = root:findNodes(n) if #r == 0 then return nil end return r:at(1) end
-  local o = { wheel = get('STEER_HR'), chains = {}, bind = {}, raw = {} }
+  local o = { wheel = get('STEER_HR'), chains = {}, raw = {}, names = {}, above = {} }
   if not o.wheel then return nil, 'This car has no steering wheel to hold' end
   o.steer = chain(o.wheel, top) o.top = top
   local names = { 'RIG_Leg_L', 'RIG_Shin_L' }
@@ -93,9 +99,50 @@ local function find()
   for _, n in ipairs(names) do
     local node = get('DRIVER:' .. n)
     if not node then return nil, 'This driver model has another skeleton' end
-    o.chains[n] = chain(node, top) o.raw[n] = node:getTransformationRaw()
+    o.chains[n] = chain(node, top) o.raw[n] = o.chains[n][1].raw o.names['DRIVER:' .. n] = n
+  end
+  local up = get('DRIVER:RIG_Arm_R'):getParent() -- Real Driver hangs its own driver somewhere above the car's
+  for _ = 1, 40 do
+    if #up == 0 then break end
+    if not up:name(1):find('^DRIVER:') then o.above[#o.above + 1] = up end
+    if up:name(1) == top then break end
+    up = up:getParent()
   end
   return o
+end
+
+-- All copies of the bones that are drawn: body, sleeves, watches and rings of Real Driver, or the car's own driver.
+-- Found again each frame, because Real Driver can replace them at any time
+local lit = 0 -- seconds until the light on Real Driver's model is set again, for parts it has loaded since
+local function relight(driver) -- its materials are brighter than the road and the cabin around them
+  lit = 1
+  for _, find in ipairs { 'findMeshes', 'findSkinnedMeshes' } do
+    driver[find](driver, '?'):setMaterialProperty('ksAmbient', 0.30 * set.light):setMaterialProperty('ksDiffuse', 0.20 * set.light)
+  end
+end
+local function drawn()
+  for _, parent in ipairs(rig.above) do
+    local kids = parent:getChildren()
+    for i = 1, #kids do
+      if kids:name(i) == 'RDP_DRIVER_REPLACEMENT' and kids:isActive(i) then
+        local all, o = kids:at(i):findNodes('DRIVER:?'), {}
+        for j = 1, #all do
+          local n = rig.names[all:name(j)]
+          if n then
+            o[n] = o[n] or {}
+            o[n][#o[n] + 1] = all:at(j):getTransformationRaw()
+          end
+        end
+        if o.RIG_HAND_R and o.RIG_HAND_L then
+          if lit <= 0 then relight(kids:at(i)) end
+          return o, true
+        end
+      end
+    end
+  end
+  local o = {}
+  for n, raw in pairs(rig.raw) do o[n] = { raw } end
+  return o, false
 end
 
 local function wheelAxes(m)
@@ -170,7 +217,15 @@ local function measure()
 end
 
 -- Shoulder, elbow and wrist: two bones towards a wrist position. f points along the fingers, n out of the palm
+local out, last, extra = nil, {}, nil -- bones that are drawn, what was written to them, what Real Driver adds
+local function put(name, m)
+  local all = out[name]
+  if all then for i = 1, #all do write(all[i], m) end end
+  last[name] = m
+end
+local function turned(a, m) return unit(row(times({ a[1], a[2], a[3], 0, 0, 0, 0, 0, 0, 0, 0, 0 }, m), 1)) end
 local function arm(s, wrist, f, n, pole)
+  if extra then wrist, f, n = add(wrist, extra[s].move), turned(f, extra[s].turn), turned(n, extra[s].turn) end
   local cA, cF = rig.chains['RIG_Arm_' .. s], rig.chains['RIG_ForeArm_' .. s]
   local A, F = inCar(cA), inCar(cF) local S, parent = row(A, 4), inCar(cA, 2)
   local size = len(row(A, 1)) -- some cars scale the driver
@@ -184,17 +239,22 @@ local function arm(s, wrist, f, n, pole)
   local x, y = mul(n, s == 'R' and size or -size), mul(f, -size) local H = rows(x, y, mul(cross(x, y), 1 / size), wrist)
   local rel = row(times(H, swing(mul(y, -1), df)), 3) local z = row(F, 3) local tw = atan2(dot(cross(z, rel), df), dot(z, rel))
   local F1, F2 = placed(times(F, turn(df, tw * 0.25)), elbow), placed(times(F, turn(df, tw * 0.65)), add(elbow, df, e)) -- the skin of the forearm turns with the wrist
-  write(rig.raw['RIG_Arm_' .. s], times(A, inverse(parent))) write(rig.raw['RIG_ForeArm_' .. s], times(F1, inverse(A)))
-  write(rig.raw['RIG_ForeArm_END_' .. s], times(F2, inverse(F1))) write(rig.raw['RIG_HAND_' .. s], times(H, inverse(F2)))
+  put('RIG_Arm_' .. s, times(A, inverse(parent))) put('RIG_ForeArm_' .. s, times(F1, inverse(A)))
+  put('RIG_ForeArm_END_' .. s, times(F2, inverse(F1))) put('RIG_HAND_' .. s, times(H, inverse(F2)))
 end
 
-local function bend(name, m) local raw = rig.raw[name] local p = raw.row4 write(raw, placed(m, { p.x, p.y, p.z })) end
+local function bend(name, m)
+  local e = extra and extra.bend[name]
+  if e then return put(name, placed(times(e, m), row(e, 4))) end
+  local p = rig.raw[name].row4 put(name, placed(m, { p.x, p.y, p.z }))
+end
 local function fingers(s, a, b, c, alive)
-  local k, first = s == 'R' and 1 or -1, s == 'R' and 3 or 0 local curl = { a, b, c }
+  local k, first = s == 'R' and 1 or -1, s == 'R' and 3 or 0 local curl, room = { a, b, c }, max(0.2, min(1, a / 34)) -- a flat finger lifts less
   for j, f in ipairs(FINGERS) do
+    local lift = extra and (extra.lift[s .. f] or 0) * room or 0
     local own = alive * sin(clock * (0.31 + 0.07 * j) + j * 1.9) * sin(clock * 0.13 + j)
     for i = 1, 3 do
-      local m = turn({ 0, 0, 1 }, rad(curl[i] * (0.9 + 0.1 * j) + own) * k)
+      local m = turn({ 0, 0, 1 }, (rad(curl[i] * (0.9 + 0.1 * j) + own) - lift * LIFT[i]) * k)
       if i == 1 then m = times(m, turn({ 1, 0, 0 }, rad(3.2 * (j - 2.3)))) end
       bend('HAND_' .. f .. (i + first), m)
     end
@@ -202,51 +262,93 @@ local function fingers(s, a, b, c, alive)
   for i = 1, 3 do bend('HAND_' .. s .. '_Thumb' .. i, times(turn({ 0, 0, 1 }, rad(STEPS[i]) * k * 0.8), turn({ 1, 0, 0 }, rad(i == 1 and -30 or i == 2 and 8 or 12)))) end
 end
 
-local function pose(speed)
+local function pose(speed, live)
   local lx, ly, Z, C = wheelAxes(inCar(rig.steer))
   local Y = unit(add({ 0, 1, 0 }, Z, -Z[2])) local X = cross(Y, Z)
   local theta = atan2(-dot(ly, X), dot(ly, Y)) -- how far the wheel is turned, clockwise
-  local alive = set.move and 1 or 0
+  local alive = set.move and 1 or 0 local own = extra and 0 or alive -- Real Driver moves the fingers itself
   local place = rad(set.place) + alive * rad(1.2) * sin(clock * 0.11) * sin(clock * 0.047 + 1)
   local at = (place / (2 * pi) * SECTORS) % SECTORS local i = floor(at) local a, b, k = rim[i % SECTORS], rim[(i + 1) % SECTORS], at - i
   local r, z, tube = mix(a[1], b[1], k) + fit.size / 1000, mix(a[2], b[2], k) + fit.depth / 1000, mix(a[3], b[3], k)
-  local phi = place + theta local out = add(mul(X, -sin(phi)), Y, cos(phi))
-  local grip, flat = add(add(C, out, r), Z, z), smooth(rad(25), rad(80), abs(theta)) -- fingers hang over the rim, then the palm pushes it round
+  local phi = place + theta local radial = add(mul(X, -sin(phi)), Y, cos(phi))
+  local grip, flat = add(add(C, radial, r), Z, z), smooth(rad(25), rad(80), abs(theta)) -- fingers hang over the rim, then the palm pushes it round
 
   local S = row(inCar(rig.chains.RIG_Arm_R), 4)
   local f = add(grip, add(S, v(-0.06, -0.20, 0.20)), -1) f = unit(add(f, Z, -dot(f, Z)))
-  local over = max(0, dot(out, f)) f = unit(add(mul(f, 0.7), unit(add(mul(out, over), f, 0.3)), 0.3)) over = max(0, dot(out, f))
-  local tilt = rad(6 + 18 * (1 - flat)) f = unit(add(mul(f, cos(tilt)), Z, sin(tilt)))
+  local over = max(0, dot(radial, f)) f = unit(add(mul(f, 0.7), unit(add(mul(radial, over), f, 0.3)), 0.3)) over = max(0, dot(radial, f))
+  local g = (1 - flat) * smooth(0.15, 0.7, over) -- where the rim runs along the hand the fingers lie flat on it
+  local tilt = rad(mix(-1, 24, g)) f = unit(add(mul(f, cos(tilt)), Z, sin(tilt)))
   local n = unit(cross(f, unit(cross(Z, f)))) if dot(n, Z) < 0 then n = mul(n, -1) end
-  arm('R', add(add(grip, n, -(tube + 0.013)), f, -mix(0.092, 0.062, flat)), f, n, v(-0.55, -0.8, -0.1))
-  local g = 1 - flat
-  fingers('R', mix(9, 34 + 12 * over, g), mix(13, 40 + 16 * over, g), mix(9, 26 + 8 * over, g), alive * (1 + 2 * min(1, speed / 150)))
+  arm('R', add(add(grip, n, -(tube + mix(0.024, 0.013, g))), f, -mix(0.062, 0.092, g)), f, n, v(-0.55, -0.8, -0.1))
+  fingers('R', mix(5, 34 + 12 * over, g), mix(8, 40 + 16 * over, g), mix(6, 26 + 8 * over, g), own * (1 + 2 * min(1, speed / 150)))
 
   if set.rest then
-    local L, K = row(inCar(rig.chains.RIG_Leg_L), 4), row(inCar(rig.chains.RIG_Shin_L), 4)
+    local L, K = row(inCar(rig.chains.RIG_Leg_L, 1, live), 4), row(inCar(rig.chains.RIG_Shin_L, 1, live), 4)
     local t = unit(add(K, L, -1)) local up = unit(add({ 0, 1, 0 }, t, -t[2]))
     f = unit(add(add(t, { -0.38, 0, 0 }), up, -0.10)) n = unit(add(mul(up, -1), f, dot(up, f)))
     arm('L', add(add(add(L, add(K, L, -1), 0.5), up, 0.098), { 0.012, 0, 0 }), f, n, v(0.75, -0.35, -0.5))
-    fingers('L', 16, 20, 14, alive * 1.5)
+    fingers('L', 16, 20, 14, own * 1.5)
   end
 end
 
-local failed = false
-function script.worldUpdate(dt)
+-- What Real Driver changed on top of the game's own pose: hands in the car, fingers in their joints
+local function difference(live)
+  local o, most = { bend = {}, lift = {} }, 0
+  for _, s in ipairs { 'R', 'L' } do
+    local c = rig.chains['RIG_HAND_' .. s] local a, b = inCar(c), inCar(c, 1, live)
+    o[s] = { move = add(row(b, 4), row(a, 4), -1), turn = times(inverse(a), b) } most = max(most, len(o[s].move))
+  end
+  for full, m in pairs(live) do
+    local n = rig.names[full]
+    if n:find('^HAND') then
+      local d = times(m, inverse(read(rig.raw[n]))) most = max(most, abs(d[2]), abs(d[3]), abs(d[6]))
+      o.bend[n] = placed(d, row(m, 4))
+    end
+  end
+  -- Real Driver taps by pressing one finger further in, which is hidden behind the rim or inside the thigh from here.
+  -- What a finger does more than its neighbours lifts it off instead. A grip closes all of them and stays a grip
+  if max(len(o.R.move), len(o.L.move)) < 0.03 then
+    for s, first in pairs { R = 3, L = 0 } do
+      local k, press, least = s == 'R' and 1 or -1, {}, 9
+      for _, f in ipairs(FINGERS) do
+        local d = o.bend['HAND_' .. f .. (first + 3)]
+        press[f] = d and atan2(d[2], d[1]) * k or 0 least = min(least, press[f])
+      end
+      for _, f in ipairs(FINGERS) do
+        o.lift[s .. f] = min(0.4, press[f] - least)
+      end
+    end
+  end
+  return most > 1e-4 and o or nil
+end
+
+local failed, other = false, false
+function script.frameBegin(dt)
   local car = ac.getCar(0)
-  if not set.on or failed or not car or not car.isDriverVisible then return end
+  if not set.on or failed or not car or not car.isDriverVisible or ac.getSim().isInMainMenu then return end
   local ok, err = pcall(function()
     if not rig then
       local why rig, why = find()
       if not rig then note, failed = why, true return end
     end
-    ac.updateDriverModel(0) -- the game's own pose first
+    lit = lit - dt
+    out, other = drawn()
+    local live, fresh = {}, false
+    for full, n in pairs(rig.names) do
+      if out[n] then
+        local m, l = read(out[n][1]), last[n] live[full] = m
+        if n:find 'HAND' and (not l or abs(l[10] - m[10]) + abs(l[11] - m[11]) + abs(l[1] - m[1]) + abs(l[5] - m[5]) + abs(l[9] - m[9]) > 1e-5) then fresh = true end
+      end
+    end
+    if other and not fresh then return end -- nothing new since this was posed
+    if not other then ac.updateDriverModel(0) end -- back to the game's own pose
     if not rim then
       if abs(car.steer) > 45 then return end
       rim = measure()
     end
+    extra = fresh and difference(live) or nil
     clock = clock + dt
-    pose(car.speedKmh)
+    pose(car.speedKmh, live)
   end)
   if not ok then failed, note = true, 'Stopped: ' .. tostring(err) ac.log('Noctis One Hand: ' .. tostring(err)) end
 end
@@ -257,8 +359,13 @@ function script.windowMain()
   if ui.checkbox('Small finger movements', set.move) then set.move = not set.move end
   local function slide(t, key, label, lo, hi) local x, changed = ui.slider('##' .. key, t[key], lo, hi, label) if changed then t[key] = x end end
   slide(set, 'place', 'Hand on the wheel: %.0f degrees from the top', 0, 80)
+  if other then
+    local x, changed = ui.slider('##light', set.light * 100, 20, 120, 'Skin and clothes brightness: %.0f%%')
+    if changed then set.light, lit = x / 100, 0 end
+  end
   ui.text('Fit for this car')
   slide(fit, 'size', 'Wheel size: %.0f mm', -40, 40) slide(fit, 'depth', 'Hand depth: %.0f mm', -40, 40)
-  if ui.button('Measure again') then rig, rim, failed = nil, nil, false end
+  if ui.button('Measure again') then rig, rim, failed, last = nil, nil, false, {} end
   ui.textWrapped(note)
+  if other then ui.textWrapped('With the driver and movements of Real Driver Hands') end
 end
