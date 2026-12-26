@@ -123,7 +123,7 @@ Gap is the second view. Its 64° vertical lens stays fixed, and the camera follo
 
 The app Noctis One Hand moves the arms of the driver your car already has. "Hand on the wheel" sets where the palm rests, 38 degrees right of the top by default. "Wheel size" and "Hand depth" are saved per car, for wheels where the hand floats or sinks in. The line at the bottom says whether the rim was read from the wheel or taken from the car's own driver animation.
 
-With the separate app Real Driver Hands by Neo FX installed and switched on, its driver model and its finger, grip and crash movements are used on the one-hand pose. Fingers that tap lift off the rim first, so you can see them from the seat. "Skin and clothes brightness" sets how brightly its model is lit, 50% by default. Neither the app nor the model is part of this download.
+With the separate app Real Driver Hands by Neo FX installed and switched on, its driver model and its finger, grip and crash movements are used on the one-hand pose. Fingers that tap lift off the rim first, so you can see them from the seat. "Skin and clothes brightness" sets how brightly its model is lit, 50% by default. "Realistic skin" gives its bare hands and arms relief, pores, a soft sheen, warmer knuckles and faint veins on top of the chosen skin tone. "Skin sheen" sets the highlight. Neither the app nor the model is part of this download.
 
 `python tools\onehand\check.py <car folder>` runs the app outside the game on that car's skeleton. It needs `pip install lupa numpy pillow`.
 

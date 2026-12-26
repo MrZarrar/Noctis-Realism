@@ -7,7 +7,8 @@
 local sqrt, sin, cos, atan2, abs, max, min, floor, rad, pi = math.sqrt, math.sin, math.cos, math.atan2, math.abs, math.max, math.min, math.floor, math.rad, math.pi
 local SECTORS = 48
 
-local set = ac.storage({ on = true, rest = true, move = true, place = 38, light = 0.5 }, 'all')
+local skin = require('skin')
+local set = ac.storage({ on = true, rest = true, move = true, place = 38, light = 0.5, realistic = true, sheen = 1 }, 'all')
 local fit = ac.storage({ size = 0, depth = 0 }, 'car_' .. ac.getCarID(0) .. '_') -- millimetres, for this car
 
 -- Vectors
@@ -113,13 +114,24 @@ end
 
 -- All copies of the bones that are drawn: body, sleeves, watches and rings of Real Driver, or the car's own driver.
 -- Found again each frame, because Real Driver can replace them at any time
-local lit = 0 -- seconds until the light on Real Driver's model is set again, for parts it has loaded since
-local function relight(driver) -- its materials are brighter than the road and the cabin around them
-  lit = 1
-  for _, find in ipairs { 'findMeshes', 'findSkinnedMeshes' } do
-    driver[find](driver, '?'):setMaterialProperty('ksAmbient', 0.30 * set.light):setMaterialProperty('ksDiffuse', 0.20 * set.light)
+local lit, skinError = 0, nil
+local function relight(driver)
+  lit = 0.5
+  local dark = set.realistic and smooth(86, 98, ac.getSunAngle()) or 0 -- only the lights of the cabin are left, and they are close
+  local ok, err = pcall(skin.sync, driver, set.realistic, set.sheen, set.light * (1 - 0.5 * dark))
+  if not ok and skinError ~= err then ac.log('Noctis skin: ' .. tostring(err)) end
+  skinError = err
+end
+local function releaseSkin()
+  if not rig then return end
+  for _, parent in ipairs(rig.above) do
+    local kids = parent:getChildren()
+    for i = 1, #kids do
+      if kids:name(i) == 'RDP_DRIVER_REPLACEMENT' then skin.sync(kids:at(i), false, 0, set.light) end
+    end
   end
 end
+ac.onRelease(function() pcall(releaseSkin) end)
 local function drawn()
   for _, parent in ipairs(rig.above) do
     local kids = parent:getChildren()
@@ -354,12 +366,22 @@ function script.frameBegin(dt)
 end
 
 function script.windowMain()
-  if ui.checkbox('Drive with one hand', set.on) then set.on = not set.on end
+  if ui.checkbox('Drive with one hand', set.on) then
+    set.on, lit = not set.on, 0
+    if not set.on then pcall(releaseSkin) end
+  end
   if ui.checkbox('Left hand rests on the thigh', set.rest) then set.rest = not set.rest end
   if ui.checkbox('Small finger movements', set.move) then set.move = not set.move end
   local function slide(t, key, label, lo, hi) local x, changed = ui.slider('##' .. key, t[key], lo, hi, label) if changed then t[key] = x end end
   slide(set, 'place', 'Hand on the wheel: %.0f degrees from the top', 0, 80)
   if other then
+    if ui.checkbox('Realistic skin', set.realistic) then
+      set.realistic, lit = not set.realistic, 0
+      if not set.realistic then pcall(releaseSkin) end
+    end
+    local sheen, edited = ui.slider('##sheen', set.sheen * 100, 0, 200, 'Skin sheen: %.0f%%')
+    if edited then set.sheen, lit = max(0, min(2, sheen / 100)), 0 end
+    if set.realistic and skin.status then ui.textWrapped(skin.status) end
     local x, changed = ui.slider('##light', set.light * 100, 20, 120, 'Skin and clothes brightness: %.0f%%')
     if changed then set.light, lit = x / 100, 0 end
   end
