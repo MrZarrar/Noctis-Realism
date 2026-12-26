@@ -16,7 +16,7 @@ For an offline check, copy the optional `tools\traffic_probe` folder to `apps\lu
 | Preset | As set | 5 looks | Natural, Dreamy, Tokyo Night and Cinematic multiply the sliders below. "As set" is the sliders alone |
 | Noctis look | 1.15 | 0 to 2 | Strength of Noctis colour and depth over Pure. At 0 the scene pass is off and Pure's settings are not moved. Above 1 only the tints and colour get stronger |
 | Camera look | 0.71 | 0 to 1.6 | As if filmed: black shade, lamps and sunlight that burn out, strong colours. 0 is how eyes see it |
-| Chase camera | 1.59 | 0 to 2 | Camera behind the car: how much it feels acceleration, braking, corners and speed. 0 is a fixed one |
+| Chase camera | 1.59 | 0 to 2 | Sets the first view's springs, corner swing and speed widening. In the second view it sets only the small slide follow. 0 holds both views to the car's heading and keeps manual look-around available |
 | Cockpit speed | 2 | 0 to 2 | Speed felt from the cockpit: the view widens and the world streaks past. 0 is off. Head movement (NeckFX) is not changed |
 | Lamp stars | 0 | 0 to 3 | Small stars around lamps, as a lens draws them |
 | Wet look | 0.99 | 0 to 2 | Puddles and damp asphalt that mirror cars, lamps and sky, in rain and for about four minutes after it. Only looks, grip does not change. 0 leaves it to the game |
@@ -112,6 +112,12 @@ Balanced is the default. All profiles set 2560x1440 and screen space reflections
 Balanced asks CSP to compress missing mip levels it generates for incomplete textures. This can slow loading. Textures that already have a complete mip chain get no saving. CSP enables mesh and texture deduplication by default. Performance already has the fourth shadow cascade off, which can disable native beams. Choose Balanced for night driving.
 
 At 2560x1440 the Noctis wet pass uses 960x540, sheen uses 480x270 and the car mask uses 1280x720. Reusing targets and reducing resolution saves about 6.9 MiB of canvas storage before rain and 13.1 MiB after wet reflections have run, compared with 3.7 with lamp stars off. These are texture sizes. Driver allocation and actual memory residency can differ.
+
+## Third-person cameras
+
+Chase is the first view. It aims slightly down and moves in as the lens opens with speed. On a 1.44 m car at the default strength, the car takes up about 41% of the frame width at rest and 38% at 250 km/h.
+
+Gap is the second view. Its 64° vertical lens stays fixed, and the camera follows the car's heading with a small amount of slide follow. On the same car, the eye is 2.06 m above the ground and 5.20 m behind the rear bumper. The car takes up about 16% of the frame width.
 
 ## Motion blur
 

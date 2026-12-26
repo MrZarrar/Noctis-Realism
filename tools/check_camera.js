@@ -1,89 +1,282 @@
-// Drives the chase camera with made up cars: it has to pull back when accelerating, close in when braking, open up with speed, stay
-// finite when the car jumps to another place, and be a fixed camera at strength 0.
-// Usage: node tools/check_camera.js <folder with node_modules/fengari> <camera.lua>
+// Exercises the shipped camera in Fengari. The camera sheet uses --geometry for its poses.
+// Usage: node tools/check_camera.js <Lua dependency cache> <camera.lua> <app.lua|--geometry>
 const path = require('path'), fs = require('fs')
 const { lua, lauxlib, lualib, to_luastring } = require(path.join(process.argv[2], 'node_modules', 'fengari'))
 const mock = `
 local V = {}
-V.__index = function (a, k) return V[k] end
+V.__index = V
 function vec3(x, y, z) return setmetatable({x = x or 0, y = y or 0, z = z or 0}, V) end
 V.__add = function (a, b) return vec3(a.x + b.x, a.y + b.y, a.z + b.z) end
 V.__sub = function (a, b) return vec3(a.x - b.x, a.y - b.y, a.z - b.z) end
 V.__mul = function (a, k) if type(a) == 'number' then a, k = k, a end return vec3(a.x * k, a.y * k, a.z * k) end
-V.__len = function (a) return math.sqrt(a.x * a.x + a.y * a.y + a.z * a.z) end
 function V.set(a, b) a.x, a.y, a.z = b.x, b.y, b.z return a end
 function V.lengthSquared(a) return a.x * a.x + a.y * a.y + a.z * a.z end
+V.__len = function (a) return math.sqrt(a:lengthSquared()) end
 function V.normalize(a) local l = #a a.x, a.y, a.z = a.x / l, a.y / l, a.z / l return a end
-function V.rotate(a, q) return a end
-quat = {fromAngleAxis = function (a) assert(a == a and math.abs(a) < 1, 'pitch ' .. a) return a end}
 function math.saturateN(v) return math.max(0, math.min(1, v)) end
 function math.dot(a, b) return a.x * b.x + a.y * b.y + a.z * b.z end
-function math.applyLag(v, t, lag, dt) local k = (1 - lag) ^ 1 k = 1 - (1 - k) ^ (dt * 60) return v + (t - v) * k end
-function math.perlin(x) assert(type(x) == 'number') return math.sin(x) * 0.5 end
-STRENGTH, LOOK = 1, 0
-ac = {INIConfig = {scriptSettings = function () return {mapSection = function (_, _, d) return d end} end}, load = function () return STRENGTH end,
-  getCameraParameters = function (i) return {distance = i == 1 and 3 or 3.9, height = 1.5, pitch = 0} end, getDesiredLookDirection = function () return LOOK end, Camera = {}}
+function math.cross(a, b) return vec3(a.y*b.z - a.z*b.y, a.z*b.x - a.x*b.z, a.x*b.y - a.y*b.x) end
+function math.applyLag(v, t, lag, dt) return v + (t - v) * (1 - lag ^ (dt * 60)) end
+function math.perlin(x) return math.sin(x) * 0.5 end
+STRENGTH, LOOK = 1.59, 0
+local parameters = {{distance = 3, height = 1.4, pitch = 2}, {distance = 3.9, height = 1.9, pitch = -1}}
+ac = {
+  INIConfig = {scriptSettings = function () return {mapSection = function (_, _, defaults) return defaults end} end},
+  load = function (key) assert(key == 'noctis.chase') return STRENGTH end,
+  getCameraParameters = function (i) return parameters[i] end,
+  getDesiredLookDirection = function () return LOOK end,
+  Camera = {}
+}
 script = {}
-car = {transform = {position = vec3()}, look = vec3(0, 0, 1), side = vec3(1, 0, 0), up = vec3(0, 1, 0), velocity = vec3(), speedKmh = 0, speedMs = 0, gear = 1, gas = 1,
-  acceleration = vec3(0, 1, 0), localAngularVelocity = vec3()}
+local dt = 1/60
+fixtures = {{1.12, 1.98, 4.40}, {1.44, 1.86, 4.70}, {1.75, 2.02, 4.95}}
+
+function fixture(dimensions)
+  local roof, width, length = table.unpack(dimensions)
+  car = {
+    transform = {position = vec3(0, 0.50, 0)}, position = vec3(0, 0.50, 0),
+    look = vec3(0, 0, 1), side = vec3(1, 0, 0), up = vec3(0, 1, 0),
+    velocity = vec3(), speedMs = 0, speedKmh = 0, gear = 4, gas = 1,
+    acceleration = vec3(0, 1, 0), localAngularVelocity = vec3(),
+    aabbSize = vec3(width, roof, length), aabbCenter = vec3(0, roof / 2 - 0.5, 0.15),
+  }
+  script.onCarChanged()
+end
+
+function step(index, kmh, lateral, longitudinal, yaw, slip, yawRate)
+  yaw = yaw or 0
+  car.look, car.side = vec3(math.sin(yaw), 0, math.cos(yaw)), vec3(math.cos(yaw), 0, -math.sin(yaw))
+  car.speedKmh, car.speedMs = kmh, kmh / 3.6
+  slip = slip or 0
+  car.velocity = (car.look * math.cos(slip) + car.side * math.sin(slip)) * car.speedMs
+  car.acceleration = vec3(lateral or 0, 1, longitudinal or 0)
+  car.localAngularVelocity.y = yawRate or 0
+  car.transform.position = car.transform.position + car.velocity * dt
+  car.position = car.transform.position
+  car.wheels = {}
+  for i = 0, 3 do
+    car.wheels[i] = {
+      position = car.position + car.side * (i % 2 == 0 and -0.8 or 0.8)
+        + car.look * (i < 2 and 1.5 or -1.5) + vec3(0, -0.17, 0),
+      tyreRadius = 0.33, tyreLoadedRadius = 0.33,
+    }
+  end
+  script.update(dt, index)
+  local c = ac.Camera
+  for _, v in ipairs{c.position.x, c.position.y, c.position.z, c.direction.x, c.direction.y, c.direction.z,
+      c.up.x, c.up.y, c.up.z, c.fov} do
+    assert(v == v and math.abs(v) < 1e6, 'finite camera pose')
+  end
+  assert(c.fov > 40 and c.fov < 90, 'unexpected FOV ' .. c.fov)
+  return c
+end
+
+function drive(index, frames, kmh, lateral, longitudinal)
+  for _ = 1, frames do step(index, kmh, lateral, longitudinal) end
+end
+
+function cameraOffset()
+  local origin = car.position + car.look * car.aabbCenter.z - vec3(0, 0.50, 0)
+  local offset = ac.Camera.position - origin
+  return vec3(math.dot(offset, car.side), offset.y, -math.dot(offset, car.look))
+end
+
+function roadPoint(x, y, z)
+  -- z is measured forward from the rear bumper.
+  return car.position + car.side * x + vec3(0, y - 0.5, 0)
+    + car.look * (car.aabbCenter.z - car.aabbSize.z / 2 + z)
+end
+
+function project(point)
+  local c = ac.Camera
+  local right = math.cross(c.up, c.direction):normalize()
+  local up = math.cross(c.direction, right)
+  local delta = point - c.position
+  local scale = math.dot(delta, c.direction) * math.tan(math.rad(c.fov / 2))
+  assert(scale > 0, 'car behind camera')
+  return math.dot(delta, right) / (scale * 16/9), math.dot(delta, up) / scale
+end
+
+function framing()
+  local roof, width, length = car.aabbSize.y, car.aabbSize.x, car.aabbSize.z
+  local right, top, bottom = 0, -math.huge, math.huge
+  for _, point in ipairs{
+    {0.50, 0.20, 0}, {0.50, roof * 0.57, 0}, {0.41, roof, 0.32 * length},
+    {0.41, roof, 0.68 * length}, {0.48, 0.21, length}, {0.48, roof * 0.50, length},
+    {0.39, 0, 0.20 * length}, {0.39, 0, 0.79 * length},
+  } do
+    for _, side in ipairs{-1, 1} do
+      local x, y = project(roadPoint(side * width * point[1], point[2], point[3]))
+      right, top, bottom = math.max(right, math.abs(x)), math.max(top, y), math.min(bottom, y)
+    end
+  end
+  local offset = cameraOffset()
+  local bumper = offset.z - length / 2
+  local clearance = offset.y - roof
+  return {
+    distance = bumper, eye = offset.y, pitch = math.deg(math.asin(ac.Camera.direction.y)),
+    fov = ac.Camera.fov, width = right, height = (top - bottom) / 2, center = 0.5 - (top + bottom) / 4,
+    road = clearance > 0 and offset.y * (bumper + 0.68 * length) / clearance - bumper - length or math.huge,
+    top = top,
+    horizon = -math.tan(math.asin(ac.Camera.direction.y)) / math.tan(math.rad(ac.Camera.fov / 2)),
+  }
+end
+
+function bumperInFrame()
+  for _, side in ipairs{-1, 1} do
+    local x, y = project(roadPoint(side * car.aabbSize.x / 2, 0.20, 0))
+    assert(math.abs(x) < 0.94 and y > -0.97 and y < 0.9, 'rear bumper framing: ' .. x .. ', ' .. y)
+  end
+end
 `
+
 const test = `
-local index = 1
-function drive(seconds, kmh, g, x)
-  car.speedKmh, car.speedMs, car.velocity = kmh, kmh / 3.6, vec3(0, 0, kmh / 3.6)
-  car.acceleration = vec3(x or 0, 1, g or 0)
-  for i = 1, seconds * 60 do
-    car.transform.position = car.transform.position + car.velocity * (1 / 60)
-    car.position = car.transform.position
-    car.wheels = {}
-    for j = 0, 3 do
-      car.wheels[j] = {position = car.position + vec3(j % 2 == 0 and -0.8 or 0.8, -0.17, j < 2 and 1.5 or -1.5), tyreRadius = 0.33}
+for _, dimensions in ipairs(fixtures) do
+  local roof = dimensions[1]
+  for _, speed in ipairs{0, 100, 150, 180, 200, 225, 250, 300} do
+    fixture(dimensions)
+    drive(1, 360, speed)
+    local chase = framing()
+    bumperInFrame()
+    assert(chase.eye > roof and chase.road < 75, 'chase sightline')
+    assert(chase.pitch >= -5.1 and chase.pitch <= -3, 'chase pitch ' .. chase.pitch)
+    assert(chase.width >= 0.36,
+      string.format('chase width %.4f at %d km/h for %.2f m', chase.width, speed, roof))
+    if roof == 1.44 then
+      assert(chase.eye >= 1.55 and chase.eye <= 1.65, 'chase eye')
+      assert(chase.top < chase.horizon and chase.horizon - chase.top < 0.10, 'chase roof just below the horizon')
+      if speed == 0 then
+        assert(chase.distance >= 2.20 and chase.distance <= 2.40, 'chase rest arm')
+        assert(chase.width >= 0.37 and chase.width <= 0.42, 'chase rest width')
+      end
+    elseif roof == 1.75 then
+      assert(chase.eye - roof <= 0.19, 'tall chase roof clearance')
     end
-    script.update(1 / 60, index)
-    local c = ac.Camera
-    for _, v in ipairs{c.position.x, c.position.y, c.position.z, c.direction.x, c.direction.y, c.direction.z, c.fov} do assert(v == v and math.abs(v) < 1e6, 'not a number') end
-    assert(c.fov > 40 and c.fov < 90, 'fov ' .. c.fov)
+    drive(2, 360, speed)
+    local gap = framing()
+    bumperInFrame()
+    assert(gap.road < 30 and gap.pitch >= -5 and gap.pitch <= -3, 'gap sightline or pitch')
+    assert(gap.eye < 2.4 and gap.eye >= 2.0, 'gap eye height')
+    assert(gap.eye <= (roof <= 1.45 and 2.10 or 2.35), 'gap roof height limit')
+    assert(gap.distance >= 5.0 and gap.distance <= 5.60 + 1e-8, 'gap bumper distance')
+    assert(gap.width >= 0.15 and gap.width <= 0.18, 'gap width')
+    assert(chase.width / gap.width >= 2.2,
+      string.format('chase/gap width ratio %.3f at %d km/h for %.2f m', chase.width / gap.width, speed, roof))
+    assert(gap.center > 0.60 and gap.horizon > 0.05 and gap.horizon < 0.16, 'gap placement')
+    assert(gap.top < chase.top and gap.height < chase.height * 0.6, 'gap silhouette')
+    for _, side in ipairs{-1, 1} do
+      for _, z in ipairs{0, dimensions[3], dimensions[3] + 25} do
+        for _, laneEdge in ipairs{0.5, 1.5} do
+          local x, y = project(roadPoint(side * laneEdge * 3.65, 0, z))
+          assert(math.abs(x) < 0.98 and y > -0.98 and y < 0.5, 'both neighbouring lanes in frame')
+        end
+      end
+    end
   end
-  return #(ac.Camera.position - car.transform.position), ac.Camera.fov
 end
-local still, narrow = drive(3, 0)
-local cruise = drive(4, 100) local pulled = drive(1.5, 100, 0.8) drive(4, 100) local braked = drive(1, 100, -1.2)
-assert(pulled > cruise + 0.4, 'pulls away ' .. pulled .. ' ' .. cruise) assert(braked < cruise - 0.3, 'closes in ' .. braked .. ' ' .. cruise)
-local _, wide = drive(6, 300) assert(wide > narrow + 12, 'opens up ' .. wide)
-car.gear = 5 local a = drive(0.1, 200) assert(a > 3, 'never inside of the car')
-car.transform.position = vec3(5000, 10, -3000) local far = drive(1 / 60, 200) assert(far < 9, 'follows a jump ' .. far)
-LOOK = 1 drive(1, 50) LOOK = 0 drive(2, 0)
-for i = 1, 2 do
-  index = i
-  for _, roof in ipairs{1.2, 1.75} do
-    local tall = roof > 1.5
-    car.aabbSize, car.aabbCenter = vec3(2, roof, tall and 4.9 or 4.5), vec3(0, roof / 2 - 0.5, 0.15)
-    car.justJumped = true
-    drive(1/60, 0)
+
+fixture(fixtures[2])
+drive(1, 240, 0)
+local narrow = ac.Camera.fov
+drive(1, 360, 300)
+assert(ac.Camera.fov > narrow + 20, 'chase widens with speed')
+drive(1, 240, 180)
+local cruise = cameraOffset().z
+drive(1, 90, 180, 0, 0.8)
+assert(cameraOffset().z > cruise + 0.5, 'chase pulls away under power')
+drive(1, 240, 180)
+drive(1, 60, 180, 0, -1.2)
+assert(cameraOffset().z < cruise - 0.15, 'chase closes in under braking: ' .. cruise .. ' to ' .. cameraOffset().z)
+bumperInFrame()
+
+for _, dimensions in ipairs(fixtures) do
+  fixture(dimensions)
+  STRENGTH = 2
+  drive(2, 120, 250)
+  local rest, pitch, fov = cameraOffset(), ac.Camera.direction.y, ac.Camera.fov
+  local lanePeak, yawPeak, brakePeak = 0, 0, 0
+  for i = 1, 90 do
+    local phase = i / 90 * 2 * math.pi
+    local yaw = 0.07 * math.sin(phase / 2)
+    step(2, 250, 1.2 * math.sin(phase), 0, yaw, 0.13 * math.sin(phase), 0.15 * math.cos(phase))
+    lanePeak = math.max(lanePeak, #(cameraOffset() - rest))
+    local deviation = math.atan(math.dot(ac.Camera.direction, car.side), math.dot(ac.Camera.direction, car.look))
+    yawPeak = math.max(yawPeak, math.abs(math.deg(deviation)))
+    assert(math.abs(ac.Camera.direction.y - pitch) < 1e-9 and ac.Camera.fov == fov and ac.Camera.up.y == 1, 'gap lens and horizon')
+    bumperInFrame()
+  end
+  drive(2, 120, 250)
+  for i = 1, 90 do
+    step(2, 250 - 1.2 * 9.81 * i / 60 * 3.6, 0, -1.2)
+    brakePeak = math.max(brakePeak, #(cameraOffset() - rest))
+    assert(math.abs(ac.Camera.direction.y - pitch) < 1e-9 and ac.Camera.fov == fov, 'gap pitch and FOV under braking')
+    bumperInFrame()
+  end
+  assert(lanePeak > 0.03 and lanePeak < 0.20, 'gap peak lane change movement ' .. lanePeak)
+  assert(yawPeak < 1.9, 'gap peak yaw ' .. yawPeak)
+  assert(brakePeak < 0.001, 'gap peak braking movement ' .. brakePeak)
+  print(string.format('GAP %.2f m roof: lane change %.3f m, yaw %.2f degrees, braking %.3f m',
+    dimensions[1], lanePeak, yawPeak, brakePeak))
+end
+
+for index = 1, 2 do
+  fixture(fixtures[2])
+  STRENGTH = 1.59
+  step(index, 80)
+  local baseline = cameraOffset()
+  local baseFov = ac.Camera.fov
+  for _, explicit in ipairs{true, false} do
+    for _ = 1, 90 do step(index, 250, 1.2, 0.8, 0, 0.18, 0.35) end
+    if explicit then car.justJumped = true else car.transform.position = vec3(5000, 20, -3000) end
+    step(index, 80)
+    assert(#(cameraOffset() - baseline) < 0.012 and math.abs(ac.Camera.fov - baseFov) < 1e-6, 'jump reset')
     car.justJumped = false
-    local function framing()
-      local eye = ac.Camera.position.y - car.position.y + 0.5
-      local arm = car.position.z + 0.15 - ac.Camera.position.z
-      local pitch = math.deg(math.asin(-ac.Camera.direction.y))
-      assert(pitch + ac.Camera.fov / 2 > math.deg(math.atan(eye / (arm - car.aabbSize.z / 2))), 'bumper')
-      return eye, arm, pitch
+  end
+
+  for _ = 1, 90 do step(index, 250, 1.2, 0.8, 0, 0.18, 0.35) end
+  STRENGTH = 0
+  step(index, 0)
+  local fixed, pitch, fov = cameraOffset(), ac.Camera.direction.y, ac.Camera.fov
+  for i = 1, 120 do
+    if i == 20 then car.gear = car.gear + 1 end
+    step(index, 300, 1.2, i < 60 and 0.9 or -1.2, 0.05, 0.18, 0.35)
+    assert(#(cameraOffset() - fixed) < 1e-7 and math.abs(ac.Camera.direction.y - pitch) < 1e-9
+      and ac.Camera.fov == fov, 'strength 0 fixes each view')
+  end
+  LOOK = 0.5
+  drive(index, 90, 100)
+  assert(math.abs(ac.Camera.direction.x) > 0.98, 'manual look remains available')
+  LOOK = 0
+  drive(index, 120, 100)
+  assert(math.abs(ac.Camera.direction.x) < 0.001, 'manual look returns to centre')
+end
+`
+
+const report = `
+for _, dimensions in ipairs(fixtures) do
+  for index = 1, 2 do
+    for _, speed in ipairs{0, 250, 300} do
+      fixture(dimensions)
+      drive(index, 480, speed)
+      local pose = framing()
+      local values = {dimensions[1], dimensions[2], dimensions[3], index, speed, pose.distance,
+        pose.eye, pose.pitch, pose.fov, pose.width, pose.height, pose.road}
+      for i, v in ipairs(values) do values[i] = string.format('%.8f', v) end
+      print(table.concat(values, ','))
     end
-    local eye, arm, pitch = framing()
-    local clearance = i == 1 and (tall and 0.34 or 0.26) or (tall and 0.28 or 0.22)
-    assert(math.abs(eye - roof - clearance) < 0.001 and math.abs(pitch - (i == 1 and 5.5 or 3.5)) < 0.001, 'roof and pitch')
-    assert(math.abs(arm - (i == 1 and 5.05 or 5.95) - (tall and 0.9 or 0)) < 0.001, 'arm')
-    assert(eye * (arm + (tall and 1.1 or 0.75)) / clearance - arm < 52, 'road over roof')
-    drive(1, 100, 0.8) framing()
-    drive(1, 100, -1.2) framing()
   end
 end
-car.aabbCenter = nil
-car.aabbSize = nil
-STRENGTH = 0 local d1, f1 = drive(6, 80) local d2, f2 = drive(2, 280, 1) assert(math.abs(d1 - d2) < 0.02 and f1 == 56 and f2 == 56, 'fixed at 0: ' .. d1 .. ' ' .. d2 .. ' ' .. f2)
 `
-const L = lauxlib.luaL_newstate(); lualib.luaL_openlibs(L)
-for (const [name, code] of [['mock', mock], ['camera', fs.readFileSync(process.argv[3], 'utf8')], ['test', test]])
-  if (lauxlib.luaL_loadbuffer(L, to_luastring(code), null, to_luastring(name)) || lua.lua_pcall(L, 0, 0, 0)) { console.error(name + ': ' + lua.lua_tojsstring(L, -1)); process.exit(1) }
+const geometry = process.argv[4] === '--geometry'
+const L = lauxlib.luaL_newstate()
+lualib.luaL_openlibs(L)
+for (const [name, code] of [['mock', mock], ['camera', fs.readFileSync(process.argv[3], 'utf8')], ['test', geometry ? report : test]]) {
+  if (lauxlib.luaL_loadbuffer(L, to_luastring(code), null, to_luastring(name)) || lua.lua_pcall(L, 0, 0, 0)) {
+    console.error(name + ': ' + lua.lua_tojsstring(L, -1))
+    process.exit(1)
+  }
+}
+if (geometry) process.exit(0)
 
 // The app that widens the view from the cockpit: wider with speed, the own field of view comes back, also after a session that ended wide
 const app = `

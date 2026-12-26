@@ -83,6 +83,7 @@ The test drive is in [docs/TESTING.md](docs/TESTING.md).
 
 ### 3.8.0-beta, 25 December 2026
 
+- Chase sits close to the rear bumper with a slight downward aim. The car fills the view as the lens opens with speed. Gap sits farther back with a low mount, a level horizon and a fixed 64° lens that keeps both neighbouring lanes in view.
 - Dry cars get a sharper sky reflection over a softer base. The filter estimates glass, tyres and trim from the picture and the car's shape. It applies the same treatment to server traffic it can detect. Tyres cast a smaller shadow and dry asphalt reflects less sunlight.
 - "Hold 60 FPS" starts on. When GPU time stays high and frame rate falls, Noctis fades out effects in stages. The GPU line shows the level and time per frame. Existing 3.7 sliders keep their values.
 - The filter reuses temporary textures and calculates car coverage at half resolution. Balanced keeps 4x MSAA and traces screen space reflections at half resolution.
