@@ -119,6 +119,12 @@ Chase is the first view. It aims slightly down and moves in as the lens opens wi
 
 Gap is the second view. Its 64° vertical lens stays fixed, and the camera follows the car's heading with a small amount of slide follow. On the same car, the eye is 2.06 m above the ground and 5.20 m behind the rear bumper. The car takes up about 16% of the frame width.
 
+## One hand on the wheel
+
+The app Noctis One Hand moves the arms of the driver your car already has. "Hand on the wheel" sets where the palm rests, 38 degrees right of the top by default. "Wheel size" and "Hand depth" are saved per car, for wheels where the hand floats or sinks in. The line at the bottom says whether the rim was read from the wheel or taken from the car's own driver animation.
+
+`python tools\onehand\check.py <car folder>` runs the app outside the game on that car's skeleton. It needs `pip install lupa numpy pillow`.
+
 ## Motion blur
 
 Balanced keeps Extra FX motion blur at 75%. To turn it off: Content Manager, Settings, Custom Shaders Patch, Extra FX, Motion blur. Running the installer again turns it back on.

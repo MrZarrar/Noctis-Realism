@@ -1,0 +1,264 @@
+-- Noctis One Hand: the driver steers with the palm of the right hand, the left hand rests on the thigh.
+-- Works on the driver the car already has. Changes the picture only: no car files, no physics, no input.
+-- Matrices here are 12 numbers, rows x, y, z and position, in the space of the car: x left, y up, z forward.
+
+local sqrt, sin, cos, atan2, abs, max, min, floor, rad, pi = math.sqrt, math.sin, math.cos, math.atan2, math.abs, math.max, math.min, math.floor, math.rad, math.pi
+local SECTORS = 48
+
+local set = ac.storage({ on = true, rest = true, move = true, place = 38 }, 'all')
+local fit = ac.storage({ size = 0, depth = 0 }, 'car_' .. ac.getCarID(0) .. '_') -- millimetres, for this car
+
+-- Vectors
+local function v(x, y, z) return { x, y, z } end
+local function add(a, b, k) k = k or 1 return { a[1] + b[1] * k, a[2] + b[2] * k, a[3] + b[3] * k } end
+local function mul(a, k) return { a[1] * k, a[2] * k, a[3] * k } end
+local function dot(a, b) return a[1] * b[1] + a[2] * b[2] + a[3] * b[3] end
+local function cross(a, b) return { a[2] * b[3] - a[3] * b[2], a[3] * b[1] - a[1] * b[3], a[1] * b[2] - a[2] * b[1] } end
+local function len(a) return sqrt(dot(a, a)) end
+local function unit(a) return mul(a, 1 / max(len(a), 1e-9)) end
+local function mix(a, b, k) return a + (b - a) * k end
+local function smooth(a, b, x) local t = max(0, min(1, (x - a) / (b - a))) return t * t * (3 - 2 * t) end
+
+-- Matrices
+local function row(m, i) return { m[i * 3 - 2], m[i * 3 - 1], m[i * 3] } end
+local function rows(x, y, z, p) return { x[1], x[2], x[3], y[1], y[2], y[3], z[1], z[2], z[3], p[1], p[2], p[3] } end
+local function times(a, b) -- first a, then b
+  local o = {}
+  for i = 0, 3 do
+    local x, y, z = a[i * 3 + 1], a[i * 3 + 2], a[i * 3 + 3]
+    for j = 1, 3 do o[i * 3 + j] = x * b[j] + y * b[3 + j] + z * b[6 + j] + (i == 3 and b[9 + j] or 0) end
+  end
+  return o
+end
+local function inverse(m)
+  local x, y, z, p = row(m, 1), row(m, 2), row(m, 3), row(m, 4)
+  local a, b, c = cross(y, z), cross(z, x), cross(x, y)
+  local d = 1 / dot(x, a) a, b, c = mul(a, d), mul(b, d), mul(c, d)
+  return { a[1], b[1], c[1], a[2], b[2], c[2], a[3], b[3], c[3], -dot(p, a), -dot(p, b), -dot(p, c) }
+end
+local function turn(axis, a) -- rotation about an axis
+  local k, s, c = unit(axis), sin(a), cos(a) local x, y, z, C = k[1], k[2], k[3], 1 - c
+  return { c + x * x * C, x * y * C + z * s, x * z * C - y * s, y * x * C - z * s, c + y * y * C, y * z * C + x * s, z * x * C + y * s, z * y * C - x * s, c + z * z * C, 0, 0, 0 }
+end
+local function swing(a, b) -- shortest rotation from one direction to another
+  a, b = unit(a), unit(b) local c = cross(a, b) local s = len(c)
+  if s < 1e-6 then return { 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0 } end
+  return turn(c, atan2(s, dot(a, b)))
+end
+local function placed(m, p) return { m[1], m[2], m[3], m[4], m[5], m[6], m[7], m[8], m[9], p[1], p[2], p[3] } end
+
+-- Nodes of the game
+local function read(raw)
+  local a, b, c, d = raw.row1, raw.row2, raw.row3, raw.row4
+  return { a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z, d.x, d.y, d.z }
+end
+local function write(raw, m)
+  local a, b, c, d = raw.row1, raw.row2, raw.row3, raw.row4
+  a.x, a.y, a.z, b.x, b.y, b.z = m[1], m[2], m[3], m[4], m[5], m[6]
+  c.x, c.y, c.z, d.x, d.y, d.z = m[7], m[8], m[9], m[10], m[11], m[12]
+end
+local function chain(node, top) -- local matrices from the node up to the car
+  local o = {}
+  for _ = 1, 40 do
+    if not node or #node == 0 or node:name(1) == top then break end
+    local raw = node:getTransformationRaw()
+    if raw then o[#o + 1] = raw end
+    node = node:getParent()
+  end
+  return o
+end
+local function inCar(c, from)
+  local m = read(c[from or 1])
+  for i = (from or 1) + 1, #c do m = times(m, read(c[i])) end
+  return m
+end
+
+local rig, rim, note, clock = nil, nil, 'Waiting for the driver', 0
+local FINGERS, STEPS = { 'Index', 'Middle', 'Ring', 'Pinkie' }, { 8, 12, 14 }
+
+local function find()
+  local root = ac.findNodes('carRoot:0') local top = root:name(1)
+  local function get(n) local r = root:findNodes(n) if #r == 0 then return nil end return r:at(1) end
+  local o = { wheel = get('STEER_HR'), chains = {}, bind = {}, raw = {} }
+  if not o.wheel then return nil, 'This car has no steering wheel to hold' end
+  o.steer = chain(o.wheel, top) o.top = top
+  local names = { 'RIG_Leg_L', 'RIG_Shin_L' }
+  for _, s in ipairs { 'R', 'L' } do
+    for _, k in ipairs { 'Arm', 'ForeArm', 'ForeArm_END', 'HAND' } do names[#names + 1] = 'RIG_' .. k .. '_' .. s end
+    for i = 1, 3 do
+      names[#names + 1] = 'HAND_' .. s .. '_Thumb' .. i
+      for _, f in ipairs(FINGERS) do names[#names + 1] = 'HAND_' .. f .. (i + (s == 'R' and 3 or 0)) end
+    end
+  end
+  for _, n in ipairs(names) do
+    local node = get('DRIVER:' .. n)
+    if not node then return nil, 'This driver model has another skeleton' end
+    o.chains[n] = chain(node, top) o.raw[n] = node:getTransformationRaw()
+  end
+  return o
+end
+
+local function wheelAxes(m)
+  local x, y, z = unit(row(m, 1)), unit(row(m, 2)), unit(row(m, 3))
+  return x, y, z, row(m, 4)
+end
+
+-- The rim in sectors, clockwise from the top: radius of the middle of the tube, depth, half the thickness
+local function rimOfMesh(W)
+  local inv, sc, far, pts = inverse(W), len(row(W, 1)), {}, {}
+  local meshes = rig.wheel:findMeshes('?')
+  for i = 1, #meshes do
+    local mesh = meshes:at(i) local buf = mesh:getVertices()
+    if buf then
+      local up = chain(mesh:getParent(), rig.top)
+      if #up > 0 then
+        local M = times(inCar(up), inv)
+        for j = 1, #buf do
+          local p = buf:get(j).pos local x, y = p.x * M[1] + p.y * M[4] + p.z * M[7] + M[10], p.x * M[2] + p.y * M[5] + p.z * M[8] + M[11]
+          local r = sqrt(x * x + y * y)
+          if r > 0.11 and r < 0.235 then
+            local k = floor(atan2(-x, y) / (2 * pi) * SECTORS + 0.5) % SECTORS
+            pts[#pts + 1] = { k, r, p.x * M[3] + p.y * M[6] + p.z * M[9] + M[12] } far[k] = max(far[k] or 0, r)
+          end
+        end
+      end
+    end
+  end
+  local z, n, lo, hi = {}, {}, {}, {}
+  for _, q in ipairs(pts) do local k = q[1] if q[2] > far[k] - 0.008 then z[k], n[k] = (z[k] or 0) + q[3], (n[k] or 0) + 1 end end
+  for _, q in ipairs(pts) do
+    local k = q[1] local c = z[k] / n[k]
+    if q[2] > far[k] - 0.036 and abs(q[3] - c) < 0.024 then lo[k], hi[k] = min(lo[k] or 9, q[3]), max(hi[k] or -9, q[3]) end
+  end
+  local raw, o = {}, {}
+  for k = 0, SECTORS - 1 do
+    if not n[k] or n[k] < 2 or not lo[k] then return nil end
+    local t = max(0.011, min(0.020, (hi[k] - lo[k]) / 2)) raw[k] = { (far[k] - t) * sc, z[k] / n[k] * sc, t * sc }
+  end
+  for k = 0, SECTORS - 1 do -- buttons and paddles stick out: median of seven neighbours
+    o[k] = {}
+    for c = 1, 3 do local s = {} for j = -3, 3 do s[#s + 1] = raw[(k + j) % SECTORS][c] end table.sort(s) o[k][c] = s[4] end
+  end
+  return o
+end
+
+-- The hands the author of the car put on the rim tell where it is, also when the wheel mesh cannot be read
+local function rimOfHands(W)
+  local x, y, z, c = wheelAxes(W) local r, d = 0, 0
+  local function at(n) local p = add(row(inCar(rig.chains[n]), 4), c, -1) return dot(p, x), dot(p, y), dot(p, z) end
+  for s, k in pairs { R = 4, L = 1 } do
+    local a, b, m = at('HAND_Middle' .. k) local _, _, e = at('HAND_Middle' .. k + 2)
+    local _, _, f = at('HAND_Index' .. k) local _, _, g = at('HAND_Index' .. k + 2)
+    local _, _, t = at('HAND_' .. s .. '_Thumb2') local _, _, u = at('HAND_' .. s .. '_Thumb3')
+    r = r + (sqrt(a * a + b * b) - 0.027) / 2 d = d + ((m + e + f + g) / 4 + (t + u) / 2) / 4
+  end
+  return max(0.14, min(0.22, r)), d
+end
+
+local function measure()
+  local W = inCar(rig.steer) local r, d = rimOfHands(W)
+  local ok, m = pcall(rimOfMesh, W)
+  if ok and m then
+    local a, b, s = 0, 0, 0
+    for k = 0, SECTORS - 1 do a, b = a + m[k][1] / SECTORS, b + m[k][2] / SECTORS end
+    for k = 0, SECTORS - 1 do s = s + (m[k][1] - a) ^ 2 / SECTORS end
+    if abs(a - r) < 0.032 and abs(b - d) < 0.03 and sqrt(s) < 0.012 then note = string.format('Rim read from the wheel, %.0f cm across', a * 200) return m end
+  end
+  local o = {} for k = 0, SECTORS - 1 do o[k] = { r, d, 0.017 } end
+  note = string.format('Rim taken from the hands of the car, %.0f cm across', r * 200)
+  return o
+end
+
+-- Shoulder, elbow and wrist: two bones towards a wrist position. f points along the fingers, n out of the palm
+local function arm(s, wrist, f, n, pole)
+  local cA, cF = rig.chains['RIG_Arm_' .. s], rig.chains['RIG_ForeArm_' .. s]
+  local A, F = inCar(cA), inCar(cF) local S, parent = row(A, 4), inCar(cA, 2)
+  local size = len(row(A, 1)) -- some cars scale the driver
+  local function bone(k) return len(row(read(rig.raw[k .. s]), 4)) * size end
+  local a, e = bone 'RIG_ForeArm_', bone 'RIG_ForeArm_END_' local b = e + bone 'RIG_HAND_'
+  local way = add(wrist, S, -1) local d = min(len(way), (a + b) * 0.995) way = unit(way) d = max(d, abs(a - b) + 0.01) wrist = add(S, way, d)
+  local q = unit(add(pole, way, -dot(pole, way))) local c = (a * a + d * d - b * b) / (2 * a * d)
+  local elbow = add(add(S, way, a * c), q, a * sqrt(max(0, 1 - c * c)))
+  local da, df = unit(add(elbow, S, -1)), unit(add(wrist, elbow, -1))
+  A = placed(times(A, swing(mul(row(A, 2), -1), da)), S) F = placed(times(F, swing(mul(row(F, 2), -1), df)), elbow)
+  local x, y = mul(n, s == 'R' and size or -size), mul(f, -size) local H = rows(x, y, mul(cross(x, y), 1 / size), wrist)
+  local rel = row(times(H, swing(mul(y, -1), df)), 3) local z = row(F, 3) local tw = atan2(dot(cross(z, rel), df), dot(z, rel))
+  local F1, F2 = placed(times(F, turn(df, tw * 0.25)), elbow), placed(times(F, turn(df, tw * 0.65)), add(elbow, df, e)) -- the skin of the forearm turns with the wrist
+  write(rig.raw['RIG_Arm_' .. s], times(A, inverse(parent))) write(rig.raw['RIG_ForeArm_' .. s], times(F1, inverse(A)))
+  write(rig.raw['RIG_ForeArm_END_' .. s], times(F2, inverse(F1))) write(rig.raw['RIG_HAND_' .. s], times(H, inverse(F2)))
+end
+
+local function bend(name, m) local raw = rig.raw[name] local p = raw.row4 write(raw, placed(m, { p.x, p.y, p.z })) end
+local function fingers(s, a, b, c, alive)
+  local k, first = s == 'R' and 1 or -1, s == 'R' and 3 or 0 local curl = { a, b, c }
+  for j, f in ipairs(FINGERS) do
+    local own = alive * sin(clock * (0.31 + 0.07 * j) + j * 1.9) * sin(clock * 0.13 + j)
+    for i = 1, 3 do
+      local m = turn({ 0, 0, 1 }, rad(curl[i] * (0.9 + 0.1 * j) + own) * k)
+      if i == 1 then m = times(m, turn({ 1, 0, 0 }, rad(3.2 * (j - 2.3)))) end
+      bend('HAND_' .. f .. (i + first), m)
+    end
+  end
+  for i = 1, 3 do bend('HAND_' .. s .. '_Thumb' .. i, times(turn({ 0, 0, 1 }, rad(STEPS[i]) * k * 0.8), turn({ 1, 0, 0 }, rad(i == 1 and -30 or i == 2 and 8 or 12)))) end
+end
+
+local function pose(speed)
+  local lx, ly, Z, C = wheelAxes(inCar(rig.steer))
+  local Y = unit(add({ 0, 1, 0 }, Z, -Z[2])) local X = cross(Y, Z)
+  local theta = atan2(-dot(ly, X), dot(ly, Y)) -- how far the wheel is turned, clockwise
+  local alive = set.move and 1 or 0
+  local place = rad(set.place) + alive * rad(1.2) * sin(clock * 0.11) * sin(clock * 0.047 + 1)
+  local at = (place / (2 * pi) * SECTORS) % SECTORS local i = floor(at) local a, b, k = rim[i % SECTORS], rim[(i + 1) % SECTORS], at - i
+  local r, z, tube = mix(a[1], b[1], k) + fit.size / 1000, mix(a[2], b[2], k) + fit.depth / 1000, mix(a[3], b[3], k)
+  local phi = place + theta local out = add(mul(X, -sin(phi)), Y, cos(phi))
+  local grip, flat = add(add(C, out, r), Z, z), smooth(rad(25), rad(80), abs(theta)) -- fingers hang over the rim, then the palm pushes it round
+
+  local S = row(inCar(rig.chains.RIG_Arm_R), 4)
+  local f = add(grip, add(S, v(-0.06, -0.20, 0.20)), -1) f = unit(add(f, Z, -dot(f, Z)))
+  local over = max(0, dot(out, f)) f = unit(add(mul(f, 0.7), unit(add(mul(out, over), f, 0.3)), 0.3)) over = max(0, dot(out, f))
+  local tilt = rad(6 + 18 * (1 - flat)) f = unit(add(mul(f, cos(tilt)), Z, sin(tilt)))
+  local n = unit(cross(f, unit(cross(Z, f)))) if dot(n, Z) < 0 then n = mul(n, -1) end
+  arm('R', add(add(grip, n, -(tube + 0.013)), f, -mix(0.092, 0.062, flat)), f, n, v(-0.55, -0.8, -0.1))
+  local g = 1 - flat
+  fingers('R', mix(9, 34 + 12 * over, g), mix(13, 40 + 16 * over, g), mix(9, 26 + 8 * over, g), alive * (1 + 2 * min(1, speed / 150)))
+
+  if set.rest then
+    local L, K = row(inCar(rig.chains.RIG_Leg_L), 4), row(inCar(rig.chains.RIG_Shin_L), 4)
+    local t = unit(add(K, L, -1)) local up = unit(add({ 0, 1, 0 }, t, -t[2]))
+    f = unit(add(add(t, { -0.38, 0, 0 }), up, -0.10)) n = unit(add(mul(up, -1), f, dot(up, f)))
+    arm('L', add(add(add(L, add(K, L, -1), 0.5), up, 0.098), { 0.012, 0, 0 }), f, n, v(0.75, -0.35, -0.5))
+    fingers('L', 16, 20, 14, alive * 1.5)
+  end
+end
+
+local failed = false
+function script.worldUpdate(dt)
+  local car = ac.getCar(0)
+  if not set.on or failed or not car or not car.isDriverVisible then return end
+  local ok, err = pcall(function()
+    if not rig then
+      local why rig, why = find()
+      if not rig then note, failed = why, true return end
+    end
+    ac.updateDriverModel(0) -- the game's own pose first
+    if not rim then
+      if abs(car.steer) > 45 then return end
+      rim = measure()
+    end
+    clock = clock + dt
+    pose(car.speedKmh)
+  end)
+  if not ok then failed, note = true, 'Stopped: ' .. tostring(err) ac.log('Noctis One Hand: ' .. tostring(err)) end
+end
+
+function script.windowMain()
+  if ui.checkbox('Drive with one hand', set.on) then set.on = not set.on end
+  if ui.checkbox('Left hand rests on the thigh', set.rest) then set.rest = not set.rest end
+  if ui.checkbox('Small finger movements', set.move) then set.move = not set.move end
+  local function slide(t, key, label, lo, hi) local x, changed = ui.slider('##' .. key, t[key], lo, hi, label) if changed then t[key] = x end end
+  slide(set, 'place', 'Hand on the wheel: %.0f degrees from the top', 0, 80)
+  ui.text('Fit for this car')
+  slide(fit, 'size', 'Wheel size: %.0f mm', -40, 40) slide(fit, 'depth', 'Hand depth: %.0f mm', -40, 40)
+  if ui.button('Measure again') then rig, rim, failed = nil, nil, false end
+  ui.textWrapped(note)
+end
