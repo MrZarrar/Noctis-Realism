@@ -1,7 +1,7 @@
 """Makes the dusk and night skies from public domain (CC0) photographs of Poly Haven: evening_road_01, belfast_sunset, kloppenheim_06 and
 kloppenheim_07, all "puresky", 8K HDR. Shapes, light and detail of clouds stay as photographed, colours are moved.
 Usage: python tools/make_skies.py <folder with <name>.npy, float RGB of the top 2117 rows> <out folder> [scale for a quick preview]
-Output: PNG with (value / 1.5) ^ (1 / 3), to be compressed with texconv -f BC7_UNORM -m 0 (cars reflect the small mips). Covers -3 to 90 degrees of elevation."""
+Output: PNG with (value / 1.5) ^ (1 / 3), to be compressed with texconv -f BC7_UNORM -m 0 -sepalpha (without -sepalpha the sky between clouds turns black. cars reflect the small mips). Covers -3 to 90 degrees of elevation."""
 import sys, os, numpy as np
 from PIL import Image
 

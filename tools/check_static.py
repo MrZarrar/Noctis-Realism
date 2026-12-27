@@ -72,6 +72,22 @@ def valid_sky(path):
             and struct.unpack_from('<I', header, 128)[0] == 98)
 report('eight 4096x1024 BC7 skies with 13 mip levels', len(skies) == 8 and all(map(valid_sky, skies)))
 
+# ---- Skies: no level may lose its colour where there are no clouds
+import io, struct
+import numpy as np
+from PIL import Image
+def dark(path):
+    d, at, means = open(path, 'rb').read(), 148, []
+    h, w, _, _, levels = struct.unpack_from('<5I', d, 12)
+    for i in range(min(levels, 7)):
+        n, head = max(4, w >> i) * max(4, h >> i), bytearray(d[:148])
+        struct.pack_into('<5I', head, 12, h >> i, w >> i, n, 0, 1)
+        a = np.asarray(Image.open(io.BytesIO(bytes(head) + d[at:at + n])).convert('RGB')).max(-1); at += n
+        if (a < 3).mean() > 0.01: return True
+skies = [f for k in ('dusk', 'night') for f in glob.glob(os.path.join(SCRIPTS, 'noctis', k + '_*.dds'))]
+bad = [os.path.basename(f) for f in skies if dark(f)]
+report('sky photos have colour at every size', len(skies) == 8 and not bad, bad)
+
 # ---- Lua
 lua_files = glob.glob(SCRIPTS + '/**/*.lua', recursive=True)
 apps = glob.glob(os.path.join(ROOT, 'mod', 'apps', 'lua', '*', '*.lua'))
