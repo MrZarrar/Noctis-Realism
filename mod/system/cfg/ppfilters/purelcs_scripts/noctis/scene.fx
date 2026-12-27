@@ -792,6 +792,10 @@ float4 main(PS_IN pin) {
   peak = max(c.r, max(c.g, c.b));
   float vivid = 1 - min(c.r, min(c.g, c.b)) / peak;
   c = max(lerp(luma, c, 1 + (lerp(gTone.z, gSky.z, sky) - 1) * (1 - 0.6 * vivid) * (1 - painted)), 1e-6);
+  // Plants stay out of that: olive with more colour is lime. Yellow lines and signs have clearly more red than green
+  float plant = smoothstep(0.88, 1, c.g / max(c.r, 1e-6)) * smoothstep(0.25, 0.5, 1 - c.b / max(c.g, 1e-6)) * smoothstep(0, 0.12, 1 - c.b / max(c.r, 1e-6))
+    * saturate(1.6 - dot(c, LUMA)) * (1 - sky) * outside * (1 - road) * (1 - car.x) * saturate(gLook.x * 1.5);
+  c = lerp(c, dot(c, LUMA) * float3(0.98, 1.01, 0.96), plant * 0.42);
 
   // Screens show pure blue far more vivid than any car paint is
   peak = max(c.r, max(c.g, c.b));

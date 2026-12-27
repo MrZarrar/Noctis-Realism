@@ -57,7 +57,7 @@ For an offline check, copy the optional `tools\traffic_probe` folder to `apps\lu
 | Ambient colour | 0.75 | 0 to 1 | Red 0, amber 0.08, green 0.33, ice blue 0.55, blue 0.66, violet 0.75, pink 0.9. Colour and light are kept for each car you change them in. The slider itself shows the common value after a restart |
 | Windscreen film | 1.23 | 0 to 3 | Traces of dust and wipers that catch lamps and the sun |
 | Cabin light | 0 | -4 to 2 | Above 0 lifts the dark parts of the cabin. Below 0 darkens all of it, for white leather at night |
-| Cabin blur | 0.2 | 0 to 2 | From about 80 km/h on the cabin goes slightly out of focus. 0 is off |
+| Cabin blur | 0.07 | 0 to 2 | From about 80 km/h on the cabin goes slightly out of focus. 0 is off |
 | Red tail lights | 1 | 0 to 1 | Keeps bright tail lights red in the style Clean |
 | Screen brightness | 1 | 0.2 to 4 | Digital dashboards and screens of the car |
 | Strip glow | 0.1 | 0 to 1 | Glow of the light strips a car has. BMW 0.1, some Mercedes up to 0.25 |
