@@ -133,6 +133,8 @@ local bones={}
 for name,n in pairs(nodes) do
   if name:match('^DRIVER:') then bones[#bones+1]=n end
 end
+local seat={n='DRIVER:DRIVER',raw={row1={x=1,y=0,z=0},row2={x=0,y=1,z=0},row3={x=0,y=0,z=1},row4={x=9,y=9,z=9}},getTransformationRaw=function(s) return s.raw end}
+bones[#bones+1]=seat
 function driver:findNodes()
   return setmetatable({
     name=function(_,i) return bones[i].n end, at=function(_,i) return bones[i] end
@@ -147,6 +149,8 @@ end
 nodes['carRoot:0'].getChildren=nodesRootChildren
 script.frameBegin(1)
 assert(list[6].shader==pbr)
+local native=nodes['DRIVER:DRIVER'].raw.row4
+assert(seat.raw.row4.x==native.x and seat.raw.row4.y==native.y and seat.raw.row4.z==native.z, 'the driver sits where the car puts them')
 initial=writes
 for i=1,90 do script.frameBegin(1/60) end
 assert(writes==initial)

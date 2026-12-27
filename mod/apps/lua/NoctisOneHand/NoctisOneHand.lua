@@ -103,6 +103,7 @@ local function find()
     if not node then return nil, 'This driver model has another skeleton' end
     o.chains[n] = chain(node, top) o.raw[n] = o.chains[n][1].raw o.names['DRIVER:' .. n] = n
   end
+  local seat = get('DRIVER:DRIVER') o.seat = seat and seat:getTransformationRaw()
   local up = get('DRIVER:RIG_Arm_R'):getParent() -- Real Driver hangs its own driver somewhere above the car's
   for _ = 1, 40 do
     if #up == 0 then break end
@@ -141,6 +142,8 @@ local function drawn()
         local all, o = kids:at(i):findNodes('DRIVER:?'), {}
         for j = 1, #all do
           local n = rig.names[all:name(j)]
+          -- Real Driver does not pass this one on. In some cars it holds the whole height of the seat
+          if rig.seat and all:name(j) == 'DRIVER:DRIVER' then write(all:at(j):getTransformationRaw(), read(rig.seat)) end
           if n then
             o[n] = o[n] or {}
             o[n][#o[n] + 1] = all:at(j):getTransformationRaw()
