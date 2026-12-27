@@ -57,11 +57,13 @@ function head.update(dt, strength)
   local jump = bob(jolt * 0.35, dt)                       -- bumps, twice and gone
   local look = turn(limit(car.localAngularVelocity.y, 1), dt)
   local shiver = (0.25 + 0.75 * pace * pace) * moving     -- engine and wind, more of it the faster it goes
+  local road = (0.35 + 0.65 * pace) * moving              -- the seat never sits still on a real road, two to five times a second
 
-  put(base.x + strength * (0.004 * wander(clock * 0.9, 1) + 0.011 * side + 0.0007 * shiver * wander(clock * 31, 4)),
-    base.y + strength * (0.003 * wander(clock * 1.5, 2) - 0.012 * jump + 0.0010 * shiver * wander(clock * 37, 5)),
-    base.z + strength * (0.003 * wander(clock * 0.7, 3) - 0.018 * tip),
-    base.pitch + strength * (0.22 * wander(clock * 0.8, 6) + 0.55 * tip + 0.40 * jump + 0.045 * shiver * wander(clock * 29, 7)),
-    base.yaw + strength * (0.32 * wander(clock * 0.6, 8) + 0.50 * look + 0.030 * shiver * wander(clock * 26, 9)))
+  -- One degree is about 30 pixels: less than a third of that nobody sees next to Neck FX
+  put(base.x + strength * (0.009 * wander(clock * 0.9, 1) + 0.025 * side + 0.0015 * shiver * wander(clock * 31, 4)),
+    base.y + strength * (0.006 * wander(clock * 1.5, 2) - 0.025 * jump + 0.004 * road * wander(clock * 12, 11) + 0.0020 * shiver * wander(clock * 37, 5)),
+    base.z + strength * (0.006 * wander(clock * 0.7, 3) - 0.040 * tip),
+    base.pitch + strength * (0.70 * wander(clock * 0.8, 6) + 1.80 * tip + 1.60 * jump + 0.32 * road * wander(clock * 11, 10) + 0.12 * shiver * wander(clock * 29, 7)),
+    base.yaw + strength * (1.00 * wander(clock * 0.6, 8) + 1.80 * look + 0.20 * road * wander(clock * 9, 12) + 0.08 * shiver * wander(clock * 26, 9)))
 end
 return head
