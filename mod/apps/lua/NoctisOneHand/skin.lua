@@ -2,9 +2,9 @@
 local skin = {
   variant = 'A', -- A: CSP skinned PBR. B: stock shader only.
   softRed = false, -- true uses 40% of the knuckle and fingertip flush
-  ambient = 0.86, diffuse = 0.62, -- more fill, less contrast across cast shadows
-  handScale = 5, wristScale = 6, armScale = 7, normalBlend = 0.40,
-  A = { reflectance = 0.036, low = 0.72, high = 1.25, smoothMin = 0.39, smoothMax = 0.72, cubeBlur = 3.8 },
+  ambient = 0.30, diffuse = 0.50, -- this shader is lit by diffuse alone. ambient only counts for variant B
+  handScale = 5, wristScale = 6, armScale = 7, normalBlend = 0.55,
+  A = { reflectance = 0.018, low = 0.72, high = 1.25, smoothMin = 0.10, smoothMax = 0.30, cubeBlur = 6 },
   B = { specular = 0.038, exponent = 66, fresnel = 0.024, limit = 0.052, power = 5 },
 }
 

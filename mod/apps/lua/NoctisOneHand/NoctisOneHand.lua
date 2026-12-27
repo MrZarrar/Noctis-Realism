@@ -267,7 +267,7 @@ local function fingers(s, a, b, c, alive)
     local own = alive * sin(clock * (0.31 + 0.07 * j) + j * 1.9) * sin(clock * 0.13 + j)
     for i = 1, 3 do
       local m = turn({ 0, 0, 1 }, (rad(curl[i] * (0.9 + 0.1 * j) + own) - lift * LIFT[i]) * k)
-      if i == 1 then m = times(m, turn({ 1, 0, 0 }, rad(3.2 * (j - 2.3)))) end
+      if i == 1 then m = times(m, turn({ 1, 0, 0 }, rad(mix(3.2, -1.5, min(1, a / 34)) * (j - 2.3)))) end
       bend('HAND_' .. f .. (i + first), m)
     end
   end
