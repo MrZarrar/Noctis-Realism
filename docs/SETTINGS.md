@@ -2,7 +2,7 @@
 
 ## Styles
 
-Clean is the default from 3.8 on. It leaves light and colour to Pure and skips the picture pass of Noctis, so most sliders below do nothing in it. Screen brightness, Ambient strips, a Cabin light below 0, Cockpit speed, the cameras and the CSP profile still work. "As set" is the look of earlier versions.
+Clean is the default from 3.8 on. It leaves light and colour to Pure and skips the picture pass of Noctis, so most sliders below do nothing in it. Screen brightness, Strip glow, a Cabin light below 0, Cockpit speed, the cameras and the CSP profile still work. "As set" is the look of earlier versions.
 
 ## Sliders on the Noctis page
 
@@ -58,7 +58,7 @@ For an offline check, copy the optional `tools\traffic_probe` folder to `apps\lu
 | Windscreen film | 1.23 | 0 to 3 | Traces of dust and wipers that catch lamps and the sun |
 | Cabin light | 0 | -4 to 2 | Above 0 lifts the dark parts of the cabin. Below 0 darkens all of it, for white leather at night |
 | Screen brightness | 1 | 0.2 to 4 | Digital dashboards and screens of the car |
-| Ambient strips | 0.1 | 0 to 1 | Glow of the light strips a car has. BMW 0.1, some Mercedes up to 0.25 |
+| Strip glow | 0.1 | 0 to 1 | Glow of the light strips a car has. BMW 0.1, some Mercedes up to 0.25 |
 | Soft highlights | 0.7 | 0 to 1.5 | Calms lamps, sun and their glare |
 | Road reflections | 1.17 | 0 to 2 | Streaks of lamps and tail lights on dry and damp roads. Strong at night, weak by day. 0 also saves GPU time |
 | Headlight reach | 1.01 | 0.5 to 1.5 | Range of dynamic lights |

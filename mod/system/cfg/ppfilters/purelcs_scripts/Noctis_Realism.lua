@@ -424,7 +424,7 @@ local function updatePure()
 
   -- Glowing parts light what is next to them. In a cabin those are the screens and the ambient strips of the car, a few centimetres from
   -- the doors: at the strength that suits tail lights they flood pillars, wheel and gauges with blue. The sun drowns them
-  local glow = ac.isInteriorView() and get('Ambient strips') ^ 3 * byTime(1, 1.5, 2) or byTime(0.05, 0.4, 0.8)
+  local glow = ac.isInteriorView() and get('Strip glow') ^ 3 * byTime(1, 1.5, 2) or byTime(0.05, 0.4, 0.8)
   pure.config.set('csp_lights.true_emissive', lerp(1, glow, ac.isInteriorView() and 1 or amount), true)
 end
 
@@ -523,7 +523,7 @@ function init_pure_script()
   add.addSliderFloat('Windscreen film', 1.23, 0, 3, 'Traces of dust and wipers that catch lamps and the sun')
   add.addSliderFloat('Cabin light', 0, -4, 2, 'Above 0 lifts the dark parts of the cabin. Below 0 darkens all of it, for white leather at night')
   add.addSliderFloat('Screen brightness', 1, 0.2, 4, 'Digital dashboards and screens of the car')
-  add.addSliderFloat('Ambient strips', 0.1, 0, 1, 'Glow of the light strips a car has in its dashboard and doors')
+  add.addSliderFloat('Strip glow', 0.1, 0, 1, 'Glow of the light strips a car has in its dashboard and doors')
   add.addSliderFloat('Soft highlights', 0.7, 0, 1.5, 'Calms lamps, sun and their glare')
   add.addSeparator()
   add.addSliderFloat('Road reflections', 1.17, 0, 2, 'Lamps and tail lights on dry and damp roads at night. 0 also saves GPU time')
