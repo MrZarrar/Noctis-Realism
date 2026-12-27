@@ -1,4 +1,4 @@
--- Noctis One Hand: the driver steers with the palm of the right hand, the left hand rests on the thigh.
+-- Noctis One Hand: the right hand steers, the left can reach for the lights or horn.
 -- Works on the driver the car already has. Changes the picture only: no car files, no physics, no input.
 -- With the app Real Driver Hands by Neo FX (separate, optional) its driver model is used, and its finger, grip and
 -- crash movements are kept: each frame they are read as the difference from the game's own pose and added to this one.
@@ -8,8 +8,8 @@ local sqrt, sin, cos, atan2, abs, max, min, floor, rad, pi = math.sqrt, math.sin
 local SECTORS = 48
 
 local skin = require('skin')
-local set = ac.storage({ on = true, rest = true, move = true, place = 38, light = 0.5, realistic = true, sheen = 1 }, 'all')
-local fit = ac.storage({ size = 0, depth = 0, up = 0, side = 0 }, 'fit2_' .. ac.getCarID(0) .. '_') -- millimetres, for this car
+local set = ac.storage({ on = true, rest = true, gestures = true, move = true, place = 38, light = 0.5, realistic = true, sheen = 1 }, 'all')
+local fit = ac.storage({ size = 0, depth = 0, up = 0, side = 0, stalkHeight = 0, stalkReach = 0 }, 'fit2_' .. ac.getCarID(0) .. '_') -- millimetres, for this car
 
 -- Vectors
 local function v(x, y, z) return { x, y, z } end
@@ -21,6 +21,7 @@ local function len(a) return sqrt(dot(a, a)) end
 local function unit(a) return mul(a, 1 / max(len(a), 1e-9)) end
 local function mix(a, b, k) return a + (b - a) * k end
 local function smooth(a, b, x) local t = max(0, min(1, (x - a) / (b - a))) return t * t * (3 - 2 * t) end
+local function blend(a, b, k) return { mix(a[1], b[1], k), mix(a[2], b[2], k), mix(a[3], b[3], k) } end
 
 -- Matrices
 local function row(m, i) return { m[i * 3 - 2], m[i * 3 - 1], m[i * 3] } end
@@ -246,7 +247,7 @@ local function put(name, m)
   last[name] = m
 end
 local function turned(a, m) return unit(row(times({ a[1], a[2], a[3], 0, 0, 0, 0, 0, 0, 0, 0, 0 }, m), 1)) end
-local function arm(s, wrist, f, n, pole)
+local function arm(s, wrist, f, n, pole, native)
   if extra then wrist, f, n = add(wrist, extra[s].move), turned(f, extra[s].turn), turned(n, extra[s].turn) end
   local cA, cF = rig.chains['RIG_Arm_' .. s], rig.chains['RIG_ForeArm_' .. s]
   local A, F = inCar(cA), inCar(cF) local S, parent = row(A, 4), inCar(cA, 2)
@@ -257,34 +258,299 @@ local function arm(s, wrist, f, n, pole)
   local q = unit(add(pole, way, -dot(pole, way))) local c = (a * a + d * d - b * b) / (2 * a * d)
   local elbow = add(add(S, way, a * c), q, a * sqrt(max(0, 1 - c * c)))
   local da, df = unit(add(elbow, S, -1)), unit(add(wrist, elbow, -1))
-  A = placed(times(A, swing(mul(row(A, 2), -1), da)), S) F = placed(times(F, swing(mul(row(F, 2), -1), df)), elbow)
+  local upper, lower = mul(row(A, 2), -1), mul(row(F, 2), -1)
+  if native and native > 0 then -- the stock bones have small offsets from their local Y axes
+    upper = blend(upper, unit(add(row(F, 4), S, -1)), native)
+    lower = blend(lower, unit(add(row(inCar(rig.chains.RIG_HAND_L), 4), row(F, 4), -1)), native)
+  end
+  A = placed(times(A, swing(upper, da)), S) F = placed(times(F, swing(lower, df)), elbow)
   local x, y = mul(n, s == 'R' and size or -size), mul(f, -size) local H = rows(x, y, mul(cross(x, y), 1 / size), wrist)
   local rel = row(times(H, swing(mul(y, -1), df)), 3) local z = row(F, 3) local tw = atan2(dot(cross(z, rel), df), dot(z, rel))
   local F1, F2 = placed(times(F, turn(df, tw * 0.25)), elbow), placed(times(F, turn(df, tw * 0.65)), add(elbow, df, e)) -- the skin of the forearm turns with the wrist
+  if native and native > 0 then
+    F1 = placed(times(F, turn(df, tw * 0.25 * (1 - native))), elbow)
+    local stock = times(read(rig.raw.RIG_ForeArm_END_L), F)
+    local y = unit(blend(row(F2, 2), row(stock, 2), native))
+    local z2 = unit(cross(blend(row(F2, 1), row(stock, 1), native), y))
+    F2 = rows(mul(cross(y, z2), size), mul(y, size), mul(z2, size), blend(row(F2, 4), row(stock, 4), native))
+  end
   put('RIG_Arm_' .. s, times(A, inverse(parent))) put('RIG_ForeArm_' .. s, times(F1, inverse(A)))
   put('RIG_ForeArm_END_' .. s, times(F2, inverse(F1))) put('RIG_HAND_' .. s, times(H, inverse(F2)))
 end
 
-local function bend(name, m)
+local left = { mode = nil, from = {}, weight = 1, quiet = 1, lit = 0, hold = 0, queue = {} }
+local function leftFinger(name) return name:match('^HAND_%a+[123]$') or name:match('^HAND_L_') end
+local function bend(name, m, s)
   local e = extra and extra.bend[name]
-  if e then return put(name, placed(times(e, m), row(e, 4))) end
-  local p = rig.raw[name].row4 put(name, placed(m, { p.x, p.y, p.z }))
+  if s == 'L' and (left.mode == 'flash' or left.mode == 'horn') then e = nil end
+  if e then m = placed(times(e, m), row(e, 4))
+  else local p = rig.raw[name].row4 m = placed(m, { p.x, p.y, p.z }) end
+  if s == 'L' and left.weight < 1 then
+    local a, k = left.from[name], left.weight
+    local y = unit(blend(row(a, 2), row(m, 2), k))
+    local z = unit(cross(blend(row(a, 1), row(m, 1), k), y))
+    m = rows(cross(y, z), y, z, blend(row(a, 4), row(m, 4), k))
+    if left.unhook and name:match('^HAND_%a+1$') then
+      -- Straighten the hooked fingers before the tips pass the rim.
+      local t = left.mode == 'flash' and k or 1 - k
+      m = times(turn({ 0, 0, 1 }, rad(33) * sin(pi * t * t)), m)
+    end
+  end
+  put(name, m)
 end
 local function fingers(s, a, b, c, alive)
   local k, first = s == 'R' and 1 or -1, s == 'R' and 3 or 0 local curl, room = { a, b, c }, max(0.2, min(1, a / 34)) -- a flat finger lifts less
   for j, f in ipairs(FINGERS) do
-    local lift = extra and (extra.lift[s .. f] or 0) * room or 0
+    local lift = extra and (s == 'R' or left.mode == 'rest') and (extra.lift[s .. f] or 0) * room or 0
     local own = alive * sin(clock * (0.31 + 0.07 * j) + j * 1.9) * sin(clock * 0.13 + j)
     for i = 1, 3 do
       local m = turn({ 0, 0, 1 }, (rad(curl[i] * (0.9 + 0.1 * j) + own) - lift * LIFT[i]) * k)
       if i == 1 then m = times(m, turn({ 1, 0, 0 }, rad(mix(3.2, -1.5, min(1, a / 34)) * (j - 2.3)))) end
-      bend('HAND_' .. f .. (i + first), m)
+      bend('HAND_' .. f .. (i + first), m, s)
     end
   end
-  for i = 1, 3 do bend('HAND_' .. s .. '_Thumb' .. i, times(turn({ 0, 0, 1 }, rad(STEPS[i]) * k * 0.8), turn({ 1, 0, 0 }, rad(i == 1 and -30 or i == 2 and 8 or 12)))) end
+  local thumbAngle = s == 'L' and left.mode == 'horn' and -18 or -30
+  for i = 1, 3 do bend('HAND_' .. s .. '_Thumb' .. i, times(turn({ 0, 0, 1 }, rad(STEPS[i]) * k * 0.8), turn({ 1, 0, 0 }, rad(i == 1 and thumbAngle or i == 2 and 8 or 12))), s) end
 end
 
-local function pose(speed, live)
+local failed, other = false, false
+-- Sample the lamps, never the light switch. A held beam gets one pull.
+-- Only store edges while approaching the stalk. Shorten the gaps until
+-- the fingers have caught up, then follow the observed edges directly.
+local function cancel()
+  left.flashUntil, left.hornUntil, left.pressUntil, left.preview = nil, nil, nil, nil
+  left.start, left.previous, left.press = nil, nil, 0
+  for i = #left.queue, 1, -1 do left.queue[i] = nil end
+end
+
+local function controls(car, dt)
+  local l = left
+  local beam = car.highBeams == true
+  local flash = beam and not l.beam
+  l.beam = beam
+  l.lit = beam and car.flashingLightsActive and l.lit + dt or 0
+  local horn = car.hornActive == true
+  if l.quiet > 0 then
+    l.quiet = l.quiet - dt
+    flash, l.blockHorn = false, horn
+  end
+  if not horn then l.blockHorn = false end
+  if l.blockHorn then horn = false end
+  if not set.gestures then cancel() return false, false end
+  if l.preview then
+    local t = clock - l.preview
+    if l.demoHorn then
+      horn = horn or t < 0.10 or (t >= 0.38 and t < 0.48) or (t >= 0.70 and t < 1.65)
+      if t >= 1.65 then l.preview = nil end
+    elseif t >= l.count * 0.145 then
+      flash, l.count = true, l.count + 1
+      if l.count == 6 then l.preview = nil end
+    end
+  end
+  return flash, horn
+end
+
+local function stroke(l)
+  if not l.start then return 0 end
+  local t = clock - l.start
+  return mix(l.initial, l.strength, smooth(0, l.attack, t)) * (1 - smooth(l.attack, l.attack + l.release, t))
+end
+
+-- Each flash of the game lasts 0.13 s. Longer means the button is held, and the stalk stays pulled
+local function pull(dt)
+  local l, q = left, left.queue
+  local still = l.lit > 0.17 and #q == 0
+  l.hold = max(0, min(1, l.hold + (still and dt / 0.06 or -dt / 0.10)))
+  if l.weight < 1 then return 0 end
+  -- As soon as the last pull has visibly released, take the next edge.
+  -- Keep at least one sampled peak and one valley even at 20 fps.
+  if #q > 0 and (not l.start or clock - l.start + 1e-6 >= max(2 * dt, l.attack + l.release * 0.66)) then
+    local edge = table.remove(q, 1)
+    local period = min(edge - (l.previous or -1), (q[1] or (edge + 1)) - edge)
+    l.initial = stroke(l)
+    l.previous, l.start = edge, clock
+    l.strength = (0.96 + 0.04 * sin(clock * 21)) * mix(0.48, 1, smooth(0.055, 0.15, period))
+    l.attack = min(0.070, max(dt, period * 0.38))
+    l.release = min(0.100, max(dt, period * 0.50))
+    -- At low frame rates put the peak on a frame instead of missing it.
+    if dt > 0.03 then l.attack = max(1, floor(l.attack / dt + 0.5)) * dt end
+  end
+  return max(stroke(l), smooth(0, 1, l.hold))
+end
+
+-- Finger rotations in the hand's own frame. The little finger anchors the
+-- grip while the other three wrap around the far side of the stalk.
+local curl, squeeze = { 22, 44, 37 }, { 11, 9, 6 }
+local thumb, spread = { 48, -8, 4 }, { -9, 15, 12 }
+local function hook(amount, crowd)
+  for j, name in ipairs(FINGERS) do
+    for i = 1, 3 do
+      local angle = curl[i] + (j == 4 and 11 or squeeze[i] * amount + crowd * 9 * (j - 2))
+      local m = turn({ 0, 0, 1 }, -rad(angle))
+      if i == 1 then m = times(m, turn({ 1, 0, 0 }, rad((j - 2) * 3))) end
+      bend('HAND_' .. name .. i, m, 'L')
+    end
+  end
+  for i = 1, 3 do
+    bend('HAND_L_Thumb' .. i, times(turn({ 0, 0, 1 }, -rad(thumb[i])), turn({ 1, 0, 0 }, rad(spread[i]))), 'L')
+  end
+end
+
+local function stock(live)
+  local h = inCar(rig.chains.RIG_HAND_L, 1, live)
+  local p = add(row(inCar(rig.chains.RIG_ForeArm_L, 1, live), 4), row(inCar(rig.chains.RIG_Arm_L, 1, live), 4), -1)
+  return row(h, 4), unit(mul(row(h, 2), -1)), unit(mul(row(h, 1), -1)), unit(p)
+end
+
+-- Start every new path at the last pose actually drawn, including halfway
+-- through a return. The other endpoint can move with the driver's legs or wheel.
+local function reach(mode, dt)
+  local l = left
+  if l.mode ~= mode then
+    local native = not l.wrist
+    if native then l.wrist, l.f, l.n, l.pole = stock() l.native = 1 end
+    l.w0, l.f0, l.n0, l.p0, l.native0 = l.wrist, l.f, l.n, l.pole, l.native
+    for name in pairs(rig.raw) do
+      if leftFinger(name) then
+        local m = read(rig.raw[name])
+        if not native then m = last[name]
+        elseif extra and extra.bend[name] then
+          local e = extra.bend[name]
+          m = placed(times(e, m), row(e, 4))
+        end
+        l.from[name] = m
+      end
+    end
+    l.duration = 0.35
+    if mode == 'flash' then
+      l.duration = l.mode == 'horn' and 0.15 or l.mode == 'rest' and 0.175 or 0.078
+    elseif mode == 'horn' then
+      l.duration, l.press, l.bounce = 0.17, 0, 0.013
+      l.pressUntil = max(l.pressUntil, clock + l.duration + 0.075)
+    end
+    l.unhook = (l.mode == 'flash' or mode == 'flash') and l.mode ~= 'stock' and mode ~= 'stock'
+    l.mode, l.elapsed = mode, 0
+  end
+  l.elapsed = l.elapsed + dt
+  l.weight = smooth(0, l.duration, l.elapsed)
+end
+
+local function leftHand(X, Y, Z, C, radial, live, own, car, dt)
+  local l = left
+  local flash, horn = controls(car, dt)
+  local crash = extra and len(extra.L.move) > 0.05
+  if crash then
+    cancel()
+    l.mode, l.native = 'crash', 1
+    l.wrist, l.f, l.n, l.pole = stock(live)
+    for full, name in pairs(rig.names) do
+      if live[full] and (leftFinger(name) or name == 'RIG_HAND_L' or name:match('Arm.*_L$')) then
+        if other then last[name] = live[full] else put(name, live[full]) end
+      end
+    end
+    return
+  end
+  local home = set.rest and 'rest' or 'stock'
+  if not l.mode then l.mode, l.elapsed, l.duration, l.weight = home, 1, 1, 1 end
+  -- The right forearm sweeps across the horn on large left turns.
+  local across = dot(radial, X)
+  local blocked = across > 0.10
+  if blocked then l.hornUntil, l.pressUntil = nil, nil end
+  if horn and not blocked then
+    l.hornUntil = clock + 0.40
+    l.pressUntil = max(l.pressUntil or 0, clock + 0.055)
+    l.flashUntil, l.start = nil, nil
+    for i = #l.queue, 1, -1 do l.queue[i] = nil end
+  elseif flash and not horn then
+    l.flashUntil, l.hornUntil = clock + 0.70, nil
+    if #l.queue < 5 then l.queue[#l.queue + 1] = clock end
+  end
+  if l.lit > 0.17 and l.flashUntil and not horn then l.flashUntil = clock + 0.70 end
+  local mode = clock < (l.hornUntil or 0) and 'horn' or clock < (l.flashUntil or 0) and 'flash' or home
+  if mode == 'stock' and l.mode == mode and l.weight == 1 then
+    -- A passive hand still counts as seen. Otherwise it can mark our own
+    -- previous right hand pose as a fresh Real Driver animation.
+    if not other and (l.wrist or not last.RIG_HAND_L) then
+      for name in pairs(rig.raw) do
+        if name == 'RIG_HAND_L' or leftFinger(name) then last[name] = read(rig.raw[name]) end
+      end
+    end
+    l.wrist = nil
+    return
+  end
+
+  local scale = rig.handScale
+  local r = rim[36][1] + fit.size / 1000
+  local center = add(C, Z, rim[36][2] + fit.depth / 1000)
+  reach(mode, dt)
+  local w, f, n, pole
+  if mode == 'rest' then
+    local L, K = row(inCar(rig.chains.RIG_Leg_L, 1, live), 4), row(inCar(rig.chains.RIG_Shin_L, 1, live), 4)
+    local t = unit(add(K, L, -1)) local up = unit(add({ 0, 1, 0 }, t, -t[2]))
+    f = unit(add(add(t, { -0.38, 0, 0 }), up, -0.10)) n = unit(add(mul(up, -1), f, dot(up, f)))
+    w, pole = add(add(add(L, add(K, L, -1), 0.5), up, 0.098), { 0.012, 0, 0 }), v(0.75, -0.35, -0.5)
+    fingers('L', 16, 20, 14, own * 1.5)
+  elseif mode == 'stock' then
+    w, f, n, pole = stock()
+    for name in pairs(l.from) do bend(name, read(rig.raw[name]), 'L') end
+  elseif mode == 'flash' then
+    local a = pull(dt)
+    local height = 0.064 + fit.stalkHeight / 1000 -- measured by eye in the C63, whose stalk is in view
+    f = unit(add(add(Z, X, 0.32 + 0.065 * a), Y, 0.35 - 0.11 * a))
+    n = unit(add(mul(X, -1), f, dot(X, f)))
+    w = add(add(center, X, r + 0.010 - 0.002 * a), Y, height - 0.047 - 0.003 * a)
+    w = add(w, Z, 0.010 + fit.stalkReach / 1000 - scale * 0.101 - 0.019 * a)
+    pole = v(0.32 + 0.03 * a, -0.86 + 0.07 * a, -0.18)
+    -- When the right hand comes across, tuck the wrist under it. Pivot
+    -- around the stalk so the switch stays put even at full lock.
+    local crowd = smooth(0.62, 0.97, across)
+    if crowd > 0 then
+      local pivot = add(add(center, Y, height + 0.009), Z, 0.060 + fit.stalkReach / 1000)
+      local R = turn(X, -rad(37) * crowd)
+      f, n = turned(f, R), turned(n, R)
+      local d = add(w, pivot, -1)
+      w = add(pivot, turned(d, R), len(d))
+      w = add(add(w, Z, -0.014 * crowd * a), X, 0.006 * crowd * a)
+    end
+    hook(a, crowd)
+  else
+    local down = clock <= l.pressUntil
+    if l.weight == 1 then
+      l.press = max(0, min(1, l.press + (down and dt / 0.060 or -dt / 0.105)))
+      if l.press == 1 then l.bounce = 0.034 end
+    end
+    local a = smooth(0, 1, l.press)
+    local side = max(smooth(-0.9, 0.6, across), smooth(-0.2, -0.8, dot(radial, Y)))
+    f = unit(add(add(Y, X, 0.075 - 0.10 * side), Z, -0.11))
+    n = unit(add(Z, f, -dot(Z, f)))
+    local hub = add(center, X, 0.045 * side)
+    w = add(add(hub, f, -0.063 * scale), n, -0.027 * scale)
+    w = add(w, Z, -0.029 - l.bounce * (1 - a) + a * 0.00065 * sin(clock * 51))
+    pole = v(0.75, -0.54 + 0.04 * a, -0.30)
+    fingers('L', 5, 13, 8, 0)
+  end
+  local k = l.weight
+  local native = mode == 'stock' and 1 or 0
+  if k < 1 then
+    -- Draw the hooked fingers back on the driver's side before crossing the rim.
+    local clearance = smooth(0.055, 0.17, len(add(l.w0, w, -1))) * max(0, 0.19 + dot(add(l.w0, center, -1), Z))
+    w = add(blend(l.w0, w, k), Z, -sin(pi * k) * clearance)
+    if l.unhook then
+      w = add(w, X, (0.063 + 0.018 * smooth(0.62, 0.97, across)) * sin(pi * k))
+    end
+    f = unit(blend(l.f0, f, k))
+    n = blend(l.n0, n, k) n = unit(add(n, f, -dot(f, n)))
+    pole, native = blend(l.p0, pole, k), mix(l.native0, native, k)
+  end
+  if l.wrist then
+    local delta = add(w, l.wrist, -1)
+    if len(delta) > 4 * dt then w = add(l.wrist, unit(delta), 4 * dt) end
+  end
+  l.wrist, l.f, l.n, l.pole, l.native = w, f, n, pole, native
+  arm('L', w, f, n, pole, native)
+end
+
+local function pose(speed, live, car, dt)
   local lx, ly, Z, C = wheelAxes(inCar(rig.steer))
   local Y = unit(add({ 0, 1, 0 }, Z, -Z[2])) local X = cross(Y, Z)
   C = add(add(C, Y, fit.up / 1000), X, -fit.side / 1000)
@@ -305,13 +571,7 @@ local function pose(speed, live)
   arm('R', add(add(grip, n, -(tube + mix(0.024, 0.013, g))), f, -mix(0.062, 0.092, g)), f, n, v(-0.55, -0.8, -0.1))
   fingers('R', mix(5, 34 + 12 * over, g), mix(8, 40 + 16 * over, g), mix(6, 26 + 8 * over, g), own * (1 + 2 * min(1, speed / 150)))
 
-  if set.rest then
-    local L, K = row(inCar(rig.chains.RIG_Leg_L, 1, live), 4), row(inCar(rig.chains.RIG_Shin_L, 1, live), 4)
-    local t = unit(add(K, L, -1)) local up = unit(add({ 0, 1, 0 }, t, -t[2]))
-    f = unit(add(add(t, { -0.38, 0, 0 }), up, -0.10)) n = unit(add(mul(up, -1), f, dot(up, f)))
-    arm('L', add(add(add(L, add(K, L, -1), 0.5), up, 0.098), { 0.012, 0, 0 }), f, n, v(0.75, -0.35, -0.5))
-    fingers('L', 16, 20, 14, own * 1.5)
-  end
+  leftHand(X, Y, Z, C, radial, live, own, car, dt)
 end
 
 -- What Real Driver changed on top of the game's own pose: hands in the car, fingers in their joints
@@ -345,10 +605,12 @@ local function difference(live)
   return most > 1e-4 and o or nil
 end
 
-local failed, other = false, false
 function script.frameBegin(dt)
   local car = ac.getCar(0)
-  if not set.on or failed or not car or not car.isDriverVisible or ac.getSim().isInMainMenu then return end
+  if not set.on or failed or not car or not car.isDriverVisible or ac.getSim().isInMainMenu then
+    left.quiet = 1 cancel() return
+  end
+  if car.justJumped then left.quiet = 1 cancel() end
   local ok, err = pcall(function()
     if not rig then
       local why rig, why = find()
@@ -368,10 +630,11 @@ function script.frameBegin(dt)
     if not rim then
       if abs(car.steer) > 45 then return end
       rim = measure()
+      rig.handScale = len(row(inCar(rig.chains.RIG_HAND_L), 1))
     end
     extra = fresh and difference(live) or nil
     clock = clock + dt
-    pose(car.speedKmh, live)
+    pose(car.speedKmh, live, car, dt)
   end)
   if not ok then failed, note = true, 'Stopped: ' .. tostring(err) ac.log('Noctis One Hand: ' .. tostring(err)) end
 end
@@ -382,6 +645,9 @@ function script.windowMain()
     if not set.on then pcall(releaseSkin) end
   end
   if ui.checkbox('Left hand rests on the thigh', set.rest) then set.rest = not set.rest end
+  if ui.checkbox('Left hand flashes and honks', set.gestures) then set.gestures = not set.gestures end
+  if ui.button('Try flash') then left.preview, left.demoHorn, left.count = clock, false, 0 end
+  if ui.button('Try horn') then left.preview, left.demoHorn = clock, true end
   if ui.checkbox('Small finger movements', set.move) then set.move = not set.move end
   local function slide(t, key, label, lo, hi) local x, changed = ui.slider('##' .. key, t[key], lo, hi, label) if changed then t[key] = x end end
   slide(set, 'place', 'Hand on the wheel: %.0f degrees from the top', 0, 80)
@@ -399,7 +665,11 @@ function script.windowMain()
   ui.text('Fit for this car')
   slide(fit, 'size', 'Wheel size: %.0f mm', -120, 120) slide(fit, 'depth', 'Hand away from you: %.0f mm', -120, 120)
   slide(fit, 'up', 'Hand up: %.0f mm', -120, 120) slide(fit, 'side', 'Hand right: %.0f mm', -120, 120)
-  if ui.button('Reset the fit') then fit.size, fit.depth, fit.up, fit.side = 0, 0, 0, 0 end
+  slide(fit, 'stalkHeight', 'Stalk height: %.0f mm', -45, 45)
+  slide(fit, 'stalkReach', 'Stalk reach: %.0f mm', -25, 25)
+  if ui.button('Reset the fit') then
+    fit.size, fit.depth, fit.up, fit.side, fit.stalkHeight, fit.stalkReach = 0, 0, 0, 0, 0, 0
+  end
   if ui.button('Measure again') then rig, rim, failed, last = nil, nil, false, {} end
   ui.textWrapped(note)
   if other then ui.textWrapped('With the driver and movements of Real Driver Hands') end

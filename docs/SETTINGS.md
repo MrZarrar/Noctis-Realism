@@ -126,7 +126,11 @@ Gap is the second view. Its 64° vertical lens stays fixed, and the camera follo
 
 ## One hand on the wheel
 
-The app Noctis One Hand moves the arms of the driver your car already has. "Hand on the wheel" sets where the palm rests, 38 degrees right of the top by default. The four fit sliders move the hand in every direction and are saved per car. `python tools/onehand/rims.py` measures the wheels of all installed cars once, so most need no fitting. The line at the bottom says whether the rim was read from the wheel or taken from the car's own driver animation.
+The app Noctis One Hand moves the arms of the driver your car already has. "Hand on the wheel" sets where the palm rests, 38 degrees right of the top by default. The first four fit sliders adjust the grip and are saved per car. `python tools/onehand/rims.py` measures the wheels of all installed cars once, so most need no fitting. The line at the bottom says whether the rim was read from the wheel or taken from the car's own driver animation.
+
+"Left hand flashes and honks" is on by default. The hand reaches from the rim or thigh and stays by the stalk between flashes. The horn takes priority unless the right arm blocks the hub. "Try flash" shows six pulls and "Try horn" shows two taps and a longer press. Both buttons only move the driver.
+
+Use "Stalk height" to move the fingers up and "Stalk reach" to move them further behind the wheel. Start at zero and adjust in steps of 5 mm with "Try flash". These settings are saved for each car.
 
 With the separate app Real Driver Hands by Neo FX installed and switched on, its driver model and its finger, grip and crash movements are used on the one-hand pose. Fingers that tap lift off the rim first, so you can see them from the seat. "Skin and clothes brightness" sets how brightly its model is lit, 50% by default. "Realistic skin" gives its bare hands and arms relief, pores, a soft sheen, warmer knuckles and faint veins on top of the chosen skin tone. "Skin sheen" sets the highlight. Neither the app nor the model is part of this download.
 

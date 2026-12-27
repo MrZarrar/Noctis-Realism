@@ -177,20 +177,244 @@ class Game:
         s.native=s.r.local(50)
         def reset(*a):
             for k,m in s.native.items(): g.setm(s.n[k],*m[:,:3].ravel().tolist())
-        g.reset=reset; reset(); s.wheel(0)
+        s.reset=g.reset=reset; reset(); s.wheel(0)
         if mesh:
             P=np.concatenate([v for v,t in s.r.wmesh]); P=P[::max(1,len(P)//40000)]
             o=l.execute("local o=node('mesh',nodes['STEER_HR']) o.vs={} return o"); f=l.eval('function(o,x,y,z) o.vs[#o.vs+1]={x=x,y=y,z=z} end'); sub=l.execute("local o=node('sub',nodes['STEER_HR']) setm(o,1,0,0,0,1,0,0,0,1,0,0,0) nodes['mesh'].parent=o meshes={nodes['mesh']} return o")
             for x,y,z in P.tolist(): f(o,x,y,z)
         g.app=os.path.abspath(HERE+'/../../mod/apps/lua/NoctisOneHand').replace('\\','/')
         l.execute("package.path=app..'/?.lua;'..package.path")
-        l.execute(open(g.app+'/NoctisOneHand.lua').read())
+        s.source=open(g.app+'/NoctisOneHand.lua').read()
+        l.execute(s.source)
     def wheel(s,theta):
         Rz=np.eye(4); Rz[:3,:3]=pose.rot([0,0,1],theta); w=Rz@s.r.W; s.l.globals().setm(s.w,*w[:,:3].ravel().tolist())
     def frame(s,theta,dt=.016):
         s.wheel(theta); g=s.l.globals(); g.script.frameBegin(dt); out={}
         for k,n in s.n.items(): m=np.eye(4); m[:,:3]=np.array(g.getm(n)).reshape(4,3); out[k]=m
         return s.r.world(out)
+# Read the final bone chains, including IK and local finger rotations. Distances
+# are measured at the glove surface, not at the last joint. Keep the inner loop
+# in Lua to avoid a Python callback per bone on long high frame rate runs.
+SAMPLE = """
+settings = set
+local base, right = {}, {}
+for full,node in pairs(nodes) do
+  if full:match('^DRIVER:') then base[node] = {getm(node)} end
+end
+function reset()
+  for node,m in pairs(base) do setm(node,unpack(m)) end
+end
+local function point(name, along, normal)
+  local m = inCar(rig.chains[name])
+  return add(add(row(m,4),row(m,2),-along),row(m,1),-normal)
+end
+function sample(dt, beam, horn, first)
+  carstate.highBeams, carstate.hornActive = beam, horn
+  script.frameBegin(dt)
+  assert(not failed, note)
+  for name,raw in pairs(rig.raw) do
+    if name:match('_R$') or name:match('^HAND_R_') or name:match('^HAND_%a+[456]$') then
+      local m = read(raw)
+      if first then right[name] = m end
+      for j=1,12 do assert(m[j]==right[name][j], 'right arm changed: '..name) end
+    end
+  end
+  local points = {}
+  local function save(name,d,x)
+    local p = point(name,d or 0,x or 0)
+    for i=1,3 do points[#points+1]=p[i] end
+  end
+  save('RIG_HAND_L')
+  save('RIG_HAND_L',0.063,0.027)
+  save('HAND_Index3',0.032)
+  save('HAND_Middle3',0.033)
+  save('HAND_Ring3',0.031)
+  save('HAND_L_Thumb3',0.035)
+  save('RIG_ForeArm_L')
+  return unpack(points)
+end
+function wheelFit() return rim[36][1],rim[36][2] end
+"""
+
+def prepare(game, degrees, rest):
+    lua = game.l.globals()
+    # Sample the car's own steering animation too, so the starting wrist
+    # travels with the wheel when resting on the thigh is off.
+    game.native = game.r.local(round(50 - degrees / 9))
+    game.reset()
+    game.l.execute(game.source + SAMPLE)
+    lua.settings.rest = rest
+    lua.settings.move = False
+    if game.r.ok:
+        lua.io.load = lambda *_: 'x %.4f %.4f %.4f\n' % tuple(game.r.rim.mean(0))
+    game.wheel(0)
+    lua.sample(1.1, False, False, True)
+    game.wheel(np.radians(degrees))
+    return lua
+
+def check_steps(path, start, dt, name):
+    # 35 cm from the thigh with cubic easing in 175 ms peaks at 3 m/s.
+    # Allow 1 m/s for clearing the rim. A 20 cm finger lever rotating
+    # through 1.7 radians in 170 ms adds up to another 3 m/s.
+    speeds = np.linalg.norm(np.diff(path, axis=0, prepend=start[None]), axis=2)/dt
+    assert speeds[:,0].max() <= 4.001, (name, 'wrist', speeds[:,0].max())
+    assert speeds.max() < 7, (name, 'step', speeds.max(), np.unravel_index(speeds.argmax(),speeds.shape))
+    return speeds.max(0)
+
+def timeline(game, degrees, rest, fps):
+    lua = prepare(game, degrees, rest)
+    dt = 1 / fps
+    sample = lua.sample
+    radius, depth = lua.wheelFit()
+    axes = game.r.W[:3,:3]
+    axes = axes / np.linalg.norm(axes, axis=1)[:,None]
+    center = game.r.W[3,:3] + depth * axes[2]
+    def local(data):
+        return (np.array(data).reshape(-1,7,3) - center) @ axes.T
+    start = local(sample(dt, False, False, True))[0]
+    peak = np.zeros(7)
+    def run(name, seconds, signals):
+        data = [sample(dt, *signals(i/fps)) for i in range(round(seconds*fps))]
+        path = local(data)
+        peak[:] = np.maximum(peak, check_steps(path, start, dt, name))
+        assert np.max(np.abs(path[-1]-start)) < .001, (name, 'return', path[-1]-start)
+        return path
+
+    def flicks(path, count, name):
+        # Count pulls in the actual fingertips, with 4 mm hysteresis. First
+        # exclude the reach and last exclude the return.
+        z = path[:,2:5,2].mean(1)
+        hits, high, low = 0, z[0], None
+        for value in z:
+            if low is None:
+                high = max(high, value)
+                if high-value > .004:
+                    low = value
+                    hits += 1
+            else:
+                low = min(value, low)
+                if value-low > .004:
+                    low, high = None, value
+        assert hits == count, (name, fps, degrees, rest, hits, count, (1000*z).round(1))
+
+    for rate in (1,4,8,14):
+        name = f'{rate} Hz'
+        def lights(t):
+            # At 20 fps, 14 Hz aliases. Count only actual observed rises.
+            return (t < 1 and (rate==1 or (t*rate)%1 < .5), False)
+        edges = sum(lights(i/fps)[0] and (i==0 or not lights((i-1)/fps)[0]) for i in range(fps))
+        if rate <= 8 or fps >= 60:
+            assert edges == rate
+        path = run(name,2.15,lights)
+        reach = .175 if rest else .078
+        first = int(np.ceil(reach*fps))-1
+        end = .60 if rate==1 else 1.35
+        flicks(path[first:round(end*fps)], edges, name)
+        if rate == 1:
+            tips = path[round(.45*fps),2:5]
+            # The stalk runs across the three fingers just inboard of the tube.
+            target = [radius-.021, .073, .060]
+            assert np.linalg.norm(tips.mean(0)-target) < .010, (name, tips, target)
+            assert np.max(np.abs(tips[:,2]-.060)) < .015, tips
+            travel = tips[:,2]-path[first:round(.38*fps),2:5,2].min(0)
+            assert np.all((travel > .017) & (travel < .042)), travel
+
+    for name, duration in [('tap', .05), ('hold', .92), ('both', .65)]:
+        path = run(name,duration+.9,lambda t: (name=='both' and t<duration, t<duration))
+        if degrees == -120:
+            assert np.max(abs(path-start)) < .001, 'blocked hub'
+        else:
+            hub = np.array([.035 if degrees == 90 else 0,0,-.029])
+            distances = np.linalg.norm(path[:,1]-hub, axis=1)
+            assert distances.min()<.010, (name, degrees, distances.min(),path[distances.argmin(),1])
+            if duration>.5:
+                assert distances[round(fps*.29):round(fps*duration)].max()<.010
+    run('interrupt',3.4,lambda t: (t<.08 or .87<=t<.95 or 1.49<=t<1.57,
+                                    1.18<=t<1.36 or 1.97<=t<2.05))
+    if degrees == 0 and fps == 60:
+        game.l.execute("""
+        ui.text = function() end
+        ui.textWrapped = ui.text
+        ui.checkbox = ui.text
+        ui.slider = function(_,value) return value,false end
+        ui.button = function(key) return key==button end
+        """)
+        lua.button = 'Try flash'
+        lua.script.windowMain()
+        path = run('preview',2,lambda _: (False,False))
+        flicks(path[first:fps+15],6,'flash preview')
+        lua.button = 'Try horn'
+        lua.script.windowMain()
+        path = run('horn preview',2.6,lambda _: (False,False))
+        down = np.linalg.norm(path[:,1]-[.004,0,-.029],axis=1) < .007
+        assert np.count_nonzero(np.diff(down.astype(int))==1) == 3
+        assert down[55:98].all()
+        assert not lua.carstate.highBeams and not lua.carstate.hornActive
+    return peak
+
+def interruptions(game):
+    lua = prepare(game, 0, False)
+    car, sample = lua.carstate, lua.sample
+    dt = .040
+    start = np.array(sample(dt,False,False,True)).reshape(7,3)
+    def step(beam=False,horn=False):
+        return np.array(sample(dt,beam,horn)).reshape(7,3)
+    car.headlightsActive = True
+    assert np.allclose(step(),start)
+    path = [step(True) for _ in range(4)]
+    car.justJumped = True
+    path.append(step(True,True))
+    car.justJumped = False
+    path.extend(step(i%2==0,True) for i in range(24))
+    check_steps(np.array(path), start, dt, 'jump')
+    assert np.allclose(path[-8:], start)
+    step()
+    path = [step(True) for _ in range(6)]
+    lua.settings.gestures = False
+    lua.settings.rest = True
+    path.extend(step(True,True) for _ in range(12))
+    lua.settings.rest = False
+    path.extend(step(i%2==0,True) for i in range(12))
+    check_steps(np.array(path), start, dt, 'settings')
+    assert np.allclose(path[-1],start)
+    lua.settings.gestures = True
+    step()
+    for _ in range(9):
+        step(True)
+    # Simulate fresh, separate driver motion before updateDriverModel resets
+    # the bones. A large displacement must survive on this very frame.
+    lua.reset()
+    wrist = game.n[D+'RIG_HAND_L']
+    wrist.raw.row4.x += .12
+    expected = wrist.raw.row4.x
+    car.hornActive = True
+    lua.script.frameBegin(dt)
+    assert wrist.raw.row4.x == expected
+    lua.settings.on = False
+    before = lua.getm(wrist)
+    lua.script.frameBegin(dt)
+    assert lua.getm(wrist) == before
+
+    # Feed a local finger rotation before the game restores its stock pose.
+    # It should disappear at the stalk, then reappear on the thigh.
+    def finger(bent):
+        lua = prepare(game, 0, True)
+        node = game.n[D+'HAND_Index3']
+        m = game.native[D+'HAND_Index3'].copy()
+        if bent:
+            m[:3,:3] = pose.rot([0,0,1],-.25) @ m[:3,:3]
+        samples = []
+        for i in range(80):
+            lua.reset()
+            lua.setm(node,*m[:,:3].ravel())
+            lua.carstate.highBeams = 2 <= i < 4
+            lua.script.frameBegin(1/60)
+            if i in (1,24,79):
+                samples.append(lua.getm(node))
+        return np.array(samples)
+    delta = np.max(abs(finger(True)-finger(False)),axis=1)
+    assert delta[0]>.1 and delta[1]<1e-6 and delta[2]>.1, delta
+
 if __name__=='__main__':
     car=sys.argv[1]; g=Game(car); g.l.execute("ui.checkbox=function() end ui.slider=function(a,b) return b,false end ui.text=function() end ui.button=function() end ui.textWrapped=print")
     worst=0
@@ -207,4 +431,9 @@ if __name__=='__main__':
         W=g.frame(np.radians(a)); q=np.array([m[3,:3] for k,m in W.items() if 'HAND' in k]); j=max(j,0 if prev is None else np.linalg.norm(q-prev,axis=1).max()); prev=q
     print('largest step per degree, mm',j*1000); assert j<.008
     g.l.execute(SKIN_TEST)
+    g=Game(car)
+    interruptions(g)
+    for rest in (False,True):
+        peaks = [timeline(g,angle,rest,fps) for angle in (0,90,-120) for fps in (20,60,180)]
+        print('Timeline passed, rest',rest,'max speeds in m/s',np.max(peaks,axis=0).round(3),flush=True)
     print('OK')
