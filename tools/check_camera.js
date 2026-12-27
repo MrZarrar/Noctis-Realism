@@ -283,6 +283,7 @@ const app = `
 SIM = {firstPersonCameraFOV = 56, cameraMode = 0, focusedCar = 0, rainIntensity = 0}
 CAR = {speedKmh = 0, acceleration = {z = 0}, wiperModes = 3, wiperSelectedMode = 0}
 STORE = {base = 0, set = 0}
+require = function () return function () end end
 ac = {CameraMode = {Cockpit = 0}, getSim = function () return SIM end, getCar = function () return CAR end, storage = function (t) if t.set then return STORE end if t.widen == false then t.widen = true end return t end, log = function (m) error(m) end,
   load = function () return 1 end, setFirstPersonCameraFOV = function (v) assert(v == v and v > 30 and v < 90, 'fov ' .. v) SIM.firstPersonCameraFOV = v end, onRelease = function (f) RELEASE = f end, setWiperMode = function () end}
 script = {}

@@ -469,21 +469,31 @@ local function capture(params, input)
 end
 
 local cabinOut
-local cabinPass = { async = true, cacheKey = 1, textures = { ['txDepth.1'] = 'dynamic::pp::depth' }, values = { gDim = 0, gNear = 0.1, gFar = 1000 }, shader = [[float4 main(PS_IN pin) {
+local cabinPass = { async = true, cacheKey = 2, textures = { ['txDepth.1'] = 'dynamic::pp::depth' }, values = { gDim = 0, gRed = 1, gScale = 1, gNear = 0.1, gFar = 1000 }, shader = [[float4 main(PS_IN pin) {
   float d = txDepth.SampleLevel(samPointClamp, pin.Tex, 0), z = gNear * gFar / (gFar - d * (gFar - gNear));
-  return float4(txInput.SampleLevel(samPointClamp, pin.Tex, 0).rgb * exp2(gDim * (1 - smoothstep(2.4, 4, z))), 1);
+  float3 c = max(txInput.SampleLevel(samPointClamp, pin.Tex, 0).rgb, 0) * exp2(gDim * (1 - smoothstep(2.4, 4, z)));
+  // Red light far above white comes out of a film curve orange or yellow. Held back it stays red. Indicators and street lamps have
+  // too much green to count, and the sky is left alone
+  float level = c.r * gScale, red = gRed * smoothstep(0.42, 0.22, c.g / (c.r + 1e-7)) * smoothstep(0.6, 1.6, level) * (d < 0.9999995 ? 1 : 0);
+  float held = 1.1 + 0.5 * (1 - exp(-max(level - 1.1, 0) * 0.25));
+  c = lerp(c, float3(min(level, held), min(c.gb * gScale, held * float2(0.035, 0.03))) / gScale, red);
+  return float4(c, 1);
 }]] }
+-- Tail lights stay red and the cabin can be darker, everything else is left as Pure draws it
+local function finish(params, size, input)
+  if NoctisScene.dim >= 0 and NoctisScene.red <= 0 then return input end
+  if not cabinOut or cabinOut:size() ~= size then cabinOut = ui.ExtraCanvas(size, 1, render.AntialiasingMode.None, render.TextureFormat.R16G16B16A16.Float) end
+  cabinPass.textures.txInput = input
+  local v = cabinPass.values
+  v.gDim, v.gRed, v.gScale, v.gNear, v.gFar = NoctisScene.dim, NoctisScene.red, NoctisScene.scale, params.cameraNearPlane, params.cameraFarPlane
+  return cabinOut:updateWithShader(cabinPass) and cabinOut or input
+end
 ---@param params ac.PostProcessingParameters
 ---@param size vec2
 local function draw(params, exposure, mainPass, updateExposure, size, input)
   -- Secondary views stay plain Pure: they are small, and depth belongs to the main one
   if not mainPass then return input end
-  if NoctisScene.cabinOnly then
-    if not cabinOut or cabinOut:size() ~= size then cabinOut = ui.ExtraCanvas(size, 1, render.AntialiasingMode.None, render.TextureFormat.R16G16B16A16.Float) end
-    cabinPass.textures.txInput = input
-    cabinPass.values.gDim, cabinPass.values.gNear, cabinPass.values.gFar = NoctisScene.dim, params.cameraNearPlane, params.cameraFarPlane
-    return cabinOut:updateWithShader(cabinPass) and cabinOut or input
-  end
+  if NoctisScene.light and NoctisScene.paint.x <= 0.01 and not NoctisScene.capture then return finish(params, size, input) end
 
   local key = size.x * 10000 + size.y
   local b = buffers[key]
@@ -541,6 +551,7 @@ local function draw(params, exposure, mainPass, updateExposure, size, input)
     b.passSky.values.gScale, b.passSky.values.gSunset = s.scale, s.skyColour
     if b.painted:updateWithShader(b.passSky) then input, paint = b.painted, 1 end
   end
+  if s.light then return finish(params, size, input) end
   b.passScene.values.gPaint, b.passScene.values.gSunset = paint, s.sunset
 
   updateCars(ac.isInteriorView(), s, b)

@@ -19,7 +19,7 @@ NoctisScene = {
   budget = vec4(1, 1, 1, 0), -- secondary light, bounce, fine detail, dry daylight
   jumpSerial = 0, traffic = 'none found',
   folder = scripts .. 'noctis\\',
-  active = false, cabinOnly = false, dim = 0,
+  active = false, light = false, dim = 0, red = 1,
   scale = 1,                      -- from raw scene values to values with middle grey around 0.18
   sheen = 0,                      -- strength of reflections on a road
   roughness = 0.07,
@@ -231,7 +231,9 @@ local function updateSky(dt)
   s.skyMix:set(lit * (1 - rose), lit * rose, dark * (1 - cloudy), dark * cloudy)
   s.skyColour = ((0.45 + 0.55 * dreamy) * (1 - 0.35 * dusk * mood.grey)) * lerp(1, s.morning and 0.72 or 1, dusk)
   local everyNight = get('Aurora every night')
-  s.paint:set(math.min(1, dreamy * 2) * math.min(1, get('Noctis look')) * invSat(y, 0.03, -0.035), 0, 0, 0)
+  -- Clean has the photographed sky while the sun goes down, and the dark sky of Pure at night
+  local share = get('Noctis look') > 0 and math.min(1, get('Noctis look')) or invSat(y, -0.25, -0.15)
+  s.paint:set(math.min(1, dreamy * 2) * share * invSat(y, 0.03, -0.035), 0, 0, 0)
   local low = invSat(y, -0.03, 0.03) * invSat(y, 0.5, 0.2) * (1 - mood.overcast) * (1 - 0.6 * mood.rain)
   s.sky2:set((1 - dusk) * (1 - 0.8 * mood.grey), aurora * (everyNight and 1 or mood.snow) * (1 - dusk) * (1 - (everyNight and 0.25 or 0.7) * mood.grey),
     s.skyTime, get('Light rays') * low * (0.35 + 0.65 * mood.twilight) * (0.7 + 0.6 * mood.haze))
@@ -318,13 +320,13 @@ end
 local function updateScene()
   local s = NoctisScene
   local amount = get('Noctis look')
-  -- Without the look only a darker cabin is left to draw
-  s.cabinOnly, s.dim = amount <= 0, ac.isInteriorView() and math.min(0, get('Cabin light')) or 0
-  s.active = amount > 0 or s.dim < 0
-  if s.cabinOnly then return end
+  -- Without the look only the sky of dusk, red tail lights and a darker cabin are left to draw
+  s.light, s.dim, s.red = amount <= 0, ac.isInteriorView() and math.min(0, get('Cabin light')) or 0, get('Red tail lights')
+  s.active = amount > 0 or s.dim < 0 or s.red > 0 or s.paint.x > 0.01
 
   -- Pure multiplies linear values by 45, applies the sRGB curve and then exposure. In linear light it is exposure ^ 2.4
   s.scale = 0.45 / 0.01 * math.clampN(pure.exposure.getValue(), 0.005, 2) ^ 2.4
+  if s.light then return end
 
   -- Dry asphalt is matte: only a trace of strong lamps, near the horizon. On a wet road SSLR of CSP does most of the work
   s.sheen = get('Road reflections') * byTime(0, 0.1, 0.24) * lerp(0.18, 1.8, math.min(1, mood.wet * 2)) * (1 - invSat(mood.wet, 0.5, 0.95))
@@ -523,6 +525,7 @@ function init_pure_script()
   add.addSliderFloat('Ambient colour', 0.75, 0, 1, 'Red 0, amber 0.08, green 0.33, ice blue 0.55, blue 0.66, violet 0.75, pink 0.9')
   add.addSliderFloat('Windscreen film', 1.23, 0, 3, 'Traces of dust and wipers that catch lamps and the sun')
   add.addSliderFloat('Cabin light', 0, -4, 2, 'Above 0 lifts the dark parts of the cabin. Below 0 darkens all of it, for white leather at night')
+  add.addSliderFloat('Red tail lights', 1, 0, 1, 'Keeps bright tail lights red in the style Clean. Pure turns them orange and yellow')
   add.addSliderFloat('Screen brightness', 1, 0.2, 4, 'Digital dashboards and screens of the car')
   add.addSliderFloat('Strip glow', 0.1, 0, 1, 'Glow of the light strips a car has in its dashboard and doors')
   add.addSliderFloat('Soft highlights', 0.7, 0, 1.5, 'Calms lamps, sun and their glare')

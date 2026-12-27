@@ -44,7 +44,7 @@ local function updateView(dt)
   end
 end
 
-local viewWorks = true
+local viewWorks, lampsWork, lamps = true, true, require('lamps')
 ac.onRelease(function ()
   if base and applied ~= base then ac.setFirstPersonCameraFOV(base) end
 end)
@@ -53,6 +53,10 @@ function script.update(dt)
   if viewWorks then
     local ok, err = pcall(updateView, dt) -- never in the way of the wipers
     if not ok then viewWorks = false ac.log('Noctis Wipers: view, ' .. tostring(err)) end
+  end
+  if lampsWork then
+    local ok, err = pcall(lamps, dt)
+    if not ok then lampsWork = false ac.log('Noctis Wipers: lamps, ' .. tostring(err)) end
   end
   local car = ac.getCar(0)
   if not settings.active or not car or car.wiperModes < 2 then return end

@@ -91,6 +91,7 @@ The test drive is in [docs/TESTING.md](docs/TESTING.md).
 - Wet road reflections are no longer painted over the wipers.
 - The skies of dusk and night are whole again. Since 3.7 every part without clouds was black, with blue edges and stripes.
 - New app Noctis One Hand: your driver steers with the palm of the right hand and rests the left on the thigh. The hand hangs over the rim on straights and lies flat when the wheel turns further. It uses the driver model of the car, or the model and movements of the separate app Real Driver Hands when you have it, with more realistic skin on its hands, and changes no car files. Checked in the game on the M340i, offline and parked, from 90 degrees left to 180 degrees right.
+- Clean has the photographed sky at sunset and keeps bright tail lights red. The orange strips of the No Hesi Urus and Huracan STJ are red too, on your screen only.
 - Noctis Wipers follows the rain again. It had stopped at a renamed field of CSP since 3.4. The wider view at speed is now a tick box in that app and off by default.
 - Noctis One Hand now moves the left hand when you flash the headlights or honk, with a separate pull for each flash and buttons to preview both movements.
 - Ambient strips and gauges no longer flood the cabin with blue. "Screen brightness" replaces "Screen light in cabin", which had almost no effect, and controls dashboards and their light. "Cabin light" below 0 darkens white interiors at night.
