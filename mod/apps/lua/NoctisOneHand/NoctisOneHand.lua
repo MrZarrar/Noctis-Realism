@@ -330,9 +330,12 @@ end
 local function controls(car, dt)
   local l = left
   local beam = car.highBeams == true
-  local flash = beam and not l.beam
-  l.beam = beam
-  l.lit = beam and car.flashingLightsActive and l.lit + dt or 0
+  -- With high beams on a flash turns them off for a moment, so the flash itself counts too. Both may come a frame or two apart
+  local button = car.flashingLightsActive == true
+  local flash = (beam and not l.beam and not l.button or button and not l.button) and clock - (l.edge or -1) > 0.05
+  if flash then l.edge = clock end
+  l.beam, l.button = beam, button
+  l.lit = button and l.lit + dt or 0
   local horn = car.hornActive == true
   if l.quiet > 0 then
     l.quiet = l.quiet - dt

@@ -1,5 +1,5 @@
 -- Wipers follow the rain. Whoever turns them by hand keeps control until the rain has stopped and starts again
-local settings = ac.storage({ active = true, widen = true })
+local settings = ac.storage({ active = true, widen = true, head = 1 })
 local set, byHand, wait = nil, false, 0
 
 local function wanted(car, rain)
@@ -45,7 +45,9 @@ local function updateView(dt)
 end
 
 local viewWorks, lampsWork, lamps = true, true, require('lamps')
+local headWorks, head = true, require('head')
 ac.onRelease(function ()
+  pcall(head.release)
   if base and applied ~= base then ac.setFirstPersonCameraFOV(base) end
 end)
 
@@ -53,6 +55,10 @@ function script.update(dt)
   if viewWorks then
     local ok, err = pcall(updateView, dt) -- never in the way of the wipers
     if not ok then viewWorks = false ac.log('Noctis Wipers: view, ' .. tostring(err)) end
+  end
+  if headWorks then
+    local ok, err = pcall(head.update, dt, settings.head)
+    if not ok then headWorks = false ac.log('Noctis Wipers: head, ' .. tostring(err)) end
   end
   if lampsWork then
     local ok, err = pcall(lamps, dt)
@@ -75,6 +81,8 @@ end
 
 function windowMain()
   if ui.checkbox('Wipers follow the rain', settings.active) then settings.active = not settings.active end
+  local much, moved = ui.slider('##head', settings.head * 100, 0, 250, 'Head camera: %.0f%%')
+  if moved then settings.head = math.max(0, much / 100) end
   if ui.checkbox('View widens with speed', settings.widen) then settings.widen = not settings.widen end
   local car = ac.getCar(0)
   if car and car.wiperModes < 2 then ui.text('This car has no wipers') elseif byHand then ui.text('Set by hand until the rain stops') end
