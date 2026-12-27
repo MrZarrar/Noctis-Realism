@@ -72,15 +72,11 @@ function script.update(dt, cameraIndex)
 
   -- The view opens with speed. The camera comes closer meanwhile, so the car keeps its size and only the world rushes past
   fast = smooth(fast, math.saturateN((speed - 40) / 260), 1.6, dt)
-  local fov = 56 + (17 * fast ^ 1.15 + clamp(ahead, 0, 1) * 2.5 * moving) * math.min(strength, 1.4)
-  -- How much taller than a sports car it is
-  local size = car.aabbSize
-  local over = size and math.max(0, size.y - 1.35) or 0
-  local distance = (parameters.distance + 1.6) * (1 - 0.55 * (1 - math.tan(math.rad(28)) / math.tan(math.rad(fov / 2)))) + away
-  distance = math.max(distance, (parameters.distance + 1.6) * (over > 0.1 and 0.85 or 0.7))
-  local height = parameters.height - 0.3 - 0.14 * fast * strength
-  -- Tall cars: the camera has to look over the roof, or the road ahead is hidden. car.aabbSize: size of the car
-  height = math.max(height, size and size.y + 0.25 + over * 0.9 or 0)
+  local fov = 60 + (13 * fast ^ 1.15 + clamp(ahead, 0, 1) * 2 * moving) * math.min(strength, 1.4)
+  -- Both views stand exactly where the game puts them (system/cfg/chase_cam.ini), on any car. Only movement is added
+  local arm, height = parameters.distance + 1.6, parameters.height - 0.3
+  local distance = arm * (1 - 0.55 * (1 - math.tan(math.rad(30)) / math.tan(math.rad(fov / 2)))) + away
+  distance = math.max(distance, arm * 0.8) -- hard braking never puts it over the boot
 
   -- Slides: the camera looks along the way the car goes. At walking pace it stays behind the car
   local pace = #velocity
@@ -96,8 +92,7 @@ function script.update(dt, cameraIndex)
   local function wobble(rate, seed) return math.perlin(clock * rate + seed, 2) end
 
   local position = pos + side * (shift + wobble(5.3, 3) * 0.012 * shake) + (side * sin - look * cos) * distance + vec3(0, height + wobble(6.1, 40) * 0.016 * shake, 0)
-  -- Looks further ahead and a bit higher over a tall car, so the road stays in the picture
-  local direction = (pos + look * (1 + over * 6) + up * (1 - math.abs(lookAround) + over * 0.5) - position):normalize()
+  local direction = (pos + look + up * (1 - math.abs(lookAround)) - position):normalize()
   direction:rotate(quat.fromAngleAxis(math.rad(5 - parameters.pitch + tip * 0.6 + wobble(4.7, 80) * 0.16 * shake), side))
 
   ac.Camera.position = position
