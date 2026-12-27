@@ -361,7 +361,8 @@ local function updateScene()
   s.skyLow.w = (1 - s.paint.x) * math.min(0.95, byMood(skyAmounts) * get('Dreamy sky') * math.min(1, amount))
 
   -- Wet look: puddles and damp asphalt while it rains and until the road has dried, on top of the water RainFX draws. Otherwise dry
-  local wish = get('Wet look')
+  -- Wipers are missing in the depth of the game: from the seat reflections would be painted over them while it rains
+  local wish = ac.isInteriorView() and mood.rain > 0.02 and 0 or get('Wet look')
   s.wet:set(wish > 0 and saturate(0.85 * mood.wet * wish) or 0, math.min(1.4, 0.7 * wish),
     ac.isInteriorView() and 3.5 or 1.2, 0)
   ac.getCameraPositionTo(cameraAt)
