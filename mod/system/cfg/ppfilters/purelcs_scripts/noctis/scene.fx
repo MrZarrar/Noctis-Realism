@@ -1,7 +1,7 @@
 #include "road.hlsl"
 #include "cars.hlsl"
 #include "sky.hlsl"
-// Shader cache does not notice changes in included files, so change this line with any change of road.hlsl, cars.hlsl, sky.hlsl or cabin.hlsl: z7
+// Shader cache does not notice changes in included files, so change this line with any change of road.hlsl, cars.hlsl, sky.hlsl or cabin.hlsl: z9
 
 // Noctis scene pass. Works on the linear HDR picture before Pure exposes and tonemaps it. Values are scaled by gScale first, which
 // puts middle grey of the final picture near 0.18, and are scaled back at the end. Exposure and film curve stay with Pure.
@@ -129,6 +129,21 @@ float4 main(PS_IN pin) {
   float z = depth >= SKY_DEPTH ? 1e6 : gView.z / (gUp.w - depth * gView.w);
   float outside = smoothstep(gWet.z * 0.7, gWet.z * 1.15, z);
   float sky = depth >= SKY_DEPTH ? 1 : 0;
+  // Edges of leaves and poles are part sky, but their depth is that of the leaf. Lifted like land they turn into white outlines
+  float rim = 0;
+  [branch]
+  if (sky == 0 && z > 4) {
+    float bright = 0, count = 0;
+    [unroll]
+    for (int q = 0; q < 8; ++q) {
+      float2 at = pin.Tex + float2(cos(q * 0.7854), sin(q * 0.7854)) * (q & 1 ? 1.5 : 2.5) * gTexel.xy;
+      float open = txDepth.SampleLevel(samPointClamp, at, 0) >= SKY_DEPTH ? 1 : 0;
+      bright += dot(max(txInput.SampleLevel(samPointClamp, at, 0).rgb, 0), LUMA) * open;
+      count += open;
+    }
+    if (count > 0) rim = smoothstep(0.08, 0.45, dot(c, LUMA) / (bright / count + 1e-6));
+    sky = rim;
+  }
 
   // Where one thing ends in front of another or two walls meet, the game puts reflections that belong to neither: dotted lines along barriers.
   // There the picture is smoothed along the edge, never across it. Single bright dots go anywhere
@@ -244,6 +259,7 @@ float4 main(PS_IN pin) {
     if (road > 0.01) {
       // Grain of the asphalt breaks soft reflections up. They fade towards the camera, where the view gets too steep to mirror anything
       float grain = pow(clamp(dot(c, LUMA) * gScale / exp2(txBase.SampleLevel(samLinearClamp, pin.Tex, 0)), 0.2, 3), 0.8);
+      if (gWet.x > 0) grain = lerp(1, clamp(grain, 0.5, 1.6), 0.35);
       if (gSheen.x > 0) c += sheenAt(pin.Tex, z) * (road * gSheen.x * smoothstep(3.5, 11, z) * (0.45 + 0.55 * grain));
 
       // Wet asphalt. Water darkens the stone and mirrors the world by Fresnel: hardly anything straight down, nearly all of it far

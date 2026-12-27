@@ -157,6 +157,10 @@ function skin.sync(driver, enabled, amount, brightness)
   local meshes = driver:findSkinnedMeshes('?')
   local base = bodyGroup(meshes)
   skin.bare = base
+  -- The helmet of a race driver is in view from the seat, Real Driver only hides the head of its own model
+  local sim = ac.getSim()
+  local seen = base or sim.cameraMode ~= ac.CameraMode.Cockpit
+  if not base or skin.hidden then driver:findMeshes('?'):setVisible(seen, false) skin.hidden = not seen end
   if not base then return end -- gloves and race suits keep their own light
   -- Retain the existing app brightness for other parts, including new modules.
   for _, group in ipairs({driver:findMeshes('?'), meshes}) do

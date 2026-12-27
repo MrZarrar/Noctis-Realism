@@ -204,6 +204,7 @@ end
 `
 const test = `
 init_pure_script() set_pure_script()
+assert(UI.Style == 1, 'Clean is the default') UI.Style = 2
 assert(CALLS.filter == 'X:\\\\scripts\\\\noctis\\\\scene_pass.lua', CALLS.filter)
 assert(HASBASE and CALLS.base or CALLS.exposure, 'exposure is always handled')
 LOG = {}
@@ -225,10 +226,17 @@ check('overcast', {overcast = 1, shadow = 1}) assert(CALLS.sun[1] == 0, 'no shaf
 check('sunset', {y = 0.05, overcast = 0, shadow = 0, exposure = 0.08})
 assert(NoctisScene.budget.w == 0 and CONFIG['light.ambient_radiosity.level'] == 1)
 check('night', {y = -0.5, exposure = 0.3}) assert(NoctisScene.wet.x == 0 and NoctisScene.sheen > 0.05 and NoctisScene.sheen < 0.5 and CALLS.sun[1] == 0)
-assert(CONFIG['csp_lights.true_emissive'] > 0.5, 'tail lights glow') ac.isInteriorView = function () return true end check('cabin', {}) assert(CONFIG['csp_lights.true_emissive'] < 0.05, 'ambient strips do not flood the cabin') ac.isInteriorView = function () return false end
+assert(CONFIG['csp_lights.true_emissive'] > 0.5, 'tail lights glow') ac.isInteriorView = function () return true end check('cabin', {}) assert(CONFIG['csp_lights.true_emissive'] < 0.3, 'ambient strips do not flood the cabin') ac.isInteriorView = function () return false end
+do
+  local inside, light, style = ac.isInteriorView, UI['Cabin light'], UI.Style
+  UI.Style = 1 update_pure_script(0.016) assert(not NoctisScene.active, 'Clean leaves the picture to Pure')
+  ac.isInteriorView = function () return true end UI['Cabin light'] = -1 update_pure_script(0.016)
+  assert(NoctisScene.active and NoctisScene.cabinOnly and NoctisScene.dim == -1, 'only the cabin gets darker')
+  ac.isInteriorView, UI['Cabin light'], UI.Style = inside, light, style update_pure_script(0.016)
+end
 check('wet night', {rain = 0.6, wet = 1}) assert(NoctisScene.sheen < 0.6 and CALLS.fogBlur[1] < 0.01)
 assert(NoctisScene.wet.x < 0.05, 'soaks slowly')
-for i = 1, 40 do update_pure_script(1) end assert(NoctisScene.wet.x > 0.7, 'wet in rain')
+UI['Wet look'] = 1 for i = 1, 40 do update_pure_script(1) end assert(NoctisScene.wet.x > 0.7, 'wet in rain')
 world.rain, world.wet = 0, 0 for i = 1, 60 do update_pure_script(1) end assert(NoctisScene.wet.x > 0.4, 'still wet a minute later')
 for i = 1, 240 do update_pure_script(1) end assert(NoctisScene.wet.x == 0, 'dries')
 UI['Noctis look'] = 0 check('off', {}) assert(not NoctisScene.active and CONFIG['cloudsRM.contrast'] == 1, 'off means plain Pure')

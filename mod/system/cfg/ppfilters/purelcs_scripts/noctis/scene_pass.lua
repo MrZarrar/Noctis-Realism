@@ -468,11 +468,22 @@ local function capture(params, input)
   ac.log('Noctis Realism: frame captured')
 end
 
+local cabinOut
+local cabinPass = { async = true, cacheKey = 1, textures = { ['txDepth.1'] = 'dynamic::pp::depth' }, values = { gDim = 0, gNear = 0.1, gFar = 1000 }, shader = [[float4 main(PS_IN pin) {
+  float d = txDepth.SampleLevel(samPointClamp, pin.Tex, 0), z = gNear * gFar / (gFar - d * (gFar - gNear));
+  return float4(txInput.SampleLevel(samPointClamp, pin.Tex, 0).rgb * exp2(gDim * (1 - smoothstep(2.4, 4, z))), 1);
+}]] }
 ---@param params ac.PostProcessingParameters
 ---@param size vec2
 local function draw(params, exposure, mainPass, updateExposure, size, input)
   -- Secondary views stay plain Pure: they are small, and depth belongs to the main one
   if not mainPass then return input end
+  if NoctisScene.cabinOnly then
+    if not cabinOut or cabinOut:size() ~= size then cabinOut = ui.ExtraCanvas(size, 1, render.AntialiasingMode.None, render.TextureFormat.R16G16B16A16.Float) end
+    cabinPass.textures.txInput = input
+    cabinPass.values.gDim, cabinPass.values.gNear, cabinPass.values.gFar = NoctisScene.dim, params.cameraNearPlane, params.cameraFarPlane
+    return cabinOut:updateWithShader(cabinPass) and cabinOut or input
+  end
 
   local key = size.x * 10000 + size.y
   local b = buffers[key]

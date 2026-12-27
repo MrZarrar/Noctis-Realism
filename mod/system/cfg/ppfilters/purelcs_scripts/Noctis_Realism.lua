@@ -19,7 +19,7 @@ NoctisScene = {
   budget = vec4(1, 1, 1, 0), -- secondary light, bounce, fine detail, dry daylight
   jumpSerial = 0, traffic = 'none found',
   folder = scripts .. 'noctis\\',
-  active = false,
+  active = false, cabinOnly = false, dim = 0,
   scale = 1,                      -- from raw scene values to values with middle grey around 0.18
   sheen = 0,                      -- strength of reflections on a road
   roughness = 0.07,
@@ -139,6 +139,8 @@ end
 
 -- A preset multiplies sliders, they keep working on top of it
 local presets = {
+  -- Clean: the light and colours of Pure as they are. Next to it the other looks have crushed shade and paint like plastic
+  { ['Noctis look'] = 0, ['Camera look'] = 0, ['Local contrast'] = 0, ['Film look'] = 0, ['Paint colour'] = 0, ['Mood'] = 0.833, ['Contrast'] = 0.952, ['Colour'] = 0.97 },
   {},
   { ['Noctis look'] = 0.8, ['Dreamy sky'] = 0.75, ['Atmosphere'] = 0.75, ['Low mist'] = 0.5, ['Film look'] = 0.3, ['Lamp glow'] = 0.65, ['City glow'] = 0.6, ['Ambient light'] = 0.5, ['Moonlight'] = 0.8 },
   { ['Dreamy sky'] = 1.35, ['Atmosphere'] = 1.25, ['Low mist'] = 1.9, ['Film look'] = 1.4, ['Lamp glow'] = 1.35, ['Sun glow'] = 1.35, ['Light rays'] = 1.5, ['Moonlight'] = 1.5, ['Contrast'] = 0.95 },
@@ -316,8 +318,10 @@ end
 local function updateScene()
   local s = NoctisScene
   local amount = get('Noctis look')
-  s.active = amount > 0
-  if not s.active then return end
+  -- Without the look only a darker cabin is left to draw
+  s.cabinOnly, s.dim = amount <= 0, ac.isInteriorView() and math.min(0, get('Cabin light')) or 0
+  s.active = amount > 0 or s.dim < 0
+  if s.cabinOnly then return end
 
   -- Pure multiplies linear values by 45, applies the sRGB curve and then exposure. In linear light it is exposure ^ 2.4
   s.scale = 0.45 / 0.01 * math.clampN(pure.exposure.getValue(), 0.005, 2) ^ 2.4
@@ -358,7 +362,7 @@ local function updateScene()
 
   -- Wet look: puddles and damp asphalt while it rains and until the road has dried, on top of the water RainFX draws. Otherwise dry
   local wish = get('Wet look')
-  s.wet:set(wish > 0 and saturate(0.85 * mood.wet * wish) or 0, math.min(1.6, 0.4 + 0.7 * wish),
+  s.wet:set(wish > 0 and saturate(0.85 * mood.wet * wish) or 0, math.min(1.4, 0.7 * wish),
     ac.isInteriorView() and 3.5 or 1.2, 0)
   ac.getCameraPositionTo(cameraAt)
   s.material:set(get('Surface detail') * math.min(1, amount) * s.budget.z, cameraAt.y % 900, get('Shade under cars') * byTime(0.45, 0.6, 0.55), get('Bounced light') * s.budget.y * byTime(1, 1.2, 1.4))
@@ -420,8 +424,8 @@ local function updatePure()
 
   -- Glowing parts light what is next to them. In a cabin those are the screens and the ambient strips of the car, a few centimetres from
   -- the doors: at the strength that suits tail lights they flood pillars, wheel and gauges with blue. The sun drowns them
-  local glow = ac.isInteriorView() and screens * byTime(0.001, 0.009, 0.026) or byTime(0.05, 0.4, 0.8)
-  pure.config.set('csp_lights.true_emissive', lerp(1, glow, amount), true)
+  local glow = ac.isInteriorView() and get('Ambient strips') ^ 3 * byTime(1, 1.5, 2) or byTime(0.05, 0.4, 0.8)
+  pure.config.set('csp_lights.true_emissive', lerp(1, glow, ac.isInteriorView() and 1 or amount), true)
 end
 
 -- Without the CSP engine (YEBIS chosen, triple screens or VR) CSP reports volumetrics as unavailable, and Pure's own rays remain
@@ -477,13 +481,13 @@ function init_pure_script()
   add.addStateString('Traffic', 'none found')
   add.addStateString('Running', 'CSP engine, sun shafts, headlight beams')
   if not hasBaseLook then add.addText('Pure base look was not found, install Pure 3.59 again') end
-  add.addRadioButtons('Preset', 1, 'As set,Natural,Dreamy,Tokyo Night,Cinematic')
+  add.addRadioButtons('Style', 1, 'Clean,As set,Natural,Dreamy,Tokyo Night,Cinematic')
   add.addSliderFloat('Noctis look', 1.15, 0, 2, 'Colour and depth of Noctis over Pure. 0 turns these off for comparison')
   add.addSliderFloat('Camera look', 0.71, 0, 1.6, 'As if filmed: black shade, lamps and sunlight that burn out, strong colours. 0 is how eyes see it')
   add.addSliderFloat('Chase camera', 1.59, 0, 2, 'Camera behind the car: how much it feels acceleration, braking, corners and speed. 0 is a fixed one')
   add.addSliderFloat('Cockpit speed', 2, 0, 2, 'Speed felt from the cockpit: the view widens and the world streaks past. 0 is off')
   add.addSliderFloat('Lamp stars', 0, 0, 3, 'Small stars around lamps, as a lens draws them')
-  add.addSliderFloat('Wet look', 0.99, 0, 2, 'Puddles and damp asphalt in rain and until the road has dried. Only looks, grip does not change. 0 leaves it to the game')
+  add.addSliderFloat('Wet look', 0.5, 0, 2, 'Puddles and damp asphalt in rain and until the road has dried. Only looks, grip does not change. 0 leaves it to the game')
   add.addSliderFloat('Surface detail', 0.58, 0, 2, 'Grain, relief and stains of asphalt and concrete on any map')
   add.addSliderFloat('Bounced light', 0.54, 0, 2.5, 'Lit walls, tail lights and signs light what is next to them')
   add.addSliderFloat('Car shine', 1.3, 0, 2.5, 'Lamps slide over the paint of all cars, yours too')
@@ -517,8 +521,9 @@ function init_pure_script()
   add.addSliderFloat('Ambient light', 0, 0, 3, 'Coloured light strips in dashboard, doors and footwells at dusk and night. 0 for cars without')
   add.addSliderFloat('Ambient colour', 0.75, 0, 1, 'Red 0, amber 0.08, green 0.33, ice blue 0.55, blue 0.66, violet 0.75, pink 0.9')
   add.addSliderFloat('Windscreen film', 1.23, 0, 3, 'Traces of dust and wipers that catch lamps and the sun')
-  add.addSliderFloat('Cabin light', 0.45, -2, 2, 'Above 0 lifts the dark parts of the cabin. Below 0 darkens all of it, for white leather at night')
-  add.addSliderFloat('Screen brightness', 1, 0.2, 4, 'Digital dashboards and screens of the car, and the light they throw around them')
+  add.addSliderFloat('Cabin light', 0, -4, 2, 'Above 0 lifts the dark parts of the cabin. Below 0 darkens all of it, for white leather at night')
+  add.addSliderFloat('Screen brightness', 1, 0.2, 4, 'Digital dashboards and screens of the car')
+  add.addSliderFloat('Ambient strips', 0.1, 0, 1, 'Glow of the light strips a car has in its dashboard and doors')
   add.addSliderFloat('Soft highlights', 0.7, 0, 1.5, 'Calms lamps, sun and their glare')
   add.addSeparator()
   add.addSliderFloat('Road reflections', 1.17, 0, 2, 'Lamps and tail lights on dry and damp roads at night. 0 also saves GPU time')
@@ -612,7 +617,7 @@ function update_pure_script(dt)
   pure.config.set('reflections.sky.luminance', 1 + lerp(1.5, 3.5, mood.wet) * day ^ 4, true)
   pure.config.set('reflections.sky.gamma', 1 + 0.4 * day ^ 2, true)
 
-  preset = presets[math.floor(rawGet('Preset') + 0.5)] or presets[1]
+  preset = presets[math.floor(rawGet('Style') + 0.5)] or presets[1]
   -- Read by extension/lua/chaser-camera/noctis
   -- and by apps/lua/NoctisWipers, which widens the view from the cockpit
   NoctisScene.cockpitSpeed = rawGet('Cockpit speed')
