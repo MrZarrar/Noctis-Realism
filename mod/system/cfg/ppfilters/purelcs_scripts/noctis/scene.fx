@@ -316,6 +316,8 @@ float4 main(PS_IN pin) {
     // Only what is brighter than its surroundings gets calmer. Dark gaps, spokes and grilles stay dark, or a car looks like clay
     float over = own / exp2(level), pure_ = 1 - min(c.r, min(c.g, c.b)) / (max(c.r, max(c.g, c.b)) + 1e-7);
     float drops = car.x * saturate(gWet.x * 4) * 0.8 * (1 - 0.7 * crease) * saturate(1.4 - bends * 3) * (1 - smoothstep(0.45, 0.75, pure_)) * (1 - smoothstep(4, 9, own * gScale));
+    // Single glaring pixels along edges of a wet car: lamps mirrored in a rim thinner than a pixel, a dotted outline
+    drops = max(drops, car.x * saturate(gWet.x * 4) * (1 - smoothstep(0.6, 0.85, pure_)) * smoothstep(5, 12, over));
     c *= pow(clamp(over, 1, 20), -0.5 * drops);
   }
 

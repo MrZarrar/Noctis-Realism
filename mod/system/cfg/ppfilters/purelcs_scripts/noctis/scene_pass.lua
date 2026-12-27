@@ -669,13 +669,16 @@ local function draw(params, exposure, mainPass, updateExposure, size, input)
     if not b.wet then
       b.wet = ui.ExtraCanvas(b.wetSize, 1, b.none, b.hdr)
       b.wetSoft = ui.ExtraCanvas(b.wetSize, 1, b.none, b.hdr)
-      b.passScene.textures.txWet, b.passScene.textures.txWetSoft = b.wet, b.wetSoft
+      b.wetNear = ui.ExtraCanvas(b.wetSize, 1, b.none, b.hdr)
+      b.passScene.textures.txWet, b.passScene.textures.txWetSoft = b.wetNear, b.wetSoft
     end
     b.wetParams:set(s.ripples, 16 / s.scale, s.mood.rain, s.skyTime % 3600)
     b.passWet.textures.txInput = input
     b.passWet.values.gScale = s.scale
     if not b.wet:updateWithShader(b.passWet) then return input end
     b.wetSoft:gaussianBlurFrom(b.wet, 15)
+    -- A far lamp is hit by a single ray, and one texel of this size would be a bright square on the road
+    b.wetNear:gaussianBlurFrom(b.wet, 7)
   end
 
   b.passScene.textures.txInput = input
