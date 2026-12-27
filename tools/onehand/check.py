@@ -176,7 +176,7 @@ print('Skin material checks passed')
 class Game:
     def __init__(s,car,mesh=True):
         s.r=Rig(car); l=s.l=L.LuaRuntime(); l.execute(MOCK); g=l.globals(); s.n={}
-        top=g.node('carRoot:0',None); g.setm(top,*np.eye(4)[:,:3].ravel()); s.w=g.node('STEER_HR',top)
+        top=g.node('carRoot:0',None); g.setm(top,*np.eye(4)[:,:3].ravel()); body=g.node('BODYTR',top); B=np.eye(4); B[:3,:3]=pose.rot([.03,1,.05],2.2); B[3,:3]=[2453,-1.6,-2538]; g.setm(body,*B[:,:3].ravel().tolist()); top=body; s.w=g.node('STEER_HR',body) # a car on a map: turned, tilted and far away
         for e in s.r.order: p=s.r.parent[e['name']]; s.n[e['name']]=g.node(e['name'],s.n[p] if p else top)
         s.native=s.r.local(50)
         def reset(*a):

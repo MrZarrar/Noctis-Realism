@@ -64,7 +64,8 @@ end
 local function chain(node, top) -- nodes from this one up to the car
   local o = {}
   for _ = 1, 40 do
-    if not node or #node == 0 or node:name(1) == top then break end
+    -- BODYTR holds where the car is on the map and which way it points. All of this works inside the car
+    if not node or #node == 0 or node:name(1) == top or node:name(1) == 'BODYTR' then break end
     local raw = node:getTransformationRaw()
     if raw then o[#o + 1] = { raw = raw, name = node:name(1) } end
     node = node:getParent()

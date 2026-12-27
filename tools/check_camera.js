@@ -280,28 +280,28 @@ if (geometry) process.exit(0)
 
 // The app that widens the view from the cockpit: wider with speed, the own field of view comes back, also after a session that ended wide
 const app = `
-SIM = {firstPersonFOV = 56, cameraMode = 0, focusedCar = 0, rainIntensity = 0}
+SIM = {firstPersonCameraFOV = 56, cameraMode = 0, focusedCar = 0, rainIntensity = 0}
 CAR = {speedKmh = 0, acceleration = {z = 0}, wiperModes = 3, wiperSelectedMode = 0}
 STORE = {base = 0, set = 0}
-ac = {CameraMode = {Cockpit = 0}, getSim = function () return SIM end, getCar = function () return CAR end, storage = function (t) if t.set then return STORE end return t end,
-  load = function () return 1 end, setFirstPersonCameraFOV = function (v) assert(v == v and v > 30 and v < 90, 'fov ' .. v) SIM.firstPersonFOV = v end, onRelease = function (f) RELEASE = f end, setWiperMode = function () end}
+ac = {CameraMode = {Cockpit = 0}, getSim = function () return SIM end, getCar = function () return CAR end, storage = function (t) if t.set then return STORE end if t.widen == false then t.widen = true end return t end, log = function (m) error(m) end,
+  load = function () return 1 end, setFirstPersonCameraFOV = function (v) assert(v == v and v > 30 and v < 90, 'fov ' .. v) SIM.firstPersonCameraFOV = v end, onRelease = function (f) RELEASE = f end, setWiperMode = function () end}
 script = {}
 ui = {}
 `
 const drive = `
-function run(seconds) for i = 1, seconds * 60 do script.update(1 / 60) end return SIM.firstPersonFOV end
+function run(seconds) for i = 1, seconds * 60 do script.update(1 / 60) end return SIM.firstPersonCameraFOV end
 assert(run(1) == 56, 'still')
 CAR.speedKmh = 60 local cruise = run(4) CAR.acceleration.z = 0.5 local pushed = run(0.5) assert(pushed > cruise + 5, 'felt at once ' .. pushed - cruise)
 CAR.acceleration.z = 0 assert(math.abs(run(5) - cruise) < 0.1, 'eases off')
 CAR.speedKmh = 300 local wide = run(4) assert(wide > 64 and wide < 70, 'wider when fast ' .. wide)
-SIM.firstPersonFOV = wide + 2 run(1) CAR.speedKmh = 0 assert(math.abs(run(4) - 58) < 1e-6, 'a change by hand stays ' .. SIM.firstPersonFOV)
+SIM.firstPersonCameraFOV = wide + 2 run(1) CAR.speedKmh = 0 assert(math.abs(run(4) - 58) < 1e-6, 'a change by hand stays ' .. SIM.firstPersonCameraFOV)
 CAR.speedKmh = 300 run(4) SIM.cameraMode = 2 assert(math.abs(run(4) - 58) < 1e-6, 'outside views keep the own one')
-SIM.cameraMode = 0 run(4) RELEASE() assert(math.abs(SIM.firstPersonFOV - 58) < 1e-6, 'given back on release')
+SIM.cameraMode = 0 run(4) RELEASE() assert(math.abs(SIM.firstPersonCameraFOV - 58) < 1e-6, 'given back on release')
 `
 const afterCrash = `
-SIM.firstPersonFOV, STORE.base, STORE.set = 66, 56, 66
+SIM.firstPersonCameraFOV, STORE.base, STORE.set = 66, 56, 66
 `
-for (const steps of [['', drive], [afterCrash, "CAR.speedKmh = 0 for i = 1, 300 do script.update(1 / 60) end assert(math.abs(SIM.firstPersonFOV - 56) < 1e-6, 'left over width is undone ' .. SIM.firstPersonFOV)"]]) {
+for (const steps of [['', drive], [afterCrash, "CAR.speedKmh = 0 for i = 1, 300 do script.update(1 / 60) end assert(math.abs(SIM.firstPersonCameraFOV - 56) < 1e-6, 'left over width is undone ' .. SIM.firstPersonCameraFOV)"]]) {
   const A = lauxlib.luaL_newstate(); lualib.luaL_openlibs(A)
   for (const [name, code] of [['mock', app + steps[0]], ['app', fs.readFileSync(process.argv[4], 'utf8')], ['test', steps[1]]])
     if (lauxlib.luaL_loadbuffer(A, to_luastring(code), null, to_luastring(name)) || lua.lua_pcall(A, 0, 0, 0)) { console.error(name + ': ' + lua.lua_tojsstring(A, -1)); process.exit(1) }
