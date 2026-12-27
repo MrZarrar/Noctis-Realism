@@ -81,6 +81,14 @@ The test drive is in [docs/TESTING.md](docs/TESTING.md).
 
 ## Changelog
 
+### 3.8.0-beta, additions of 27 December 2026
+
+- Both outside views stand exactly where the game puts them, on every car. Only movement is added: the car pulls away and comes back, the view opens with speed, corners and gear changes are felt.
+- From the cockpit the view moves like a camera in a pair of glasses. Slider "Head camera" in the app Noctis Wipers, 0 is off.
+- Cabin blur: at speed the cabin goes slightly out of focus.
+- Wet road: far lamps are soft spots of light, no bright squares. Fewer glaring dots along the edges of a wet car.
+- The left hand also flashes when the high beams are already on.
+
 ### 3.8.0-beta, 25 December 2026
 
 - Chase sits close to the rear bumper with a slight downward aim. The car fills the view as the lens opens with speed. Gap sits farther back with a low mount, a level horizon and a fixed 64° lens that keeps both neighbouring lanes in view.

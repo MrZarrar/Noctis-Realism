@@ -20,7 +20,7 @@ For an offline check, copy the optional `tools\traffic_probe` folder to `apps\lu
 | Preset | As set | 5 looks | Natural, Dreamy, Tokyo Night and Cinematic multiply the sliders below. "As set" is the sliders alone |
 | Noctis look | 1.15 | 0 to 2 | Strength of Noctis colour and depth over Pure. At 0 the scene pass is off and Pure's settings are not moved. Above 1 only the tints and colour get stronger |
 | Camera look | 0.71 | 0 to 1.6 | As if filmed: black shade, lamps and sunlight that burn out, strong colours. 0 is how eyes see it |
-| Chase camera | 1.59 | 0 to 2 | Sets the first view's springs, corner swing and speed widening. In the second view it sets only the small slide follow. 0 holds both views to the car's heading and keeps manual look-around available |
+| Chase camera | 1.59 | 0 to 2 | How much both outside views feel acceleration, braking, corners and speed. Their position is the one of the game. 0 is a fixed camera |
 | Cockpit speed | 2 | 0 to 2 | Speed felt from the cockpit: the view widens and the world streaks past. 0 is off. Head movement (NeckFX) is not changed |
 | Lamp stars | 0 | 0 to 3 | Small stars around lamps, as a lens draws them |
 | Wet look | 0.5 | 0 to 2 | Puddles and damp asphalt that mirror cars, lamps and sky, in rain and for about four minutes after it. Only looks, grip does not change. 0 leaves it to the game |
@@ -57,6 +57,7 @@ For an offline check, copy the optional `tools\traffic_probe` folder to `apps\lu
 | Ambient colour | 0.75 | 0 to 1 | Red 0, amber 0.08, green 0.33, ice blue 0.55, blue 0.66, violet 0.75, pink 0.9. Colour and light are kept for each car you change them in. The slider itself shows the common value after a restart |
 | Windscreen film | 1.23 | 0 to 3 | Traces of dust and wipers that catch lamps and the sun |
 | Cabin light | 0 | -4 to 2 | Above 0 lifts the dark parts of the cabin. Below 0 darkens all of it, for white leather at night |
+| Cabin blur | 0.2 | 0 to 2 | From about 80 km/h on the cabin goes slightly out of focus. 0 is off |
 | Red tail lights | 1 | 0 to 1 | Keeps bright tail lights red in the style Clean |
 | Screen brightness | 1 | 0.2 to 4 | Digital dashboards and screens of the car |
 | Strip glow | 0.1 | 0 to 1 | Glow of the light strips a car has. BMW 0.1, some Mercedes up to 0.25 |
