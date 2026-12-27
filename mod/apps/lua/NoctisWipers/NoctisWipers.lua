@@ -1,5 +1,5 @@
 -- Wipers follow the rain. Whoever turns them by hand keeps control until the rain has stopped and starts again
-local settings = ac.storage({ active = true, widen = false })
+local settings = ac.storage({ active = true, widen = true })
 local set, byHand, wait = nil, false, 0
 
 local function wanted(car, rain)
@@ -32,7 +32,7 @@ local function updateView(dt)
   if g == 0 and thrust < 0.005 then thrust = 0 end
   if settings.widen and sim.cameraMode == ac.CameraMode.Cockpit and sim.focusedCar == 0 then
     local fast = math.max(0, math.min(1, (car.speedKmh - 30) / 210))
-    wish = (12 * fast ^ 1.1 + 7 * thrust) * (tonumber(ac.load('noctis.cockpit')) or 0)
+    wish = (5 * fast ^ 1.1 + 2.5 * thrust) * (tonumber(ac.load('noctis.cockpit')) or 0)
   end
   extra = extra + (wish - extra) * (1 - math.exp(-(wish > extra and 8 or 3) * dt))
   if wish == 0 and extra < 0.05 then extra = 0 end

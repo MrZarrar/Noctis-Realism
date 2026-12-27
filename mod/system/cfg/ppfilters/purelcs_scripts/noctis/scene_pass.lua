@@ -469,9 +469,23 @@ local function capture(params, input)
 end
 
 local cabinOut
-local cabinPass = { async = true, cacheKey = 2, textures = { ['txDepth.1'] = 'dynamic::pp::depth' }, values = { gDim = 0, gRed = 1, gScale = 1, gNear = 0.1, gFar = 1000 }, shader = [[float4 main(PS_IN pin) {
+local softRaw, softOut, softSize, cabinSize
+-- Only the cabin, so nothing of the bright road bleeds into its edges. Alpha: how much of a texel is cabin
+local softPass = { async = true, cacheKey = 1, textures = { ['txDepth.1'] = 'dynamic::pp::depth' }, values = { gNear = 0.1, gFar = 1000 }, shader = [[float4 main(PS_IN pin) {
   float d = txDepth.SampleLevel(samPointClamp, pin.Tex, 0), z = gNear * gFar / (gFar - d * (gFar - gNear));
-  float3 c = max(txInput.SampleLevel(samPointClamp, pin.Tex, 0).rgb, 0) * exp2(gDim * (1 - smoothstep(2.4, 4, z)));
+  float cabin = 1 - smoothstep(1.6, 2.2, z);
+  return float4(min(max(txInput.SampleLevel(samLinearClamp, pin.Tex, 0).rgb, 0), 1e4) * cabin, cabin);
+}]] }
+local cabinPass = { async = true, cacheKey = 3, textures = { ['txDepth.1'] = 'dynamic::pp::depth', txSoft = 'color::#00000000' }, values = { gSoft = 0, gDim = 0, gRed = 1, gScale = 1, gNear = 0.1, gFar = 1000 }, shader = [[float4 main(PS_IN pin) {
+  float d = txDepth.SampleLevel(samPointClamp, pin.Tex, 0), z = gNear * gFar / (gFar - d * (gFar - gNear));
+  float3 c = max(txInput.SampleLevel(samPointClamp, pin.Tex, 0).rgb, 0);
+  [branch]
+  if (gSoft > 0) {
+    // Hands and wheel are closest and get the most, the edge of the dashboard the least
+    float4 soft = txSoft.SampleLevel(samLinearClamp, pin.Tex, 0);
+    c = lerp(c, soft.rgb / max(soft.a, 1e-3), saturate(gSoft * soft.a * (1 - smoothstep(0.5, 2.2, z) * 0.6)));
+  }
+  c *= exp2(gDim * (1 - smoothstep(2.4, 4, z)));
   // Red light far above white comes out of a film curve orange or yellow. Held back it stays red. Indicators and street lamps have
   // too much green to count, and the sky is left alone
   float level = c.r * gScale, red = gRed * smoothstep(0.42, 0.22, c.g / (c.r + 1e-7)) * smoothstep(0.6, 1.6, level) * (d < 0.9999995 ? 1 : 0);
@@ -481,10 +495,24 @@ local cabinPass = { async = true, cacheKey = 2, textures = { ['txDepth.1'] = 'dy
 }]] }
 -- Tail lights stay red and the cabin can be darker, everything else is left as Pure draws it
 local function finish(params, size, input)
-  if NoctisScene.dim >= 0 and NoctisScene.red <= 0 then return input end
-  if not cabinOut or cabinOut:size() ~= size then cabinOut = ui.ExtraCanvas(size, 1, render.AntialiasingMode.None, render.TextureFormat.R16G16B16A16.Float) end
+  local soft = math.min(1, NoctisScene.soft)
+  if NoctisScene.dim >= 0 and NoctisScene.red <= 0 and soft <= 0.02 then return input end
+  if not cabinOut or cabinSize ~= size.x * 10000 + size.y then cabinSize = size.x * 10000 + size.y cabinOut = ui.ExtraCanvas(size, 1, render.AntialiasingMode.None, render.TextureFormat.R16G16B16A16.Float) end
   cabinPass.textures.txInput = input
   local v = cabinPass.values
+  v.gSoft = 0
+  if soft > 0.02 then
+    local half = vec2(math.floor(size.x / 2), math.floor(size.y / 2))
+    if not softRaw or softSize ~= size.x * 10000 + size.y then
+      softSize = size.x * 10000 + size.y
+      softRaw, softOut = ui.ExtraCanvas(half, 1, render.AntialiasingMode.None, render.TextureFormat.R16G16B16A16.Float), ui.ExtraCanvas(half, 1, render.AntialiasingMode.None, render.TextureFormat.R16G16B16A16.Float)
+    end
+    softPass.textures.txInput, softPass.values.gNear, softPass.values.gFar = input, params.cameraNearPlane, params.cameraFarPlane
+    if softRaw:updateWithShader(softPass) then
+      softOut:gaussianBlurFrom(softRaw, NoctisScene.soft > 1 and 23 or 15)
+      cabinPass.textures.txSoft, v.gSoft = softOut, soft
+    end
+  end
   v.gDim, v.gRed, v.gScale, v.gNear, v.gFar = NoctisScene.dim, NoctisScene.red, NoctisScene.scale, params.cameraNearPlane, params.cameraFarPlane
   return cabinOut:updateWithShader(cabinPass) and cabinOut or input
 end
@@ -652,7 +680,14 @@ local function draw(params, exposure, mainPass, updateExposure, size, input)
 
   b.passScene.textures.txInput = input
   b.passScene.values.gScale = s.scale
-  return b.output:updateWithShader(b.passScene) and b.output or input
+  if not b.output:updateWithShader(b.passScene) then return input end
+  -- The other looks darken the cabin and hold red lamps themselves
+  if s.soft <= 0.02 then return b.output end
+  local dim, red = s.dim, s.red
+  s.dim, s.red = 0, 0
+  local done = finish(params, size, b.output)
+  s.dim, s.red = dim, red
+  return done
 end
 
 SPICE_HDR__addFilter('NoctisScene', draw, function () end, function () return NoctisScene.active end)

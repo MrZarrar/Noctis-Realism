@@ -1,9 +1,9 @@
--- Noctis third-person cameras for CSP. Chase sits close and moves on springs.
+-- Noctis third-person cameras for CSP. Chase hangs behind the car on springs: the car pulls away when it accelerates and comes back
+-- under braking, the view opens up with speed, corners show the side of the car. It takes nothing from the wheels, their travel shakes it.
 -- Gap sits farther back with a fixed lens and follows the car's heading.
 
 local cfg = ac.INIConfig.scriptSettings():mapSection('SETTINGS', { STRENGTH = 1, SHAKE = 1 })
 local worldUp = vec3(0, 1, 0)
-local bumper, bumperMargin = 0.20, 1.45
 
 -- The close camera hangs on springs. Substeps keep the integration stable at low frame rates.
 local function spring(rate, damping)
@@ -51,7 +51,62 @@ local function carGeometry(origin)
   local roof = size and size.y > 0 and size.y or 1.35
   if size and center then roof = math.max(roof, center.y + size.y * 0.5 - ground) end
   return roof, size and size.z > 0 and size.z * 0.5 or 2.25,
-    size and size.x > 0 and size.x * 0.5 or 0.95, ground, center and center.z or 0
+    ground, center and center.z or 0
+end
+
+-- Height, arm and aim of 3.4, the ones that felt right
+local function chase(dt, strength, parameters, pos, moving)
+  local look, side, up = car.look, car.side, car.up
+  local g = car.acceleration
+  local ahead, sideways = clamp(g.z, -1.6, 1.4) * moving, clamp(g.x, -1.8, 1.8) * moving
+  -- Gear changes: thrust is gone for a moment and comes back
+  if car.gear > lastGear and lastGear > 0 and car.gas > 0.4 then
+    pull.kick(-1.5 * strength)
+    dive.kick(-5 * strength)
+  end
+  lastGear = car.gear
+
+  -- Metres the car is further away or closer, degrees the view tips
+  local away = pull.update(ahead * (ahead > 0 and 0.95 or 0.28) * strength, dt)
+  local tip = dive.update(ahead * (ahead > 0 and 0.7 or 2.4) * strength, dt)
+  local roll = lean.update(sideways * 1.1 * strength, dt)
+  local shift = sway.update(sideways * 0.16 * strength, dt)
+  -- The camera turns a moment later than the car
+  local late = turn.update(clamp(car.localAngularVelocity.y, -1.2, 1.2) * -0.16 * moving * strength, dt)
+
+  -- The view opens with speed. The camera comes closer meanwhile, so the car keeps its size and only the world rushes past
+  fast = smooth(fast, math.saturateN((car.speedKmh - 40) / 260), 1.6, dt)
+  local fov = 56 + (17 * fast ^ 1.15 + clamp(ahead, 0, 1) * 2.5) * math.min(strength, 1.4)
+  local size = car.aabbSize
+  local over = size and math.max(0, size.y - 1.35) or 0 -- how much taller than a sports car it is
+  local arm = parameters.distance + 1.6 + 3.2 * over -- the rear bumper stays in the picture
+  local distance = arm * (1 - 0.55 * (1 - math.tan(math.rad(28)) / math.tan(math.rad(fov / 2)))) + away
+  distance = math.max(distance, arm * (over > 0.1 and 0.85 or 0.7))
+  -- Tall cars: the camera has to look over the roof, or the road ahead is hidden
+  local height = math.max(parameters.height - 0.3 - 0.14 * fast * strength, size and size.y + 0.25 + over * 0.9 or 0)
+
+  -- Slides: the camera looks along the way the car goes. At walking pace it stays behind the car
+  velocity:set(math.applyLag(velocity, car.velocity, 0.975, dt))
+  local pace = #velocity
+  local slip = clamp(-math.dot(side, velocity) / math.max(pace, 0.1) * math.sqrt(pace) / 10, -1, 1) * math.saturateN(car.speedMs - 1)
+  local angle = slip * math.rad(40) * math.min(strength, 1) + late + lookAround * math.pi
+  local sin, cos = math.sin(angle), math.cos(angle)
+
+  -- Air and road shake the camera, more of it the faster it goes. Slow noise, a camera on an arm does not rattle
+  clock = (clock + dt) % 1000
+  rough = smooth(rough, clamp(math.abs(g.y - 1), 0, 1.2) * moving, 7, dt)
+  local shake = (fast ^ 2.2 * 0.55 + rough * 0.5) * cfg.SHAKE * strength
+  local function wobble(rate, seed) return math.perlin(clock * rate + seed, 2) end
+
+  local position = pos + side * (shift + wobble(5.3, 3) * 0.012 * shake) + (side * sin - look * cos) * distance + worldUp * (height + wobble(6.1, 40) * 0.016 * shake)
+  -- Looks further ahead and a bit higher over a tall car, so the road stays in the picture
+  local direction = (pos + look * (1 + over * 6) + up * (1 - math.abs(lookAround) + over * 0.5) - position):normalize()
+  direction:rotate(quat.fromAngleAxis(math.rad(5 - parameters.pitch + tip * 0.6 + wobble(4.7, 80) * 0.16 * shake), side))
+  ac.Camera.position = position
+  ac.Camera.direction = direction
+  -- Horizon follows the car a bit, and tips in corners
+  ac.Camera.up = (up + worldUp * 3 + side * (math.rad(roll + wobble(3.9, 120) * 0.12 * shake) * 4)):normalize()
+  ac.Camera.fov = fov
 end
 
 function script.onCarChanged()
@@ -84,75 +139,25 @@ function script.update(dt, cameraIndex)
   lastIndex = cameraIndex
   lookAround = smooth(lookAround, desiredLook, 9, dt)
 
-  local roof, half, halfWidth, ground, center = carGeometry(origin)
-  local pivot = origin + car.up * ground + car.look * center
   local moving = math.saturateN((speed - 3) / 25)
-  local arm, eye, fov, pitch, angle, pitchForFit
-  local shift, heave, roll = 0, 0, 0
-  if cameraIndex == 1 then
-    -- Aim down a few degrees like the stock view after its pitch correction.
-    -- Moving in as the lens widens keeps the close view filled at speed.
-    local g = car.acceleration
-    local ahead = clamp(g.z, -1.6, 1.4) * moving
-    local sideways = clamp(g.x, -1.8, 1.8) * moving
-    if car.gear > lastGear and lastGear > 0 and car.gas > 0.4 then
-      pull.kick(-1.5 * strength)
-      dive.kick(-5 * strength)
-    end
-    lastGear = car.gear
+  if cameraIndex == 1 then return chase(dt, strength, parameters, pos, moving) end
 
-    local travel = pull.update(ahead * (ahead > 0 and 0.95 or 0.28) * strength, dt)
-    local tip = dive.update(ahead * (ahead > 0 and 0.7 or 2.4) * strength, dt)
-    local lag = turn.update(clamp(car.localAngularVelocity.y, -1.2, 1.2) * -0.16 * moving * strength, dt)
-    velocity:set(math.applyLag(velocity, car.velocity, 0.975, dt))
-    local pace = #velocity
-    local slip = -math.dot(side, velocity) / math.max(pace, 0.1) * math.sqrt(pace) / 10
-    angle = clamp(slip, -1, 1) * math.rad(40) * moving * math.min(strength, 1) + lag
-
-    fast = smooth(fast, speedTarget, 1.6, dt)
-    fov = 56 + (17 * fast ^ 1.15 + clamp(ahead, 0, 1) * 2.5) * math.min(strength, 1.4)
-    local lensScale = math.tan(math.rad(28)) / math.tan(math.rad(fov * 0.5))
-    local brakeRoom = 1.08 * fast * (1 - fast) * math.min(strength, 1)
-    arm = (parameters.distance - 0.70) * lensScale + travel + brakeRoom
-    eye = math.max(parameters.height + 0.20, roof + 0.16)
-    local basePitch = clamp(parameters.pitch - 6 - clamp((roof - 1.45) / 0.30, 0, 1), -9, 0)
-
-    clock = (clock + dt) % 1000
-    rough = smooth(rough, clamp(math.abs(g.y - 1), 0, 1.2) * moving, 7, dt)
-    local shake = (fast ^ 2.2 * 0.55 + rough * 0.5) * cfg.SHAKE * strength
-    heave = math.perlin(clock * 6.1 + 40, 2) * 0.016 * shake
-    shift = sway.update(sideways * 0.16 * strength, dt) + math.perlin(clock * 5.3 + 3, 2) * 0.012 * shake
-    roll = lean.update(sideways * 1.1 * strength, dt) + math.perlin(clock * 3.9 + 120, 2) * 0.12 * shake
-    pitch = clamp(basePitch - 0.6 * tip - math.perlin(clock * 4.7 + 80, 2) * 0.16 * shake, -12, 4)
-    pitchForFit = math.min(pitch, basePitch + 1.8 * clamp(travel, -0.6, 0))
-  else
-    -- CHASE_1 is a level mount with a fixed lens. Only a little sideslip
-    -- rotates the mount off the heading, independent of steering and braking.
-    local slip = -math.dot(side, car.velocity) / math.max(car.speedMs, 1)
-    gapAngle = smooth(gapAngle, clamp(slip * 0.091, -0.012, 0.012) * moving, 12, dt)
-    angle = gapAngle * math.min(strength, 2)
-    arm = parameters.distance + 1.30 + 0.40 * clamp((2 * half - 4.70) / 0.25, 0, 1)
-    eye = math.max(clamp(parameters.height + 0.16, 2.0, 2.10), roof + 0.56)
-    pitch, fov = clamp(parameters.pitch - 2.2, -5, -3), 64
-  end
+  -- Gap is a level mount with a fixed lens. Only a little sideslip rotates it off the heading, independent of steering and braking
+  local roof, half, ground, center = carGeometry(origin)
+  local pivot = origin + car.up * ground + car.look * center
+  local slip = -math.dot(side, car.velocity) / math.max(car.speedMs, 1)
+  gapAngle = smooth(gapAngle, clamp(slip * 0.091, -0.012, 0.012) * moving, 12, dt)
+  local angle = gapAngle * math.min(strength, 2)
+  local arm = parameters.distance + 1.30 + 0.40 * clamp((2 * half - 4.70) / 0.25, 0, 1)
+  local eye = math.max(clamp(parameters.height + 0.16, 2.0, 2.10), roof + 0.56)
+  local pitch, fov = clamp(parameters.pitch - 2.2, -5, -3), 64
 
   angle = angle + lookAround * math.pi
   local sin, cos = math.sin(angle), math.cos(angle)
   local back = side * sin - look * cos
   local distance = half + arm
-  if cameraIndex == 1 then
-    -- Test the closest rear corner during an orbit as well as straight ahead.
-    local nearEdge = half * math.abs(cos) + halfWidth * math.abs(sin)
-    local rise = eye + heave - bumper
-    local slope = math.tan(math.rad(fov * 0.5 - pitchForFit - bumperMargin))
-    distance = math.max(distance, nearEdge + rise / slope)
-    -- Give up a little upward tilt before giving up inward travel under braking.
-    local bumperAngle = math.deg(math.atan(rise / (distance - nearEdge)))
-    pitch = math.min(pitch, fov * 0.5 - bumperMargin - bumperAngle)
-  end
-  ac.Camera.position = pivot + back * distance + worldUp * (eye + heave) + side * shift
+  ac.Camera.position = pivot + back * distance + worldUp * eye
   ac.Camera.direction = (-1 * back + worldUp * math.tan(math.rad(pitch))):normalize()
-  local orbitSide = side * cos + look * sin
-  ac.Camera.up = (worldUp + orbitSide * math.tan(math.rad(roll))):normalize()
+  ac.Camera.up = worldUp
   ac.Camera.fov = fov
 end

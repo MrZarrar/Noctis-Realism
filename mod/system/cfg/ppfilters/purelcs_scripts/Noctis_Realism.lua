@@ -19,7 +19,7 @@ NoctisScene = {
   budget = vec4(1, 1, 1, 0), -- secondary light, bounce, fine detail, dry daylight
   jumpSerial = 0, traffic = 'none found',
   folder = scripts .. 'noctis\\',
-  active = false, light = false, dim = 0, red = 1,
+  active = false, light = false, dim = 0, red = 1, soft = 0,
   scale = 1,                      -- from raw scene values to values with middle grey around 0.18
   sheen = 0,                      -- strength of reflections on a road
   roughness = 0.07,
@@ -322,7 +322,10 @@ local function updateScene()
   local amount = get('Noctis look')
   -- Without the look only the sky of dusk, red tail lights and a darker cabin are left to draw
   s.light, s.dim, s.red = amount <= 0, ac.isInteriorView() and math.min(0, get('Cabin light')) or 0, get('Red tail lights')
-  s.active = amount > 0 or s.dim < 0 or s.red > 0 or s.paint.x > 0.01
+  -- Eyes on the road: from about 80 km/h on the cabin goes slowly out of focus
+  local own = ac.getCar(math.max(0, ac.getSim().focusedCar))
+  s.soft = ac.isInteriorView() and own and get('Cabin blur') * invSat(own.speedKmh, 80, 240) or 0
+  s.active = amount > 0 or s.dim < 0 or s.red > 0 or s.paint.x > 0.01 or s.soft > 0.02
 
   -- Pure multiplies linear values by 45, applies the sRGB curve and then exposure. In linear light it is exposure ^ 2.4
   s.scale = 0.45 / 0.01 * math.clampN(pure.exposure.getValue(), 0.005, 2) ^ 2.4
@@ -525,6 +528,7 @@ function init_pure_script()
   add.addSliderFloat('Ambient colour', 0.75, 0, 1, 'Red 0, amber 0.08, green 0.33, ice blue 0.55, blue 0.66, violet 0.75, pink 0.9')
   add.addSliderFloat('Windscreen film', 1.23, 0, 3, 'Traces of dust and wipers that catch lamps and the sun')
   add.addSliderFloat('Cabin light', 0, -4, 2, 'Above 0 lifts the dark parts of the cabin. Below 0 darkens all of it, for white leather at night')
+  add.addSliderFloat('Cabin blur', 1, 0, 2, 'At speed the cabin goes slightly out of focus, as if your eyes are on the road. 0 is off')
   add.addSliderFloat('Red tail lights', 1, 0, 1, 'Keeps bright tail lights red in the style Clean. Pure turns them orange and yellow')
   add.addSliderFloat('Screen brightness', 1, 0.2, 4, 'Digital dashboards and screens of the car')
   add.addSliderFloat('Strip glow', 0.1, 0, 1, 'Glow of the light strips a car has in its dashboard and doors')
