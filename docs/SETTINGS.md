@@ -53,7 +53,7 @@ For an offline check, copy the optional `tools\traffic_probe` folder to `apps\lu
 | Ambient colour | 0.75 | 0 to 1 | Red 0, amber 0.08, green 0.33, ice blue 0.55, blue 0.66, violet 0.75, pink 0.9. Colour and light are kept for each car you change them in. The slider itself shows the common value after a restart |
 | Windscreen film | 1.23 | 0 to 3 | Traces of dust and wipers that catch lamps and the sun |
 | Cabin light | 0.45 | 0 to 2 | Lifts dark parts of the cabin only |
-| Screen light in cabin | 1.73 | 0 to 3 | How much gauges, screens and the ambient strips of the car light up the cabin around them |
+| Screen brightness | 1 | 0.2 to 4 | Digital dashboards and screens of the car, and the light they throw around them |
 | Soft highlights | 0.7 | 0 to 1.5 | Calms lamps, sun and their glare |
 | Road reflections | 1.17 | 0 to 2 | Streaks of lamps and tail lights on dry and damp roads. Strong at night, weak by day. 0 also saves GPU time |
 | Headlight reach | 1.01 | 0.5 to 1.5 | Range of dynamic lights |
@@ -121,7 +121,7 @@ Gap is the second view. Its 64° vertical lens stays fixed, and the camera follo
 
 ## One hand on the wheel
 
-The app Noctis One Hand moves the arms of the driver your car already has. "Hand on the wheel" sets where the palm rests, 38 degrees right of the top by default. "Wheel size" and "Hand depth" are saved per car, for wheels where the hand floats or sinks in. The line at the bottom says whether the rim was read from the wheel or taken from the car's own driver animation.
+The app Noctis One Hand moves the arms of the driver your car already has. "Hand on the wheel" sets where the palm rests, 38 degrees right of the top by default. The four fit sliders move the hand in every direction and are saved per car. `python tools/onehand/rims.py` measures the wheels of all installed cars once, so most need no fitting. The line at the bottom says whether the rim was read from the wheel or taken from the car's own driver animation.
 
 With the separate app Real Driver Hands by Neo FX installed and switched on, its driver model and its finger, grip and crash movements are used on the one-hand pose. Fingers that tap lift off the rim first, so you can see them from the seat. "Skin and clothes brightness" sets how brightly its model is lit, 50% by default. "Realistic skin" gives its bare hands and arms relief, pores, a soft sheen, warmer knuckles and faint veins on top of the chosen skin tone. "Skin sheen" sets the highlight. Neither the app nor the model is part of this download.
 

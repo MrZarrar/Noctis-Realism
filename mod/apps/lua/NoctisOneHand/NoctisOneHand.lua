@@ -9,7 +9,7 @@ local SECTORS = 48
 
 local skin = require('skin')
 local set = ac.storage({ on = true, rest = true, move = true, place = 38, light = 0.5, realistic = true, sheen = 1 }, 'all')
-local fit = ac.storage({ size = 0, depth = 0 }, 'car_' .. ac.getCarID(0) .. '_') -- millimetres, for this car
+local fit = ac.storage({ size = 0, depth = 0, up = 0, side = 0 }, 'fit2_' .. ac.getCarID(0) .. '_') -- millimetres, for this car
 
 -- Vectors
 local function v(x, y, z) return { x, y, z } end
@@ -214,6 +214,15 @@ local function rimOfHands(W)
   return max(0.14, min(0.22, r)), d
 end
 
+-- tools/onehand/rims.py measures the wheels of the installed cars, one line each: car, radius, depth, thickness in metres
+local function rimOfList()
+  local text = io.load(ac.getFolder(ac.FolderID.ExtCfgState) .. '/noctis_realism/rims.txt') or ''
+  for line in text:gmatch('[^\r\n]+') do
+    local id, r, d, t = line:match('^(%S+) ([%d.-]+) ([%d.-]+) ([%d.-]+)$')
+    if id == ac.getCarID(0) then return tonumber(r), tonumber(d), tonumber(t) end
+  end
+end
+
 local function measure()
   local W = inCar(rig.steer) local r, d = rimOfHands(W)
   local ok, m = pcall(rimOfMesh, W)
@@ -223,8 +232,9 @@ local function measure()
     for k = 0, SECTORS - 1 do s = s + (m[k][1] - a) ^ 2 / SECTORS end
     if abs(a - r) < 0.032 and abs(b - d) < 0.03 and sqrt(s) < 0.012 then note = string.format('Rim read from the wheel, %.0f cm across', a * 200) return m end
   end
-  local o = {} for k = 0, SECTORS - 1 do o[k] = { r, d, 0.017 } end
-  note = string.format('Rim taken from the hands of the car, %.0f cm across', r * 200)
+  local lr, ld, t = rimOfList()
+  note = string.format(lr and 'Rim measured before, %.0f cm across' or 'Rim guessed from the hands of the car, %.0f cm across', (lr or r) * 200)
+  local o = {} for k = 0, SECTORS - 1 do o[k] = { lr or r, ld or d, t or 0.017 } end
   return o
 end
 
@@ -277,6 +287,7 @@ end
 local function pose(speed, live)
   local lx, ly, Z, C = wheelAxes(inCar(rig.steer))
   local Y = unit(add({ 0, 1, 0 }, Z, -Z[2])) local X = cross(Y, Z)
+  C = add(add(C, Y, fit.up / 1000), X, -fit.side / 1000)
   local theta = atan2(-dot(ly, X), dot(ly, Y)) -- how far the wheel is turned, clockwise
   local alive = set.move and 1 or 0 local own = extra and 0 or alive -- Real Driver moves the fingers itself
   local place = rad(set.place) + alive * rad(1.2) * sin(clock * 0.11) * sin(clock * 0.047 + 1)
@@ -374,7 +385,7 @@ function script.windowMain()
   if ui.checkbox('Small finger movements', set.move) then set.move = not set.move end
   local function slide(t, key, label, lo, hi) local x, changed = ui.slider('##' .. key, t[key], lo, hi, label) if changed then t[key] = x end end
   slide(set, 'place', 'Hand on the wheel: %.0f degrees from the top', 0, 80)
-  if other then
+  if other and skin.bare then
     if ui.checkbox('Realistic skin', set.realistic) then
       set.realistic, lit = not set.realistic, 0
       if not set.realistic then pcall(releaseSkin) end
@@ -386,7 +397,9 @@ function script.windowMain()
     if changed then set.light, lit = x / 100, 0 end
   end
   ui.text('Fit for this car')
-  slide(fit, 'size', 'Wheel size: %.0f mm', -40, 40) slide(fit, 'depth', 'Hand depth: %.0f mm', -40, 40)
+  slide(fit, 'size', 'Wheel size: %.0f mm', -120, 120) slide(fit, 'depth', 'Hand away from you: %.0f mm', -120, 120)
+  slide(fit, 'up', 'Hand up: %.0f mm', -120, 120) slide(fit, 'side', 'Hand right: %.0f mm', -120, 120)
+  if ui.button('Reset the fit') then fit.size, fit.depth, fit.up, fit.side = 0, 0, 0, 0 end
   if ui.button('Measure again') then rig, rim, failed, last = nil, nil, false, {} end
   ui.textWrapped(note)
   if other then ui.textWrapped('With the driver and movements of Real Driver Hands') end

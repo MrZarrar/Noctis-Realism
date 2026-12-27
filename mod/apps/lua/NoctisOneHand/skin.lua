@@ -156,6 +156,8 @@ end
 function skin.sync(driver, enabled, amount, brightness)
   local meshes = driver:findSkinnedMeshes('?')
   local base = bodyGroup(meshes)
+  skin.bare = base
+  if not base then return end -- gloves and race suits keep their own light
   -- Retain the existing app brightness for other parts, including new modules.
   for _, group in ipairs({driver:findMeshes('?'), meshes}) do
     for i = 1, #group do
@@ -164,7 +166,6 @@ function skin.sync(driver, enabled, amount, brightness)
       end
     end
   end
-  if not base then return end
   if not enabled then fallback, skin.status = nil, nil end
   if fallback == 'off' then return end
   local ok, err = pcall(update, meshes, enabled, amount, brightness)

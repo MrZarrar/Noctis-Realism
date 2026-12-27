@@ -340,7 +340,7 @@ local function updateScene()
     get('Contrast') + amount * byTime(0.06, 0.16, 0.16),
     byTime(0.3, 0.45, 0.6) * get('Local contrast'), -- too much of this by day makes a game look like a filter
     get('Colour') * (1 + amount * byTime(0.06, 0.18, 0.08)),
-    get('Cabin light') * byTime(2.7, 2.7, 0.5))
+    get('Cabin light') < 0 and get('Cabin light') or get('Cabin light') * byTime(2.7, 2.7, 0.5))
   s.look:set(get('Natural foliage') * (1 - 0.7 * mood.night), math.min(1, amount) * byTime(0.15, 0.3, 0.1), 0.35 * amount * math.max(mood.night, tunnel), get('Car shine') * math.min(1, amount) * byTime(0, 0.5, 1))
 
   -- These were tuned on frames captured in the game with tools/preview_frame.py. Pure leaves dusk and rain very dark, so the world
@@ -413,13 +413,14 @@ local function updatePure()
   set('nlp.level', byTime(1, 1, 1.15))
   set('vao.amount', 1.15)
   set('csp_lights.emissive', byTime(1, 1, 0.92))
-  -- Screens turn themselves down in the dark, the way they do in real cars
-  set('csp_lights.displays', byTime(1, 0.85, 0.55))
+  -- Screens turn themselves down a little in the dark, the way they do in real cars
+  local screens = get('Screen brightness')
+  pure.config.set('csp_lights.displays', lerp(1, byTime(1, 0.9, 0.7), amount) * screens, true)
   pure.config.set('csp_lights.range', get('Headlight reach') * (0.92 + 0.08 * NoctisScene.budget.z), true)
 
   -- Glowing parts light what is next to them. In a cabin those are the screens and the ambient strips of the car, a few centimetres from
   -- the doors: at the strength that suits tail lights they flood pillars, wheel and gauges with blue. The sun drowns them
-  local glow = ac.isInteriorView() and get('Screen light in cabin') * byTime(0.0006, 0.005, 0.015) or byTime(0.05, 0.4, 0.8)
+  local glow = ac.isInteriorView() and screens * byTime(0.001, 0.009, 0.026) or byTime(0.05, 0.4, 0.8)
   pure.config.set('csp_lights.true_emissive', lerp(1, glow, amount), true)
 end
 
@@ -516,8 +517,8 @@ function init_pure_script()
   add.addSliderFloat('Ambient light', 0, 0, 3, 'Coloured light strips in dashboard, doors and footwells at dusk and night. 0 for cars without')
   add.addSliderFloat('Ambient colour', 0.75, 0, 1, 'Red 0, amber 0.08, green 0.33, ice blue 0.55, blue 0.66, violet 0.75, pink 0.9')
   add.addSliderFloat('Windscreen film', 1.23, 0, 3, 'Traces of dust and wipers that catch lamps and the sun')
-  add.addSliderFloat('Cabin light', 0.45, 0, 2, 'Lifts dark parts of the cabin only')
-  add.addSliderFloat('Screen light in cabin', 1.73, 0, 3, 'How much gauges, screens and the ambient strips of the car light up the cabin around them')
+  add.addSliderFloat('Cabin light', 0.45, -2, 2, 'Above 0 lifts the dark parts of the cabin. Below 0 darkens all of it, for white leather at night')
+  add.addSliderFloat('Screen brightness', 1, 0.2, 4, 'Digital dashboards and screens of the car, and the light they throw around them')
   add.addSliderFloat('Soft highlights', 0.7, 0, 1.5, 'Calms lamps, sun and their glare')
   add.addSeparator()
   add.addSliderFloat('Road reflections', 1.17, 0, 2, 'Lamps and tail lights on dry and damp roads at night. 0 also saves GPU time')

@@ -1,7 +1,7 @@
 #include "road.hlsl"
 #include "cars.hlsl"
 #include "sky.hlsl"
-// Shader cache does not notice changes in included files, so change this line with any change of road.hlsl, cars.hlsl, sky.hlsl or cabin.hlsl: z6
+// Shader cache does not notice changes in included files, so change this line with any change of road.hlsl, cars.hlsl, sky.hlsl or cabin.hlsl: z7
 
 // Noctis scene pass. Works on the linear HDR picture before Pure exposes and tonemaps it. Values are scaled by gScale first, which
 // puts middle grey of the final picture near 0.18, and are scaled back at the end. Exposure and film curve stay with Pure.
@@ -781,7 +781,7 @@ float4 main(PS_IN pin) {
   c = lerp(c, peak * float3(0.14, 0.2, 0.62), 0.5 * neon);
 
   // Some light for the cabin
-  c *= 1 + gTone.w * (1 - outside) * 0.012 / (0.012 + luma);
+  c *= gTone.w < 0 ? exp2(gTone.w * (1 - outside)) : 1 + gTone.w * (1 - outside) * 0.012 / (0.012 + luma);
 
   // Highlights: film shoulder. Sunlit concrete, clouds and paint in headlights keep texture and colour in place of burning out to white,
   // and white stays comfortable in a dark room. Only real light sources get a white core
