@@ -198,18 +198,6 @@ local function updateCabin(s)
   fit.box:set(fit.left, fit.right, fit.dash, fit.floor)
 end
 
--- Mirrors are drawn by the game with Pure's sky. This puts the same sky there as in front of the car
-local mirrorSky = {
-  async = true, cacheKey = 1, blendMode = render.BlendMode.AlphaBlend, depthMode = render.DepthMode.ReadOnly, depth = 1e8,
-  textures = { txNoise3D = folder .. 'noise3D.dds', txDuskGold = skies[1], txDuskRose = skies[2], txNightClear = skies[3], txNightClouds = skies[4] },
-  values = { gMix = NoctisScene.skyMix, gTurn = NoctisScene.skyTurn, gDrift = NoctisScene.drift, gTintLow = NoctisScene.tintLow, gTintHigh = NoctisScene.tintHigh,
-    gSky2 = NoctisScene.sky2, gSunWorld = vec4(), gMoonWorld = vec4(), gParams = vec4(), gScale = 1, gSunset = 1 },
-  shader = folder .. 'mirror_sky.fx'
-}
-render.on('mirror.root.transparent', function ()
-  if NoctisScene.active and NoctisScene.paint.x > 0.01 then render.fullscreenPass(mirrorSky) end
-end)
-
 -- Depth from above keeps covered roads dry. Defer the first redraw after a teleport.
 local roof = { at = vec3(0, 1e8, 0), matrix = mat4x4(), pos = vec4(), down = vec3(0, -1, 0), north = vec3(0, 0, 1), from = vec3() }
 local roofSize, roofRefreshDistance = 480, 85
@@ -519,7 +507,7 @@ end
 ---@param params ac.PostProcessingParameters
 ---@param size vec2
 local function draw(params, exposure, mainPass, updateExposure, size, input)
-  -- Secondary views stay plain Pure: they are small, and depth belongs to the main one
+  -- Pure and CSP own secondary views, including mirror render targets.
   if not mainPass then return input end
   if NoctisScene.light and NoctisScene.paint.x <= 0.01 and not NoctisScene.capture then return finish(params, size, input) end
 
@@ -567,11 +555,7 @@ local function draw(params, exposure, mainPass, updateExposure, size, input)
   -- Painted sky goes in first, so all passes below see it
   local paint = 0
   local dusk = s.morning and morning or evening
-  for _, p in ipairs({ b.passSky, b.passScene, mirrorSky }) do p.textures.txDuskGold, p.textures.txDuskRose = dusk[1], dusk[2] end
-  mirrorSky.values.gScale, mirrorSky.values.gSunset = s.scale, s.skyColour
-  mirrorSky.values.gParams.x = s.paint.x
-  mirrorSky.values.gSunWorld:set(sun.x, sun.y, sun.z, 0)
-  mirrorSky.values.gMoonWorld:set(moon.x, moon.y, moon.z, 0)
+  for _, p in ipairs({ b.passSky, b.passScene }) do p.textures.txDuskGold, p.textures.txDuskRose = dusk[1], dusk[2] end
   if s.paint.x > 0.01 then
     if not b.painted then b.painted = ui.ExtraCanvas(size, 1, b.none, b.hdr) end
     b.skyTexel:set(1 / size.x, 1 / size.y, s.skyTime, s.mood.night)

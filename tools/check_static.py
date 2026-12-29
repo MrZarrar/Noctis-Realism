@@ -32,7 +32,6 @@ TEX = {
     'sky.fx': 'Texture2D txInput, txDuskGold, txDuskRose, txNightClear, txNightClouds; Texture2D<float> txDepth; Texture3D txNoise3D;',
     'road.fx': 'Texture2D<float> txDepth;',
     'cabin_light.fx': 'Texture2D txInput, txBefore;',
-    'mirror_sky.fx': 'Texture2D txDuskGold, txDuskRose, txNightClear, txNightClouds; Texture3D txNoise3D;',
     'star.fx': 'Texture2D txInput; Texture2D<float> txDepth;',
     'white.fx': 'Texture2D txInput, txBefore; Texture2D<float> txDepth;',
     'spray.fx': 'Texture2D<float> txDepth; Texture3D txNoise3D;',

@@ -75,7 +75,7 @@ ac.getCameraPositionTo = function (v) v:set(0, 1, 0) end
 PASSES, DRAWS, TARGETS, ALLOCATIONS = {}, {}, {}, 0
 
 local fmt = setmetatable({}, {__index = function () return {Float = 1} end})
-render = {TextureFormat = fmt, AntialiasingMode = {None = 0}, BlendMode = {AlphaBlend = 1}, DepthMode = {ReadOnly = 1}, ShadersType = {}, on = function (e, f) MIRROR = f end, fullscreenPass = function (p) assert(p.values.gScale > 0 and p.textures.txDuskGold:find('.dds', 1, true)) CALLS.mirrorSky = true end}
+render = {TextureFormat = fmt, AntialiasingMode = {None = 0}, ShadersType = {}, on = function (event) assert(not event:find('^mirror%.'), 'mirror targets are owned by CSP') end}
 rgbm = function () return {} end
 ui = {ExtraCanvas = function (size)
   ALLOCATIONS = ALLOCATIONS + 1
