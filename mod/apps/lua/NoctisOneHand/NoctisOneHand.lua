@@ -104,7 +104,6 @@ local function find()
     if not node then return nil, 'This driver model has another skeleton' end
     o.chains[n] = chain(node, top) o.raw[n] = o.chains[n][1].raw o.names['DRIVER:' .. n] = n
   end
-  local seat = get('DRIVER:DRIVER') o.seat = seat and seat:getTransformationRaw()
   local up = get('DRIVER:RIG_Arm_R'):getParent() -- Real Driver hangs its own driver somewhere above the car's
   for _ = 1, 40 do
     if #up == 0 then break end
@@ -143,8 +142,6 @@ local function drawn()
         local all, o = kids:at(i):findNodes('DRIVER:?'), {}
         for j = 1, #all do
           local n = rig.names[all:name(j)]
-          -- Real Driver does not pass this one on. In some cars it holds the whole height of the seat
-          if rig.seat and all:name(j) == 'DRIVER:DRIVER' then write(all:at(j):getTransformationRaw(), read(rig.seat)) end
           if n then
             o[n] = o[n] or {}
             o[n][#o[n] + 1] = all:at(j):getTransformationRaw()
@@ -160,6 +157,27 @@ local function drawn()
   local o = {}
   for n, raw in pairs(rig.raw) do o[n] = { raw } end
   return o, false
+end
+
+-- Real Driver does not copy the car's seat position to its own driver. In some cars it holds the height or even
+-- which side the driver sits on, so this runs also when one-handed driving is off or has stopped
+local function seatDriver()
+  local all = ac.findNodes('carRoot:0'):findNodes('DRIVER:DRIVER')
+  if #all < 2 then return end
+  local native, copies = nil, {}
+  for i = 1, #all do
+    local node = all:at(i) local up, copy = node:getParent(), false
+    for _ = 1, 40 do
+      if not up or #up == 0 then break end
+      if up:name(1) == 'RDP_DRIVER_REPLACEMENT' then copy = true break end
+      up = up:getParent()
+    end
+    local raw = node:getTransformationRaw()
+    if raw then
+      if copy then copies[#copies + 1] = raw else native = native or raw end
+    end
+  end
+  if native then for _, c in ipairs(copies) do write(c, read(native)) end end
 end
 
 local function wheelAxes(m)
@@ -614,6 +632,8 @@ end
 
 function script.frameBegin(dt)
   local car = ac.getCar(0)
+  local seated, why = pcall(seatDriver)
+  if not seated then ac.log('Noctis One Hand seat: ' .. tostring(why)) end
   if not set.on or failed or not car or not car.isDriverVisible or ac.getSim().isInMainMenu then
     left.quiet = 1 cancel() return
   end
