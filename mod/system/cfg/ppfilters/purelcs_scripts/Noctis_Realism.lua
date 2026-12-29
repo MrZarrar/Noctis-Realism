@@ -154,6 +154,23 @@ local function get(name)
   return k and v * k or v
 end
 local cameraAt = vec3()
+-- One discovery cache for both the HDR pass and the material controls in Clean.
+local hasTraffic, discover = pcall(dofile, NoctisScene.folder .. 'traffic.lua')
+if hasTraffic then NoctisScene.discover = discover end
+local hasPaint, paint = pcall(dofile, NoctisScene.folder .. 'paint.lua')
+
+local function updatePaint(s)
+  local amount = rawGet('Other car paint')
+  if s.light then
+    if amount > 0 and s.discover then
+      ac.getCameraPositionTo(cameraAt)
+      s.found, s.traffic = s.discover(ac.getSim(), cameraAt, s.jumpSerial, nil, true)
+    else
+      s.found, s.traffic = nil, amount > 0 and 'disabled' or 'none found'
+    end
+  end
+  s.paintStatus = paint(ac.getSim(), s.found, amount)
+end
 
 -- Colour of distant haze under each photograph of the sky: gold and rose dusk, clear and cloudy night
 local hazes = { { 0.1045, 0.0290, 0.0045 }, { 0.1452, 0.0272, 0.0130 }, { 0.0205, 0.0118, 0.0133 }, { 0.0158, 0.0097, 0.0087 } }
@@ -467,7 +484,7 @@ local function updateAir(dt)
     .. (sun and ', sun shafts' or '') .. (lights and ', headlight beams' or '')
   -- Every frame: Pure resets it to the initial text once its settings are loaded
   pure.script.ui.setString('Running', status)
-  pure.script.ui.setString('Traffic', NoctisScene.traffic)
+  pure.script.ui.setString('Traffic', NoctisScene.traffic .. (NoctisScene.paintStatus or ''))
   if status ~= lastStatus then
     lastStatus = status
     ac.log('Noctis Realism 3.8.0-beta: ' .. status)
@@ -497,6 +514,7 @@ function init_pure_script()
   add.addSliderFloat('Surface detail', 0.58, 0, 2, 'Grain, relief and stains of asphalt and concrete on any map')
   add.addSliderFloat('Bounced light', 0.54, 0, 2.5, 'Lit walls, tail lights and signs light what is next to them')
   add.addSliderFloat('Car shine', 1.3, 0, 2.5, 'Lamps slide over the paint of all cars, yours too')
+  add.addSliderFloat('Other car paint', 1, 0, 1, 'Sharper highlights and stronger reflections at panel edges on other cars and traffic. Works in Clean. 0 restores original materials')
   add.addSliderFloat('Shade under cars', 1, 0, 1.6, 'Traffic stands on the road in place of floating')
   add.addSliderFloat('Mood', 1.2, 0, 2, 'Higher is darker and more dramatic, lower shows more')
   add.addSliderFloat('Atmosphere', 1.34, 0, 2.6, 'Haze that separates near from far and carries light')
@@ -645,6 +663,10 @@ function update_pure_script(dt)
   updateSky(dt)
   updateBudget()
   updateScene()
+  if not hasPaint or not pcall(updatePaint, NoctisScene) then
+    if hasPaint then pcall(paint, ac.getSim(), nil, 0) end
+    hasPaint, NoctisScene.paintStatus = false, ' | paint unavailable'
+  end
   updatePure()
   updateAir(dt)
   pure.pp.useInternalVirtualMirrorShader(not (cspEngine and get('Match virtual mirror')))

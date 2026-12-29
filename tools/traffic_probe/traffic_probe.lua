@@ -16,8 +16,9 @@ ac.onRelease(stop)
 
 local function start()
   stop()
-  local file = ac.getFolder(ac.FolderID.ContentCars) .. '/nohesi_traffic_audi_a6/van_lod_d.kn5'
-  if not io.fileExists(file) then status = 'Missing No Hesi traffic A6 LOD D.' return end
+  -- LOD D merges the painted panels into a black silhouette.
+  local file = ac.getFolder(ac.FolderID.ContentCars) .. '/nohesi_traffic_audi_a6/van_lod_b.kn5'
+  if not io.fileExists(file) then status = 'Missing No Hesi traffic A6 LOD B.' return end
   local car = ac.getCar(0)
   local wrapper = ac.findNodes('carsRoot:yes'):createBoundingSphereNode('nohesi_traffic_probe', 4)
   if not wrapper then status = 'Could not create the wrapper.' return end

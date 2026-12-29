@@ -9,9 +9,10 @@ const root = path.join(__dirname, '..', 'mod/system/cfg/ppfilters/purelcs_script
 const main = fs.readFileSync(path.join(root, 'Noctis_Realism.lua'), 'utf8')
 const pass = fs.readFileSync(path.join(root, 'noctis/scene_pass.lua'), 'utf8')
 const traffic = fs.readFileSync(path.join(root, 'noctis/traffic.lua'), 'utf8')
+const paint = fs.readFileSync(path.join(root, 'noctis/paint.lua'), 'utf8')
 const recorder = fs.readFileSync(path.join(root, 'noctis/recorder.lua'), 'utf8')
 const probe = fs.readFileSync(path.join(__dirname, 'traffic_probe/traffic_probe.lua'), 'utf8')
-for (const code of [main, pass, traffic, recorder, probe]) parser.parse(code, { luaVersion: 'LuaJIT' })
+for (const code of [main, pass, traffic, paint, recorder, probe]) parser.parse(code, { luaVersion: 'LuaJIT' })
 
 const mock = `
 function math.clampN(v, a, b) return math.max(a, math.min(b, v)) end
@@ -68,6 +69,7 @@ sim.cameraMode, sim.driveableCameraMode, sim.carCameraIndex = 2, 1, 3
 sim.fps = 60
 ac.getSim = function () sim.timeHours = world.hours or 18 return sim end
 ac.onCarJumped = function (i, f) assert(i == -1) JUMP = f end
+ac.onRelease = function (f) RELEASE = f end
 ac.isVisibleInMainCamera = function (p, r) return p.x < 20 or r >= 45 end
 ac.ObjectClass = {NodeBoundingSphere = 4}
 os.preciseClock = function () return (OFFSET or 0) + sim.frame * sim.dt end
@@ -121,6 +123,7 @@ function io.save(file, data, ensure)
   return true
 end
 dofile = function (file)
+  if file:find('paint.lua', 1, true) then return PAINT() end
   if file:find('traffic.lua', 1, true) then return TRAFFIC() end
   if file:find('recorder.lua', 1, true) then return RECORDER() end
   pureLCS__init = function () CALLS.base = true end
@@ -135,7 +138,9 @@ local R = {}
 R.__index = R
 local function ref(...) return setmetatable({...}, R) end
 function R:append(b) for _, v in ipairs(b) do self[#self+1] = v end return self end
-function R:subtract(b) assert(#b == 0) end
+function R:subtract(b)
+  for i=#self,1,-1 do if b:countIntersection(ref(self[i])) > 0 then table.remove(self,i) end end
+end
 function R:countIntersection(b)
   for _, v in ipairs(self) do for _, w in ipairs(b) do if v == w then return 1 end end end
   return 0
@@ -154,7 +159,31 @@ function R:name(i) return self[i or 1] and self[i or 1].name or '' end
 function R:class() return self[1].class end
 function R:isActive() return self[1].active end
 function R:isVisible(i) return self[i or 1].class == 15 and self[i or 1].active end
-function R:materialName() return 'paint' end
+function R:materialName(i) return self[i or 1].material or 'paint' end
+function R:shaderName(i) return self[i].shader or 'ksPerPixelMultiMap' end
+function R:isTransparent(i) return self[i].transparent end
+function R:getTextureSlotFilename(i, slot) if slot == 'txDetail' then return self[i].detail end end
+function R:getMaterialPropertyValue(i, key) return self[i].props and self[i].props[key] end
+function R:filterMeshes(filter)
+  local result = ref()
+  for i,v in ipairs(self) do
+    if 'material:' .. self:materialName(i) == filter then result:append(ref(v)) end
+  end
+  return result
+end
+function R:getMaterialsCount()
+  for i=2,#self do if self[i].props ~= self[1].props then return 2 end end
+  return 1
+end
+function R:ensureUniqueMaterials()
+  local t = {}
+  for k,v in pairs(self[1].props) do t[k] = v end
+  for _,v in ipairs(self) do v.props, v.unique = t, true end
+end
+function R:setMaterialProperty(k,v)
+  assert(self[1].unique and type(self[1].props[k]) == 'number')
+  self[1].props[k], WRITES = v, WRITES + 1
+end
 function R:boundingSphere(i) if self[i].class == 15 then return vec3(), 2.4 end end
 function R:findByClass(id)
   local out = ref()
@@ -165,7 +194,13 @@ function R:findByClass(id)
   return out
 end
 function R:findNodes() return ref() end
-function R:findMeshes(filter) return filter == '?' and self:findByClass(15) or ref() end
+function R:findMeshes(filter)
+  if filter ~= '?' then
+    assert(filter:find('material:?Paint?',1,true) and filter:find('texture:metal_detail.dds',1,true))
+    QUERIES = (QUERIES or 0) + 1
+  end
+  return self:findByClass(15)
+end
 function R:getWorldTransformationRaw() return self[1] and self[1].matrix end
 function R:getParent() return ref({matrix = self[1].matrix, children = ref()}) end
 function R:getLocalAABB(transform)
@@ -195,8 +230,10 @@ function denseTraffic()
   end
 end
 ac.emptySceneReference = ref
+OTHER = body('other', 14)
 ac.findNodes = function (filter)
   if filter == 'carRoot:0' then return ref(player) end
+  if filter == 'carRoot:1' then return ref(OTHER) end
   if filter == 'carsRoot:yes' then return ref(cars) end
   if filter == 'dynamicRoot:yes' then return ref(dynamic) end
   return ref()
@@ -470,19 +507,74 @@ frames(80, 20, 10)
 assert(FRAME_LOG:find('over=CPU') and not FRAME_LOG:find('over=GPU'))
 LOG[#LOG + 1] = '      Recorder thresholds, p95, cooldown, comparisons, privacy, rollover and deletion passed'
 `
-function run(hasBase) {
+const testPaint = `
+init_pure_script()
+local sim = ac.getSim()
+local key = 'Other car paint'
+assert(UI.Style == 1 and UI[key] == 1)
+local stock = {fresnelC=0.07, fresnelEXP=3.5, fresnelMaxLevel=0.6, ksSpecular=1,
+  ksSpecularEXP=50, sunSpecularEXP=1500, ksDiffuse=0.45, ksEmissive=vec3()}
+local remote, server = OTHER.children[1], FULL.children[1]
+remote.props, remote.material, remote.shader = stock, 'ext_Body_Paint', 'smCarPaint'
+server.props, server.material, server.detail = stock, 'anonymous', 'metal_detail.dds'
+local door = {class=15, material=remote.material, shader=remote.shader, props=stock, children=ac.emptySceneReference()}
+OTHER.children:append(ac.emptySceneReference(door))
+for _, name in ipairs{'EXT_GLASS', 'EXT_Wheel_Paint', 'INT_Carpaint', 'body_light', 'EXT_PLASTIC', 'Tyre', 'EXT_UNDERBODY'} do
+  OTHER.children:append(ac.emptySceneReference({material=name, props=stock, class=15, children=ac.emptySceneReference()}))
+end
+sim.carsCount, WRITES = 2, 0
+local function frames(n)
+  for i=1,n do
+    sim.frame = sim.frame + 1
+    update_pure_script(sim.dt)
+    assert(NoctisScene.light and not STRINGS.Traffic:find('unavailable'), STRINGS.Traffic)
+  end
+end
+frames(75)
+assert(ALLOCATIONS == 0 and STRINGS.Traffic:find('paint 1 AC, 1 traffic'), STRINGS.Traffic)
+assert(door.props == remote.props and server.props ~= remote.props)
+assert(remote.props.fresnelC < stock.fresnelC and server.props.fresnelMaxLevel > stock.fresnelMaxLevel)
+assert(remote.props.ksSpecularEXP > 150 and server.props.ksSpecular < 1 and server.props.ksDiffuse == stock.ksDiffuse)
+for i=3,#OTHER.children do assert(OTHER.children[i].props == stock) end
+local writes = WRITES
+frames(100)
+assert(writes == WRITES, 'stable meshes are written once')
+local replacement = LOD.children[1]
+replacement.props, replacement.material, FULL.active = stock, 'EXT_CARPAINT', false
+frames(50)
+assert(replacement.props.ksSpecularEXP == 210 and STRINGS.Traffic:find('2 traffic'), 'LOD handover')
+UI[key] = 0.5 frames(1)
+assert(remote.props.ksSpecularEXP == 130)
+sim.focusedCar = 1 frames(1)
+assert(remote.props.ksSpecularEXP == 50)
+sim.focusedCar = 0 frames(55)
+assert(remote.props.ksSpecularEXP == 130)
+server.props.ksSpecular = 0.12
+UI[key] = 0 frames(1)
+assert(server.props.ksSpecular == 0.12 and server.props.fresnelC == 0.07 and remote.props.ksSpecularEXP == 50)
+local scans = QUERIES
+frames(60)
+assert(scans == QUERIES, 'off skips material work')
+UI[key] = 1 frames(50)
+assert(replacement.props.ksSpecularEXP == 210)
+RELEASE()
+assert(remote.props.ksSpecularEXP == 50 and replacement.props.ksSpecularEXP == 50)
+`
+function run(hasBase, paintOnly) {
   const L = lauxlib.luaL_newstate()
   lualib.luaL_openlibs(L)
   for (const [name, code] of [['mock', mock + `HASBASE = ${hasBase}`], ['graph', graph], ['traffic', 'function TRAFFIC()\n' + traffic + '\nend'],
-    ['recorder', 'function RECORDER()\n' + recorder + '\nend'], ['Noctis_Realism', main], ['test', test], ['scene_pass', pass], ['pass test', testPass], ['recorder test', testRecorder]]) {
+    ['paint', 'function PAINT()\n' + paint + '\nend'], ['recorder', 'function RECORDER()\n' + recorder + '\nend'], ['Noctis_Realism', main],
+    ...(paintOnly ? [['paint test', testPaint]] : [['test', test], ['scene_pass', pass], ['pass test', testPass], ['recorder test', testRecorder]])]) {
     if (lauxlib.luaL_loadbuffer(L, to_luastring(code), null, to_luastring(name)) || lua.lua_pcall(L, 0, 0, 0)) {
       console.error(name + ': ' + lua.lua_tojsstring(L, -1)); process.exit(1)
     }
   }
+  if (paintOnly) return console.log('      Clean paint, traffic, exclusions and restoration passed')
   lua.lua_getglobal(L, to_luastring('LOG'))
   for (let i = 1; hasBase && i <= lua.lua_rawlen(L, -1); ++i) { lua.lua_rawgeti(L, -1, i); console.log(lua.lua_tojsstring(L, -1)); lua.lua_pop(L, 1) }
 }
-run(true); run(false)
+run(true, true); run(true); run(false)
 
 // Exercise the optional app through its window, including the online guard and cleanup.
 const probeMock = `
@@ -501,7 +593,7 @@ ac = {getSim=function () return {isOnlineRace=online} end,
 function wrapper:createBoundingSphereNode(name,r) assert(not online and r>2) return self end
 function wrapper:setOrientation() return self end
 function wrapper:setPosition(pos) Z=pos.z return self end
-function wrapper:loadKN5Async(file,cb) assert(file:find('van_lod_d.kn5',1,true)) cb(nil,loaded) end
+function wrapper:loadKN5Async(file,cb) assert(file:find('van_lod_b.kn5',1,true)) cb(nil,loaded) end
 function wrapper:dispose() REMOVED=true end
 function loaded:dispose() UNLOADED=true end
 io={fileExists=function () return true end}

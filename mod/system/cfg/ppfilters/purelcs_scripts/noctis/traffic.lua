@@ -1,4 +1,4 @@
--- Scene-only vehicles. Never change server nodes or assume their order is stable.
+-- Scene-only vehicles. Never move server nodes or assume their order is stable.
 -- The own root of this script is the track. Tracks are only listed: measuring one as if it was a car took 78 ms
 local roots = { 'carsRoot', 'dynamicRoot', 'sceneRoot', 'trackRoot', 'staticRoot' }
 local clock, yield = os.preciseClock, coroutine.yield
@@ -10,6 +10,7 @@ local time, frame, serial, failures = 0, -1, -1, 0
 local status, report, dirty, nextSave = 'none found', {}, true, 20
 local elapsed, peak, samples = 0, 0, 0
 local shift = vec3()
+local cursor, seenNear, seenKnown = 0, 0, 0
 
 local function length(v) return math.sqrt(v.x*v.x + v.y*v.y + v.z*v.z) end
 local function distance2(a, b)
@@ -184,6 +185,8 @@ local function refresh(sim)
     if not v or v.ref:countIntersection(ref) == 0 or v.name ~= name or v.count ~= count
         or v.child:countIntersection(child) == 0 then
       v = { ref = ref, child = child, name = name, count = count, position = vec3(), look = vec3(), up = vec3() }
+      -- Never let the broader scene/track search supply material targets.
+      v.vehicleRoot = (path:find('^carsRoot/') or path:find('^dynamicRoot/')) and not ref:contains(real)
       reset(v)
       entries[#entries + 1] = v
     end
@@ -301,24 +304,53 @@ local function sample(v, camera)
   near[#near + 1] = v
 end
 
-local function update(sim, camera, jump, start)
+local function counts(n, known)
+  return known > 0 and string.format('server %d near, %d known', n, known) or 'none found'
+end
+
+-- Clean needs model identities, not per-frame positions for spray and shadows.
+-- Return only this frame's candidates. Report totals over the last sweep.
+local function sampleBatch(camera, start)
+  if #entries == 0 then status = 'none found' end
+  for i = 1, math.min(12, #entries) do
+    if clock() - start >= 0.00012 then break end
+    if cursor >= #entries then cursor, seenNear, seenKnown = 0, 0, 0 end
+    cursor = cursor + 1
+    local v = entries[cursor]
+    local before = #near
+    local duplicate = sample(v, camera)
+    if v.known and not duplicate then
+      seenKnown = seenKnown + 1
+      if #near > before then seenNear = seenNear + 1 end
+    end
+    if cursor == #entries then status = counts(seenNear, seenKnown) end
+  end
+end
+
+local function update(sim, camera, jump, start, sparse)
   if frame == sim.frame then return end
   start = start or clock()
   local deadline = start + budget - uploadReserve
   frame, time = sim.frame, time + math.max(0, sim.dt)
   table.clear(near)
   table.clear(buckets)
-  local known = 0
-  for i, v in ipairs(entries) do
-    if serial ~= jump then reset(v) end
-    local duplicate
-    if v.close or ((i + frame) % 8 == 0 and clock() < deadline) then
-      duplicate = sample(v, camera)
-    end
-    if v.known and not duplicate then known = known + 1 end
+  if serial ~= jump then
+    for _, v in ipairs(entries) do reset(v) end
+    serial = jump
   end
-  serial = jump
-  status = known > 0 and string.format('server %d near, %d known', #near, known) or 'none found'
+  if sparse then
+    sampleBatch(camera, start)
+  else
+    local known = 0
+    for i, v in ipairs(entries) do
+      local duplicate
+      if v.close or ((i + frame) % 8 == 0 and clock() < deadline) then
+        duplicate = sample(v, camera)
+      end
+      if v.known and not duplicate then known = known + 1 end
+    end
+    status = counts(#near, known)
+  end
   -- Leave room for selection and uploads. Native AABB work cannot be preempted.
   if not scan and time >= nextScan then scan = coroutine.create(refresh) end
   for i = 1, 24 do
@@ -341,9 +373,9 @@ local function update(sim, camera, jump, start)
   elapsed, peak, samples = elapsed + cost, math.max(peak, cost), samples + 1
 end
 
-return function (sim, camera, jump, start)
+return function (sim, camera, jump, start, sparse)
   if failures < 3 then
-    local ok = pcall(update, sim, camera, jump, start)
+    local ok = pcall(update, sim, camera, jump, start, sparse)
     if not ok then
       failures = failures + 1
       table.clear(near)

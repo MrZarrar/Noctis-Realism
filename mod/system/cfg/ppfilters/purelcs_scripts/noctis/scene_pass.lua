@@ -43,7 +43,6 @@ local function toView(out, x, y, z, w)
   out:set(x * camSide.x + y * camSide.y + z * camSide.z, x * camUp.x + y * camUp.y + z * camUp.z, x * camLook.x + y * camLook.y + z * camLook.z, w)
 end
 local bend = vec4()
-local loaded, discover = pcall(dofile, folder .. 'traffic.lua')
 local retained, pool = {}, {}
 local function candidate(car, key, pos, distance, focused, trails)
   local visible = focused or ac.isVisibleInMainCamera(pos, 6, false)
@@ -69,9 +68,9 @@ local function updateCars(interior, s, b)
       candidate(car, i, car.position, car.distanceToCamera, focused, trails)
     end
   end
-  if loaded and discover then
-    local found, status = discover(sim, camPos, s.jumpSerial, start)
-    s.traffic = status
+  if s.discover then
+    local found, status = s.discover(sim, camPos, s.jumpSerial, start)
+    s.found, s.traffic = found, status
     for _, v in ipairs(found) do candidate(v, v, v.position, v.distance, false, trails) end
   else
     s.traffic = 'disabled'

@@ -12,7 +12,9 @@ Open the Pure PP app, page Noctis. The line "Running" shows which CSP parts are 
 
 While traffic is unknown or newly detected, Noctis overwrites `cfg\extension\state\noctis_realism\traffic.txt` under the Assetto Corsa documents folder at most every 20 seconds. It lists root counts and up to 40 children per root, with classes and size estimates where available. Unrecognised labels are masked. CPU times cover scene discovery and tracking, including the initial AC candidate list.
 
-For an offline check, copy the optional `tools\traffic_probe` folder to `apps\lua\traffic_probe` with the game closed. It uses the installed No Hesi traffic A6 LOD D. Park on a flat straight in practice, open Noctis traffic probe and press Start. Look for one moving car and a rise in the Traffic count. Press Stop to remove the model. The installer skips this app.
+For an offline check, copy the optional `tools\traffic_probe` folder to `apps\lua\traffic_probe` with the game closed. It uses the installed No Hesi traffic A6 LOD B. Park on a flat straight in practice, open Noctis traffic probe and press Start. In Clean, compare Other car paint at 0 and 1 as the car passes under lamps. Press Stop to remove the model. The installer skips this app.
+
+In Clean, Traffic counts come from a rolling scan. The paint counters show cached materials with confirmed changes on regular AC cars and server traffic separately. They include inactive detail levels and can stay high after cars drive away. Models without a separate paint material keep their original finish.
 
 | Name | Default | Range | What it does |
 |---|---|---|---|
@@ -27,6 +29,7 @@ For an offline check, copy the optional `tools\traffic_probe` folder to `apps\lu
 | Surface detail | 0.58 | 0 to 2 | Grain, relief and stains of asphalt and concrete on any map |
 | Bounced light | 0.54 | 0 to 2.5 | Lit walls, tail lights and signs light what is next to them |
 | Car shine | 1.3 | 0 to 2.5 | Lamps slide over the paint of all cars, yours too |
+| Other car paint | 1 | 0 to 1 | Narrows lamp highlights and strengthens reflections along the edges of painted panels, including in Clean. 0 restores the original values |
 | Shade under cars | 1 | 0 to 1.6 | Traffic stands on the road in place of floating |
 | Mood | 1.2 | 0 to 2 | Higher is darker and more dramatic, lower shows more |
 | Atmosphere | 1.34 | 0 to 2.6 | Haze that separates near from far and carries light |
