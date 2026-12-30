@@ -317,7 +317,7 @@ assert(TARGETS['surface.fx'] == TARGETS['car_mask.fx'])
 assert(PASSES['scene.fx'].textures.txCarMask == TARGETS['car_mask.fx'])
 assert(PASSES['wet.fx'].values.gTexel.x == 1 / 2560 and PASSES['sheen.fx'].values.gTexel.z == 1 / 2560)
 s.camera.w = 0
-for i = 1, 85 do
+for i = 1, 170 do
   FULL.matrix.position.z = 4 + i * 0.3
   LOD.matrix.position.z = FULL.matrix.position.z + 0.1
   GENERIC.matrix.position.z = 25 + i * 0.25
@@ -361,14 +361,14 @@ if HASBASE then
   denseTraffic()
   s.cabin.w, s.spray, s.wet.x = 0, 0, 0
   CAR.distanceToCamera = 175
-  for i = 1, 95 do v = draw() end
+  for i = 1, 400 do v = draw() end
   assert(s.traffic == 'server 31 near, 155 known', s.traffic)
   assert(v.gCarCount == 16 and v.gCarE0.z == 0 and v.gCarE15.z == 1, 'focus and 15 traffic boxes')
   assert(MEASURED == 3, 'reuse bounds across the pool')
   assert(#SAVED == 3, 'diagnostics rate limit')
-  OFFSET = 42 draw()
+  OFFSET = 320 draw()
   assert(#SAVED == 4 and REPORT:find('155 known'), 'diagnostic refresh')
-  OFFSET = 65 draw()
+  OFFSET = 640 draw()
   assert(#SAVED == 4, 'stable pool needs no more reports')
 end
 if HASBASE then

@@ -1,5 +1,5 @@
 -- Wipers follow the rain. Whoever turns them by hand keeps control until the rain has stopped and starts again
-local settings = ac.storage({ active = true, widen = true, head = 1 })
+local settings = ac.storage({ active = true, widen = true, head = 1, shake = 1 })
 local set, byHand, wait = nil, false, 0
 
 local function wanted(car, rain)
@@ -11,15 +11,20 @@ end
 
 -- Speed from the cockpit: the view widens as the car goes faster and a bit more while it accelerates. Head movement is left alone. The
 -- own field of view is kept, also when the game ends while the view is wider
-local kept = ac.storage({ base = 0, set = 0 })
+local kept = ac.storage({ base = 0, wide = false }, 'view_') -- written when widening starts and ends only: each change is a file on the disk
 local base, applied, extra, thrust = nil, nil, 0, 0
+
+local headWorks, head = true, require('head')
+local passengerButton = ac.ControlButton('noctis.realism/Passenger phone camera', { keyboard = { key = ui.KeyIndex.P, ctrl = true, shift = true }, hold = false })
+passengerButton:onPressed(function () head.passenger = not head.passenger end)
+local PHONE = 50 -- field of view of a phone held sideways
 
 local function updateView(dt)
   local sim, car = ac.getSim(), ac.getCar(0)
   if not car or sim.isVRMode then return end
   local now = sim.firstPersonCameraFOV
   if not base then
-    base = (kept.set > 0 and math.abs(now - kept.set) < 0.05) and kept.base or now
+    base = (kept.wide and math.abs(now - kept.base) < 16) and kept.base or now
     applied = now
   elseif math.abs(now - applied) > 0.05 then
     base = base + (now - applied) -- changed by hand
@@ -34,18 +39,20 @@ local function updateView(dt)
     local fast = math.max(0, math.min(1, (car.speedKmh - 30) / 210))
     wish = (5 * fast ^ 1.1 + 2.5 * thrust) * (tonumber(ac.load('noctis.cockpit')) or 0)
   end
-  extra = extra + (wish - extra) * (1 - math.exp(-(wish > extra and 8 or 3) * dt))
-  if wish == 0 and extra < 0.05 then extra = 0 end
+  local phone = head.passenger and sim.cameraMode == ac.CameraMode.Cockpit and sim.focusedCar == 0
+  if phone then wish = PHONE - base end
+  extra = extra + (wish - extra) * (1 - math.exp(-((phone or wish > extra) and 8 or 3) * dt))
+  if wish == 0 and math.abs(extra) < 0.05 then extra = 0 end
   local to = base + extra
   if math.abs(to - applied) > 0.02 or (extra == 0 and applied ~= base) then
     ac.setFirstPersonCameraFOV(to)
     applied = to
-    if math.abs(to - kept.set) > 0.02 then kept.base, kept.set = base, to end
+    local wide = extra ~= 0
+    if wide ~= kept.wide or (wide and math.abs(base - kept.base) > 0.02) then kept.base, kept.wide = base, wide end
   end
 end
 
 local viewWorks, lampsWork, lamps = true, true, require('lamps')
-local headWorks, head = true, require('head')
 ac.onRelease(function ()
   pcall(head.release)
   if base and applied ~= base then ac.setFirstPersonCameraFOV(base) end
@@ -57,7 +64,7 @@ function script.update(dt)
     if not ok then viewWorks = false ac.log('Noctis Wipers: view, ' .. tostring(err)) end
   end
   if headWorks then
-    local ok, err = pcall(head.update, dt, settings.head)
+    local ok, err = pcall(head.update, dt, settings.head, settings.shake)
     if not ok then headWorks = false ac.log('Noctis Wipers: head, ' .. tostring(err)) end
   end
   if lampsWork then
@@ -83,6 +90,10 @@ function windowMain()
   if ui.checkbox('Wipers follow the rain', settings.active) then settings.active = not settings.active end
   local much, moved = ui.slider('##head', settings.head * 100, 0, 250, 'Head camera: %.0f%%')
   if moved then settings.head = math.max(0, much / 100) end
+  local rattle, shaken = ui.slider('##shake', settings.shake * 100, 0, 250, 'Speed shake: %.0f%%')
+  if shaken then settings.shake = math.max(0, rattle / 100) end
+  if ui.checkbox('Passenger phone camera', head.passenger) then head.passenger = not head.passenger end
+  passengerButton:control(vec2(260, 0))
   if ui.checkbox('View widens with speed', settings.widen) then settings.widen = not settings.widen end
   local car = ac.getCar(0)
   if car and car.wiperModes < 2 then ui.text('This car has no wipers') elseif byHand then ui.text('Set by hand until the rain stops') end

@@ -86,6 +86,11 @@ local function byTime(day, twilight, night)
   return lerp(lerp(day, night, math.max(mood.night, tunnel)), twilight, mood.twilight * (1 - tunnel))
 end
 
+-- Under tunnel lamps strong sliders crush the ceiling to black and turn walls and lines neon. In there they are held at a limit
+local function calm(value, limit)
+  return value > limit and lerp(value, limit, tunnel) or value
+end
+
 local soaked -- how wet roads are, nil until the first frame
 local function updateMood(dt)
   local car = ac.getCar(math.max(0, ac.getSim().focusedCar))
@@ -363,17 +368,17 @@ local function updateScene()
   -- By day sunlit surfaces need the room. At night lamps have to be the brightest thing in the picture, or everything looks flat
   s.shoulder = byTime(0.5, 0.55, 0.5)
   s.tone:set(
-    get('Contrast') + amount * byTime(0.06, 0.16, 0.16),
-    byTime(0.3, 0.45, 0.6) * get('Local contrast'), -- too much of this by day makes a game look like a filter
-    get('Colour') * (1 + amount * byTime(0.06, 0.18, 0.08)),
+    calm(get('Contrast') + amount * byTime(0.06, 0.16, 0.16), 1.02),
+    calm(byTime(0.3, 0.45, 0.6) * get('Local contrast'), 0.35), -- too much of this by day makes a game look like a filter
+    calm(get('Colour') * (1 + amount * byTime(0.06, 0.18, 0.08)), 0.92),
     get('Cabin light') < 0 and get('Cabin light') or get('Cabin light') * byTime(2.7, 2.7, 0.5))
   s.look:set(get('Natural foliage') * (1 - 0.7 * mood.night), math.min(1, amount) * byTime(0.15, 0.3, 0.1), 0.35 * amount * math.max(mood.night, tunnel), get('Car shine') * math.min(1, amount) * byTime(0, 0.5, 1))
 
   -- These were tuned on frames captured in the game with tools/preview_frame.py. Pure leaves dusk and rain very dark, so the world
   -- needs light there. Mood above 1 takes it away again
   local darker = 1.3 * (get('Mood') - 1)
-  s.land:set(amount * (byTime(-0.1, -0.02, 0.2) + 1.32 * mood.overcast + 0.5 * mood.rain * (1 - mood.night)) - darker, math.min(0.95, 0.85 * get('Paint colour') * lerp(byTime(0.45, 0.1, 0.35), 0.75, mood.wet * mood.night)),
-    0.5 * get('White balance') * math.min(1, amount) * (mood.night + 0.6 * (1 - mood.night) * (1 - mood.twilight)),
+  s.land:set(amount * (byTime(-0.1, -0.02, 0.2) + 1.32 * mood.overcast + 0.5 * mood.rain * (1 - mood.night)) - darker + 0.55 * amount * tunnel, math.min(0.95, 0.85 * get('Paint colour') * lerp(byTime(0.45, 0.1, 0.35), 0.75, mood.wet * mood.night)),
+    0.5 * get('White balance') * math.min(1, amount) * lerp(mood.night + 0.6 * (1 - mood.night) * (1 - mood.twilight), 1.25, tunnel),
     math.min(1, 0.45 * get('Paint colour')))
   s.sky:set(amount * (byTime(-0.12, 0.18, 0) - 0.1 * mood.overcast) - 0.5 * darker, 1 + amount * byTime(0.28, 0.4, 0.2),
     get('Colour') * (1 + amount * byTime(0.1, 0.45, 0.1)), byTime(1.03, 1.05, 1.08))
@@ -392,9 +397,10 @@ local function updateScene()
   -- Mist comes with cool air: at dawn, dusk and night, and most of all on a road that has just been rained on
   s.mist:set(get('Low mist') * math.min(1, amount) * byTime(0, 0.012, 0.010) * (1 + 1.6 * mood.wet * (1 - mood.rain)) * (1 - 0.7 * mood.rain) + get('Low mist') * 0.006 * mood.wet * (1 - mood.rain),
     1.7, 1.25, s.skyTime * 0.0011 % 96)
-  s.film:set(get('Film look') * 1.5, get('Film look') * 0.045, s.skyTime * 24 % 97 - s.skyTime * 24 % 1, s.skyTime)
+  local film = calm(get('Film look'), 0.5)
+  s.film:set(film * 1.5, film * 0.045, s.skyTime * 24 % 97 - s.skyTime * 24 % 1, s.skyTime)
   s.city:set(get('City windows') * mood.night, 0.8 * math.min(1, get('City windows')) * math.max(mood.night, mood.twilight), 0.5 * math.min(1, amount) * (1 - mood.night) * (1 - mood.twilight) * (1 - mood.overcast), math.min(1, amount) * math.max(0.9 * mood.twilight, 0.62 * mood.overcast, 0.2 * (1 - mood.night)))
-  local look = get('Camera look') * math.min(1, amount)
+  local look = calm(get('Camera look') * math.min(1, amount), 0.35)
   s.camera:set(look, byTime(0.13, 0.095, 0.06), byTime(1.40, 1.45, 1.62), 2.2 * get('Lamp stars') * math.min(1, amount) * math.max(mood.night, 0.7 * mood.twilight))
   local cabin, inside = get('Cabin realism') * math.min(1, amount), ac.isInteriorView()
   s.cabin:set(cabin * byTime(0.85, 0.95, 0.8), cabin * byTime(0.25, 1.9, 2.6), get('Windscreen film') * math.min(1, amount), inside and 1 or 0)
@@ -633,7 +639,7 @@ function update_pure_script(dt)
   end
   if hasBaseLook then
     local v, amount = curve.custom_tonemapping.values, math.min(get('Noctis look'), 1)
-    v.c = byTime(-0.45, -0.42, -0.25) * (ac.isInteriorView() and 0.55 or 1) * amount
+    v.c = lerp(byTime(-0.45, -0.42, -0.25), -0.45, tunnel) * (ac.isInteriorView() and 0.55 or 1) * amount
     v.gain = 0.05 * amount
     v.agx_mix = byTime(-0.25, -0.25, -0.35) * amount
     pureLCS__update(dt, curve)

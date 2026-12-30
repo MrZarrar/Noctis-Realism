@@ -285,12 +285,11 @@ local function sample(v, camera)
   v.width, v.height, v.length = a.w * length(world.side), a.h * sy, a.l * sz
   if not plausible(v.width, v.height, v.length) then return end
   if not v.accepted then dirty, v.accepted = true, true end
-  v.known, v.close = true, d2 < 180*180
+  v.known, v.close, v.distance = true, d2 < 180*180, math.sqrt(d2)
   if d2 >= 160*160 or d2 ~= d2 then return end
   local sign = v.dx and v.dx*l.x + v.dz*l.z < 0 and -1 or 1
   v.look:set(sign*l.x/sz, sign*l.y/sz, sign*l.z/sz)
   v.up:set(u.x/sy, u.y/sy, u.z/sy)
-  v.distance = math.sqrt(d2)
   -- Two LODs can overlap while fading. Keep the same representative in discovery order.
   local band = math.floor(v.distance / 2)
   for k = band - 1, band + 1 do
@@ -344,8 +343,19 @@ local function update(sim, camera, jump, start, sparse)
     local known = 0
     for i, v in ipairs(entries) do
       local duplicate
-      if v.close or ((i + frame) % 8 == 0 and clock() < deadline) then
+      -- Reading a model is the costly part. Beyond 70 m every fourth frame is enough, in between it is moved along
+      if v.close and v.known and v.distance >= 70 and (i + frame) % 4 ~= 0 then
+        duplicate = v.twin
+        if not duplicate and v.distance < 160 then
+          if v.dx then
+            local p, way = v.position, v.speed * sim.dt
+            p:set(p.x + v.dx * way, p.y, p.z + v.dz * way)
+          end
+          near[#near + 1] = v
+        end
+      elseif v.close or ((i + frame) % 8 == 0 and clock() < deadline) then
         duplicate = sample(v, camera)
+        v.twin = duplicate
       end
       if v.known and not duplicate then known = known + 1 end
     end
@@ -360,11 +370,11 @@ local function update(sim, camera, jump, start, sparse)
       scan = nil
       error(pause)
     end
-    if coroutine.status(scan) == 'dead' then scan, nextScan = nil, time + 0.55 end
+    if coroutine.status(scan) == 'dead' then scan, nextScan = nil, time + 1.5 end
     if pause then break end
   end
-  if clock() >= nextSave and (known == 0 or dirty) and #report > 0 then
-    nextSave = clock() + 20
+  if clock() >= nextSave and dirty and #report > 0 then
+    nextSave = clock() + 300
     local ok, written = pcall(save)
     dirty = not (ok and written)
     elapsed, peak, samples = 0, 0, 0

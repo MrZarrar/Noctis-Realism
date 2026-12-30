@@ -650,7 +650,8 @@ float4 main(PS_IN pin) {
   // with the brightest channel as the anchor, so nothing gets brighter than it was
   c = 0.18 * lerp(pow(c, RESPONSE), c / peak * pow(peak, RESPONSE), lerp(max(gLand.w, paint), 0.15, sky)) * gWhite.rgb;
   // White balance: orange street light leaves white lines, concrete and paint some colour of their own. Brightness stays
-  float3 balance = pow(max(light, 0.12), -gLand.z);
+  // Only amber light is corrected. Under a red or pink sky the same correction would turn the cabin green
+  float3 balance = pow(max(light, 0.12), -gLand.z * smoothstep(0.03, 0.22, (light.g - light.b) / max(light.r, 0.05)));
   c *= lerp(balance * (dot(light, LUMA) / dot(light * balance, LUMA)), 1, painted);
   float luma = dot(c, LUMA);
 

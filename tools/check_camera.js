@@ -61,12 +61,12 @@ for (const [name, code] of [['mock', mock], ['camera', fs.readFileSync(process.a
 const app = `
 SIM = {firstPersonCameraFOV = 56, cameraMode = 0, focusedCar = 0, rainIntensity = 0}
 CAR = {speedKmh = 0, acceleration = {z = 0}, wiperModes = 3, wiperSelectedMode = 0}
-STORE = {base = 0, set = 0}
+STORE = {base = 0, wide = false}
 require = function (n) if n == 'head' then return {update = function () end, release = function () end} end return function () end end
-ac = {CameraMode = {Cockpit = 0}, getSim = function () return SIM end, getCar = function () return CAR end, storage = function (t) if t.set then return STORE end if t.widen == false then t.widen = true end return t end, log = function (m) error(m) end,
+ui = {KeyIndex = {P = 80}} ac = {CameraMode = {Cockpit = 0}, ControlButton = function () return {onPressed = function () end} end, getSim = function () return SIM end, getCar = function () return CAR end, storage = function (t) if t.base then return STORE end if t.widen == false then t.widen = true end return t end, log = function (m) error(m) end,
   load = function () return 1 end, setFirstPersonCameraFOV = function (v) assert(v == v and v > 30 and v < 90, 'fov ' .. v) SIM.firstPersonCameraFOV = v end, onRelease = function (f) RELEASE = f end, setWiperMode = function () end}
 script = {}
-ui = {}
+ui = {KeyIndex = {P = 80}}
 `
 const drive = `
 function run(seconds) for i = 1, seconds * 60 do script.update(1 / 60) end return SIM.firstPersonCameraFOV end
@@ -79,7 +79,7 @@ CAR.speedKmh = 300 run(4) SIM.cameraMode = 2 assert(math.abs(run(4) - 58) < 1e-6
 SIM.cameraMode = 0 run(4) RELEASE() assert(math.abs(SIM.firstPersonCameraFOV - 58) < 1e-6, 'given back on release')
 `
 const afterCrash = `
-SIM.firstPersonCameraFOV, STORE.base, STORE.set = 66, 56, 66
+SIM.firstPersonCameraFOV, STORE.base, STORE.wide = 66, 56, true
 `
 for (const steps of [['', drive], [afterCrash, "CAR.speedKmh = 0 for i = 1, 300 do script.update(1 / 60) end assert(math.abs(SIM.firstPersonCameraFOV - 56) < 1e-6, 'left over width is undone ' .. SIM.firstPersonCameraFOV)"]]) {
   const A = lauxlib.luaL_newstate(); lualib.luaL_openlibs(A)
