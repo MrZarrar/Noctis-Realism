@@ -1,5 +1,5 @@
 -- Wipers follow the rain. Whoever turns them by hand keeps control until the rain has stopped and starts again
-local settings = ac.storage({ active = true, widen = true, head = 1, shake = 1 })
+local settings = ac.storage({ active = true, widen = true })
 local set, byHand, wait = nil, false, 0
 
 local function wanted(car, rain)
@@ -18,6 +18,27 @@ local headWorks, head = true, require('head')
 local passengerButton = ac.ControlButton('noctis.realism/Passenger phone camera', { keyboard = { key = ui.KeyIndex.P, ctrl = true, shift = true }, hold = false })
 passengerButton:onPressed(function () head.passenger = not head.passenger end)
 local PHONE = 50 -- field of view of a phone held sideways
+
+-- The passenger's view takes the place of the dashboard view, so the button of the game that changes views reaches it
+local bySlot, settle = false, 0
+local function updateSlot(dt)
+  local sim = ac.getSim()
+  settle = settle - dt
+  if settle > 0 or sim.isVRMode or sim.isReplayActive or sim.isInMainMenu or sim.focusedCar ~= 0 then return end
+  local mode = sim.cameraMode
+  if bySlot and not head.passenger then bySlot = false end
+  if bySlot and mode ~= ac.CameraMode.Cockpit then
+    bySlot, head.passenger, head.cut = false, false, true
+    -- The next press leads to the seat of the driver, as it does after the dashboard view. Other cameras are left alone
+    if mode == ac.CameraMode.Drivable then
+      ac.setCurrentDrivableCamera(ac.DrivableCamera.Chase) -- the game would go back to the last one it had
+      ac.setCurrentCamera(ac.CameraMode.Cockpit) settle = 0.25
+    end
+  elseif not bySlot and mode == ac.CameraMode.Drivable and sim.driveableCameraMode == ac.DrivableCamera.Dash then
+    bySlot, head.passenger, head.cut = true, true, true
+    ac.setCurrentCamera(ac.CameraMode.Cockpit) settle = 0.25
+  end
+end
 
 local function updateView(dt)
   local sim, car = ac.getSim(), ac.getCar(0)
@@ -41,6 +62,7 @@ local function updateView(dt)
   end
   local phone = head.passenger and sim.cameraMode == ac.CameraMode.Cockpit and sim.focusedCar == 0
   if phone then wish = PHONE - base end
+  if head.cut then extra = wish end
   extra = extra + (wish - extra) * (1 - math.exp(-((phone or wish > extra) and 8 or 3) * dt))
   if wish == 0 and math.abs(extra) < 0.05 then extra = 0 end
   local to = base + extra
@@ -52,19 +74,23 @@ local function updateView(dt)
   end
 end
 
-local viewWorks, lampsWork, lamps = true, true, require('lamps')
+local viewWorks, slotWorks, lampsWork, lamps = true, true, true, require('lamps')
 ac.onRelease(function ()
   pcall(head.release)
   if base and applied ~= base then ac.setFirstPersonCameraFOV(base) end
 end)
 
 function script.update(dt)
+  if slotWorks then
+    local ok, err = pcall(updateSlot, dt)
+    if not ok then slotWorks = false ac.log('Noctis Wipers: passenger view, ' .. tostring(err)) end
+  end
   if viewWorks then
     local ok, err = pcall(updateView, dt) -- never in the way of the wipers
     if not ok then viewWorks = false ac.log('Noctis Wipers: view, ' .. tostring(err)) end
   end
   if headWorks then
-    local ok, err = pcall(head.update, dt, settings.head, settings.shake)
+    local ok, err = pcall(head.update, dt, tonumber(ac.load('noctis.head')) or 1, tonumber(ac.load('noctis.shake')) or 1)
     if not ok then headWorks = false ac.log('Noctis Wipers: head, ' .. tostring(err)) end
   end
   if lampsWork then
@@ -88,11 +114,7 @@ end
 
 function windowMain()
   if ui.checkbox('Wipers follow the rain', settings.active) then settings.active = not settings.active end
-  local much, moved = ui.slider('##head', settings.head * 100, 0, 250, 'Head camera: %.0f%%')
-  if moved then settings.head = math.max(0, much / 100) end
-  local rattle, shaken = ui.slider('##shake', settings.shake * 100, 0, 250, 'Speed shake: %.0f%%')
-  if shaken then settings.shake = math.max(0, rattle / 100) end
-  if ui.checkbox('Passenger phone camera', head.passenger) then head.passenger = not head.passenger end
+  ui.text('Passenger phone camera, extra button')
   passengerButton:control(vec2(260, 0))
   if ui.checkbox('View widens with speed', settings.widen) then settings.widen = not settings.widen end
   local car = ac.getCar(0)

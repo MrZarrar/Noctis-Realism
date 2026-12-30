@@ -63,7 +63,7 @@ SIM = {firstPersonCameraFOV = 56, cameraMode = 0, focusedCar = 0, rainIntensity 
 CAR = {speedKmh = 0, acceleration = {z = 0}, wiperModes = 3, wiperSelectedMode = 0}
 STORE = {base = 0, wide = false}
 require = function (n) if n == 'head' then return {update = function () end, release = function () end} end return function () end end
-ui = {KeyIndex = {P = 80}} ac = {CameraMode = {Cockpit = 0}, ControlButton = function () return {onPressed = function () end} end, getSim = function () return SIM end, getCar = function () return CAR end, storage = function (t) if t.base then return STORE end if t.widen == false then t.widen = true end return t end, log = function (m) error(m) end,
+ui = {KeyIndex = {P = 80}} ac = {CameraMode = {Cockpit = 0, Drivable = 2}, DrivableCamera = {Dash = 4}, ControlButton = function () return {onPressed = function () end} end, getSim = function () return SIM end, getCar = function () return CAR end, storage = function (t) if t.base then return STORE end if t.widen == false then t.widen = true end return t end, log = function (m) error(m) end,
   load = function () return 1 end, setFirstPersonCameraFOV = function (v) assert(v == v and v > 30 and v < 90, 'fov ' .. v) SIM.firstPersonCameraFOV = v end, onRelease = function (f) RELEASE = f end, setWiperMode = function () end}
 script = {}
 ui = {KeyIndex = {P = 80}}

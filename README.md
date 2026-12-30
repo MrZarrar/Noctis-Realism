@@ -84,8 +84,8 @@ The test drive is in [docs/TESTING.md](docs/TESTING.md).
 ### 3.8.0-beta, additions of 27 December 2026
 
 - Both outside views stand exactly where the game puts them, on every car. Only movement is added: the car pulls away and comes back, the view opens with speed, corners and gear changes are felt.
-- From the cockpit the view moves like a camera in a pair of glasses. Slider "Head camera" in the app Noctis Wipers, 0 is off.
-- Slider "Speed shake" in the same app: vibration that grows with speed. "Passenger phone camera" (Ctrl+Shift+P, or bind a button there) films wheel and dashboard from the passenger seat.
+- From the cockpit the view moves like a camera in a pair of glasses. Slider "Head camera" on the page Noctis, 0 is off.
+- Slider "Speed shake" next to it: vibration that grows with speed. A phone held by the passenger films wheel and dashboard: this view takes the place of the dashboard view of the game (F1).
 - Cabin blur: at speed the cabin goes slightly out of focus.
 - Wet road: far lamps are soft spots of light, no bright squares. Fewer glaring dots along the edges of a wet car.
 - The left hand also flashes when the high beams are already on.

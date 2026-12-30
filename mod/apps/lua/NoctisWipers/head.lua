@@ -70,6 +70,7 @@ function head.update(dt, strength, rattle)
   local ryaw = rush * (0.35 * wander(clock * 39, 18) + 0.35 * wander(clock * 17, 19))
 
   seat = seat + ((head.passenger and 1 or 0) - seat) * (1 - exp(-9 * dt))
+  if head.cut and sim.cameraMode == ac.CameraMode.Cockpit then seat, head.cut = head.passenger and 1 or 0, false end
   if not head.passenger and seat < 0.001 then seat = 0 end
   local px, py, pz, pp, pyaw = 0, 0, 0, 0, 0
   if seat > 0 then
