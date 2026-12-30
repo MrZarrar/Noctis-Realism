@@ -29,7 +29,7 @@ local function put(x, y, z, pitch, yaw)
   ac.setOnboardCameraParams(0, ac.SeatParams(vec3(x, y, z), pitch, yaw), false)
   was = { x = x, y = y, z = z, pitch = pitch, yaw = yaw }
 end
-local head = { passenger = false, towards = 32 } -- degrees from straight ahead to the wheel
+local head = { passenger = false, towards = 26 } -- degrees from straight ahead to the wheel
 function head.release()
   seat = 0
   if base and was then put(base.x, base.y, base.z, base.pitch, base.yaw) end
@@ -77,10 +77,10 @@ function head.update(dt, strength, rattle)
     -- A phone held out by the passenger, turned to the wheel. Arms swing further and later than a head, and never hold it level for long
     local toDriver = base.x > 0 and 1 or -1
     px = -1.55 * base.x + 0.018 * wander(clock * 1.1, 21) + 0.05 * side
-    py = -0.07 + 0.014 * wander(clock * 1.4, 22) - 0.03 * jump
-    pz = -0.08 + 0.012 * wander(clock * 0.9, 23) - 0.05 * tip
-    pp = -9 + 1.5 * wander(clock * 1.2, 24) + 0.5 * wander(clock * 5.3, 25) * moving + 2.0 * tip + 1.5 * jump
-    pyaw = -toDriver * head.towards + 2.0 * wander(clock * 0.9, 26) + 0.5 * wander(clock * 4.7, 27) * moving + 1.5 * side
+    py = -0.10 + (tonumber(ac.load('noctis.phoneHeight')) or 0) / 100 + 0.014 * wander(clock * 1.4, 22) - 0.03 * jump
+    pz = 0.17 + (tonumber(ac.load('noctis.phoneForward')) or 0) / 100 + 0.012 * wander(clock * 0.9, 23) - 0.05 * tip
+    pp = 2 + (tonumber(ac.load('noctis.phoneTilt')) or 0) + 1.5 * wander(clock * 1.2, 24) + 0.5 * wander(clock * 5.3, 25) * moving + 2.0 * tip + 1.5 * jump
+    pyaw = -toDriver * (head.towards + (tonumber(ac.load('noctis.phoneTurn')) or 0)) + 2.0 * wander(clock * 0.9, 26) + 0.5 * wander(clock * 4.7, 27) * moving + 1.5 * side
   end
   px, py, pz, pp, pyaw = px * seat + rx, py * seat + ry, pz * seat, pp * seat + rp, pyaw * seat + ryaw
 

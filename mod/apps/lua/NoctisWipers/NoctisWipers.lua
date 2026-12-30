@@ -17,7 +17,11 @@ local base, applied, extra, thrust = nil, nil, 0, 0
 local headWorks, head = true, require('head')
 local passengerButton = ac.ControlButton('noctis.realism/Passenger phone camera', { keyboard = { key = ui.KeyIndex.P, ctrl = true, shift = true }, hold = false })
 passengerButton:onPressed(function () head.passenger = not head.passenger end)
-local PHONE = 50 -- field of view of a phone held sideways
+-- Vertical field of view of a phone held sideways. Its normal lens is 26 mm, the wide one is 0.5x
+local function phoneView()
+  local lens = tonumber(ac.load('noctis.phoneLens')) or 0
+  return 2 * math.deg(math.atan(10.1 / (26 * (lens >= 0.4 and lens or 0.5))))
+end
 
 -- The passenger's view takes the place of the dashboard view, so the button of the game that changes views reaches it
 local bySlot, settle = false, 0
@@ -45,7 +49,7 @@ local function updateView(dt)
   if not car or sim.isVRMode then return end
   local now = sim.firstPersonCameraFOV
   if not base then
-    base = (kept.wide and math.abs(now - kept.base) < 16) and kept.base or now
+    base = (kept.wide and math.abs(now - kept.base) < 50) and kept.base or now
     applied = now
   elseif math.abs(now - applied) > 0.05 then
     base = base + (now - applied) -- changed by hand
@@ -61,7 +65,7 @@ local function updateView(dt)
     wish = (5 * fast ^ 1.1 + 2.5 * thrust) * (tonumber(ac.load('noctis.cockpit')) or 0)
   end
   local phone = head.passenger and sim.cameraMode == ac.CameraMode.Cockpit and sim.focusedCar == 0
-  if phone then wish = PHONE - base end
+  if phone then wish = phoneView() - base end
   if head.cut then extra = wish end
   extra = extra + (wish - extra) * (1 - math.exp(-((phone or wish > extra) and 8 or 3) * dt))
   if wish == 0 and math.abs(extra) < 0.05 then extra = 0 end
