@@ -9,7 +9,9 @@ local SECTORS = 48
 
 local skin = require('skin')
 local set = ac.storage({ on = true, rest = true, gestures = true, move = true, place = 38, light = 0.5, realistic = true, sheen = 1 }, 'all')
-local fit = ac.storage({ size = 0, depth = 0, up = 0, side = 0, stalkHeight = 0, stalkReach = 0 }, 'fit2_' .. ac.getCarID(0) .. '_') -- millimetres, for this car
+local function fitOf(id) return ac.storage({ size = 0, depth = 0, up = 0, side = 0, stalkHeight = 0, stalkReach = 0 }, 'fit2_' .. id .. '_') end
+local carID = ac.getCarID(0)
+local fit = fitOf(carID) -- millimetres, for this car
 
 -- Vectors
 local function v(x, y, z) return { x, y, z } end
@@ -85,8 +87,13 @@ local rig, rim, note, clock = nil, nil, 'Waiting for the driver', 0
 local FINGERS, STEPS = { 'Index', 'Middle', 'Ring', 'Pinkie' }, { 8, 12, 14 }
 local LIFT = { 1.9, 1.0, 1.2 }
 
+-- The app Dark Empress draws another car with its own driver and wheel over this one. While it is in view it stores a
+-- number here, a new one for each time it is fitted, and 0 before it removes anything
+local guest = 0
 local function find()
-  local root = ac.findNodes('carRoot:0') local top = root:name(1)
+  local root = ac.findNodes(guest > 0 and 'EM_BODY' or 'carRoot:0')
+  if #root == 0 then return nil, 'No car to sit in' end
+  local top = root:name(1)
   local function get(n) local r = root:findNodes(n) if #r == 0 then return nil end return r:at(1) end
   local o = { wheel = get('STEER_HR'), chains = {}, raw = {}, names = {}, above = {} }
   if not o.wheel then return nil, 'This car has no steering wheel to hold' end
@@ -111,6 +118,7 @@ local function find()
     if up:name(1) == top then break end
     up = up:getParent()
   end
+  if guest > 0 then o.home = {} for n, raw in pairs(o.raw) do o.home[n] = read(raw) end end
   return o
 end
 
@@ -242,7 +250,7 @@ local function rimOfList()
   local text = io.load(ac.getFolder(ac.FolderID.ExtCfgState) .. '/noctis_realism/rims.txt') or ''
   for line in text:gmatch('[^\r\n]+') do
     local id, r, d, t = line:match('^(%S+) ([%d.-]+) ([%d.-]+) ([%d.-]+)$')
-    if id == ac.getCarID(0) then return tonumber(r), tonumber(d), tonumber(t) end
+    if id == carID then return tonumber(r), tonumber(d), tonumber(t) end
   end
 end
 
@@ -634,7 +642,12 @@ function script.frameBegin(dt)
   local car = ac.getCar(0)
   local seated, why = pcall(seatDriver)
   if not seated then ac.log('Noctis One Hand seat: ' .. tostring(why)) end
-  if not set.on or failed or not car or not car.isDriverVisible or ac.getSim().isInMainMenu then
+  local now = ac.load('noctis.guest') or 0
+  if now ~= guest then
+    guest, carID = now, now > 0 and 'ds9_dark_empress' or ac.getCarID(0)
+    rig, rim, failed, last, fit, left.mode, left.wrist = nil, nil, false, {}, fitOf(carID), nil, nil
+  end
+  if not set.on or failed or not car or not (guest > 0 or car.isDriverVisible) or ac.getSim().isInMainMenu then
     left.quiet = 1 cancel() return
   end
   if car.justJumped then left.quiet = 1 cancel() end
@@ -642,6 +655,12 @@ function script.frameBegin(dt)
     if not rig then
       local why rig, why = find()
       if not rig then note, failed = why, true return end
+    end
+    if rig.home then -- a bone that still holds what was written here last frame goes back before it is posed again
+      for n, raw in pairs(rig.raw) do
+        local l, m = last[n], read(raw)
+        if l and abs(l[1] - m[1]) + abs(l[5] - m[5]) + abs(l[9] - m[9]) + abs(l[10] - m[10]) + abs(l[11] - m[11]) < 1e-5 then write(raw, rig.home[n]) end
+      end
     end
     lit = lit - dt
     out, other = drawn()
@@ -653,7 +672,7 @@ function script.frameBegin(dt)
       end
     end
     if other and not fresh then return end -- nothing new since this was posed
-    if not other then ac.updateDriverModel(0) end -- back to the game's own pose
+    if not other and guest == 0 then ac.updateDriverModel(0) end -- back to the game's own pose
     if not rim then
       if abs(car.steer) > 45 then return end
       rim = measure()

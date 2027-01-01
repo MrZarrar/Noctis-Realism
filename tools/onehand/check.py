@@ -19,7 +19,7 @@ function node(n,parent) local o=setmetatable({n=n,parent=parent,raw={row1={},row
 function setm(o,...) local a={...} for r=0,3 do local w=o.raw['row'..(r+1)] w.x,w.y,w.z=a[r*3+1],a[r*3+2],a[r*3+3] end end
 function getm(o) local t={} for r=1,4 do local w=o.raw['row'..r] t[#t+1]=w.x t[#t+1]=w.y t[#t+1]=w.z end return unpack(t) end
 meshes={}
-ac.storage=function(t) return t end ac.getCarID=function() return 'x' end ac.findNodes=function(n) return nodes[n] end io.load=function() end ac.log=print ac.getSunAngle=function() return 95 end ac.CameraMode={Cockpit=0} ac.getSim=function() return {cameraMode=0} end
+ac.storage=function(t) return t end ac.getCarID=function() return 'x' end ac.findNodes=function(n) return nodes[n] end io.load=function() end ac.log=print ac.load=function() return 0 end ac.getSunAngle=function() return 95 end ac.CameraMode={Cockpit=0} ac.getSim=function() return {cameraMode=0} end
 ac.FolderID={ScriptOrigin=1}
 function ac.getFolder() return app end
 function ac.onRelease(f) release=f end

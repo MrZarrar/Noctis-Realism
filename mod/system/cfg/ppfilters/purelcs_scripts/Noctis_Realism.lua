@@ -670,6 +670,7 @@ function update_pure_script(dt)
     ac.store('noctis.phoneHeight', rawGet('Phone height'))
     ac.store('noctis.phoneTilt', rawGet('Phone tilt'))
     ac.store('noctis.cockpit', NoctisScene.cockpitSpeed)
+    ac.store('noctis.cabin', NoctisScene.dim) -- stops, so mirrors drawn by other apps can take the darker cabin out again
   end
   local remembered, why = pcall(rememberAmbient, dt)
   if not remembered and running < 1e6 then
