@@ -32,5 +32,7 @@ float4 main(PS_IN pin) {
   c *= 1 + (frac(52.9829189 * frac(dot(pin.PosH.xy, float2(0.06711056, 0.00583715)))) - 0.5) * 0.035;
   c = 0.18 * pow(c / 0.18, 1 / 0.61) / gScale;
   float amount = gParams.x * cover;
-  return float4(max(input + (c - old * (1 - gTexel.w)) * amount, 0), amount);
+  // Mist and drops on a windscreen belong in front of the new sky: colour times cover, from the app that draws them
+  float4 veil = txVeil.SampleLevel(samLinearClamp, pin.Tex, 0);
+  return float4(max(input + (c * (1 - saturate(veil.a)) - max(old - veil.rgb, 0) * (1 - gTexel.w)) * amount, 0), amount * (1 - saturate(veil.a)));
 }

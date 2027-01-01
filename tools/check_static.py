@@ -29,7 +29,7 @@ TEX = {
     'source.fx': 'Texture2D txInput; Texture2D<float> txDepth;',
     'sheen.fx': 'Texture2D txInput, txRoad; Texture2D<float> txDepth; Texture3D txNoise3D;',
     'sheen_blur.fx': 'Texture2D txInput;',
-    'sky.fx': 'Texture2D txInput, txDuskGold, txDuskRose, txNightClear, txNightClouds; Texture2D<float> txDepth; Texture3D txNoise3D;',
+    'sky.fx': 'Texture2D txInput, txVeil, txDuskGold, txDuskRose, txNightClear, txNightClouds; Texture2D<float> txDepth; Texture3D txNoise3D;',
     'road.fx': 'Texture2D<float> txDepth;',
     'cabin_light.fx': 'Texture2D txInput, txBefore;',
     'star.fx': 'Texture2D txInput; Texture2D<float> txDepth;',

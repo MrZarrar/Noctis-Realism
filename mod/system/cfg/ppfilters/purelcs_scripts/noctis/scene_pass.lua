@@ -381,7 +381,7 @@ local function create(size)
   }
   b.passSky = {
     async = true, cacheKey = 1,
-    textures = { txInput = 'dynamic::pp::hdr', ['txDepth.1'] = 'dynamic::pp::depth', txNoise3D = folder .. 'noise3D.dds',
+    textures = { txInput = 'dynamic::pp::hdr', ['txDepth.1'] = 'dynamic::pp::depth', txNoise3D = folder .. 'noise3D.dds', txVeil = 'color::#00000000',
       txDuskGold = skies[1], txDuskRose = skies[2], txNightClear = skies[3], txNightClouds = skies[4] },
     values = { gView = b.view, gUp = b.up, gParams = s.paint, gMix = s.skyMix, gTurn = s.skyTurn, gDrift = s.drift, gTintLow = s.tintLow, gTintHigh = s.tintHigh, gSky2 = s.sky2, gTexel = b.skyTexel, gSun = b.sun, gMoon = b.moon, gToWorldX = b.toWorldX, gToWorldZ = b.toWorldZ,
       gScale = 1, gSunset = 1 },
@@ -463,6 +463,17 @@ local softPass = { async = true, cacheKey = 1, textures = { ['txDepth.1'] = 'dyn
   float cabin = 1 - smoothstep(1.6, 2.2, z);
   return float4(min(max(txInput.SampleLevel(samLinearClamp, pin.Tex, 0).rgb, 0), 1e4) * cabin, cabin);
 }]] }
+-- What is on the windscreen, when another app draws it (Dark Empress): a texture shared by handle, 0 for none
+local veil, veilHandle = nil, 0
+local function glassVeil()
+  local handle = ac.load and tonumber(ac.load('noctis.veil')) or 0
+  if handle ~= veilHandle then
+    if veil then veil:dispose() end
+    veil, veilHandle = handle ~= 0 and ui.SharedTexture(handle) or nil, handle
+  end
+  return veil and veil:valid() and veil or 'color::#00000000'
+end
+
 local cabinPass = { async = true, cacheKey = 3, textures = { ['txDepth.1'] = 'dynamic::pp::depth', txSoft = 'color::#00000000' }, values = { gSoft = 0, gDim = 0, gRed = 1, gScale = 1, gNear = 0.1, gFar = 1000 }, shader = [[float4 main(PS_IN pin) {
   float d = txDepth.SampleLevel(samPointClamp, pin.Tex, 0), z = gNear * gFar / (gFar - d * (gFar - gNear));
   float3 c = max(txInput.SampleLevel(samPointClamp, pin.Tex, 0).rgb, 0);
@@ -559,6 +570,7 @@ local function draw(params, exposure, mainPass, updateExposure, size, input)
     if not b.painted then b.painted = ui.ExtraCanvas(size, 1, b.none, b.hdr) end
     b.skyTexel:set(1 / size.x, 1 / size.y, s.skyTime, s.mood.night)
     b.passSky.textures.txInput = input
+    b.passSky.textures.txVeil = glassVeil()
     b.passSky.values.gScale, b.passSky.values.gSunset = s.scale, s.skyColour
     if b.painted:updateWithShader(b.passSky) then input, paint = b.painted, 1 end
   end

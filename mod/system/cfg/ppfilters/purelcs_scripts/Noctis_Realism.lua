@@ -670,6 +670,9 @@ function update_pure_script(dt)
     ac.store('noctis.phoneHeight', rawGet('Phone height'))
     ac.store('noctis.phoneTilt', rawGet('Phone tilt'))
     ac.store('noctis.cockpit', NoctisScene.cockpitSpeed)
+    ac.store('noctis.sky', NoctisScene.paint.x) -- above 0 the sky is painted over, see glassVeil in scene_pass.lua
+    -- Stops between land and sky by day. At night only what is dark is lifted, which light on a windscreen is not
+    ac.store('noctis.lift', NoctisScene.light and 0 or (NoctisScene.land.x - NoctisScene.sky.x) * (1 - mood.night))
     ac.store('noctis.cabin', NoctisScene.dim) -- stops, so mirrors drawn by other apps can take the darker cabin out again
   end
   local remembered, why = pcall(rememberAmbient, dt)
